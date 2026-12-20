@@ -58,7 +58,7 @@ API it calls.
     - A unit test feeds the D3.1 sample rows through a `rating_to_best(Option<i32>) -> bool` helper: 4 and 5 are true; 1, 2, 3 and `None` are false.
   - _Requirements: R1.8, R1.10, R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10_
 
-- [ ] 3. Add best, reviewed and thrown out fields to the models
+- [x] 3. Add best, reviewed and thrown out fields to the models
   - Agent: `backend-dev` · Depends on: 1
   - Scope: `src/models/video.rs`, `src/models/review.rs`, `src/models.rs`, `src/services/video.rs`, `src/services/shoebox.rs`, `src/services/scanner.rs`
   - Design: D2.1 New columns on `videos`, D2.6 Rust models, D4.1 The clip shape
