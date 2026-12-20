@@ -93,7 +93,7 @@ API it calls.
     - `review::short::split_short` keeps the input order in both lists (unit test).
   - _Requirements: R7.1, R7.3, R7.4, R7.5, R7.6, R7.7_
 
-- [ ] 6. Replace the event routes with Event day spans
+- [x] 6. Replace the event routes with Event day spans
   - Agent: `backend-dev` · Depends on: 3
   - Scope: `src/review/events.rs`, `src/services/event.rs`, `src/routes/event.rs`
   - Design: D2.3 `events` table, D4.4 Events routes (replace `src/routes/event.rs` and `src/services/event.rs`), D5.3 `src/review/events.rs`
