@@ -155,4 +155,41 @@ mod tests {
             json!([{ "id": "00000000-0000-4000-8000-0000000000e1", "name": "Fake Camp Week" }])
         );
     }
+
+    #[test]
+    fn clip_keeps_every_d41_key_when_optional_values_are_empty() {
+        let clip = Clip {
+            id: "00000000-0000-4000-8000-000000000002".to_string(),
+            file_name: "CLIP_0002.MP4".to_string(),
+            title: None,
+            description: None,
+            created_date: None,
+            duration: None,
+            thumbnail_path: None,
+            original_file_path: None,
+            rating: None,
+            local_date: NaiveDate::from_ymd_opt(2026, 7, 5).unwrap(),
+            time_of_day: None,
+            is_best: false,
+            reviewed_at: None,
+            discarded_at: None,
+            hidden_override: false,
+            is_short: true,
+            boxes: Vec::new(),
+            events: Vec::new(),
+        };
+
+        let value = serde_json::to_value(clip).unwrap();
+        let object = value.as_object().unwrap();
+
+        assert_eq!(object.len(), D41_KEYS.len());
+        for key in D41_KEYS {
+            assert!(object.contains_key(key), "missing JSON field: {key}");
+        }
+        assert_eq!(value["local_date"], json!("2026-07-05"));
+        assert_eq!(value["time_of_day"], serde_json::Value::Null);
+        assert_eq!(value["is_short"], json!(true));
+        assert_eq!(value["boxes"], json!([]));
+        assert_eq!(value["events"], json!([]));
+    }
 }
