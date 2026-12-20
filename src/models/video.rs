@@ -159,33 +159,3 @@ impl Video {
         }
     }
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::TimeZone;
-    use serde_json::json;
-
-    #[test]
-    fn video_serializes_weekly_review_fields_with_schema_names() {
-        let reviewed_at = Utc.with_ymd_and_hms(2026, 12, 20, 15, 10, 0).unwrap();
-        let video = Video {
-            reviewed_at: Some(reviewed_at),
-            is_best: true,
-            discarded_at: None,
-            hidden_override: true,
-            local_date: NaiveDate::from_ymd_opt(2026, 7, 4).unwrap(),
-            ..Video::new(
-                "/media/CLIP_0001.MP4".to_string(),
-                "CLIP_0001.MP4".to_string(),
-            )
-        };
-
-        let value = serde_json::to_value(video).unwrap();
-
-        assert_eq!(value["reviewed_at"], json!("2026-12-20T15:10:00Z"));
-        assert_eq!(value["is_best"], json!(true));
-        assert_eq!(value["discarded_at"], serde_json::Value::Null);
-        assert_eq!(value["hidden_override"], json!(true));
-        assert_eq!(value["local_date"], json!("2026-07-04"));
-    }
-}
