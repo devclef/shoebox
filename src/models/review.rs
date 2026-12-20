@@ -59,14 +59,35 @@ pub struct Clip {
     pub boxes: Vec<BoxRef>,
     pub events: Vec<EventRef>,
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
 
-    #[test]
-    fn clip_serializes_with_the_d41_shape() {
-        let clip = Clip {
+    const D41_KEYS: [&str; 18] = [
+        "id",
+        "file_name",
+        "title",
+        "description",
+        "created_date",
+        "duration",
+        "thumbnail_path",
+        "original_file_path",
+        "rating",
+        "local_date",
+        "time_of_day",
+        "is_best",
+        "reviewed_at",
+        "discarded_at",
+        "hidden_override",
+        "is_short",
+        "boxes",
+        "events",
+    ];
+
+    fn fake_clip() -> Clip {
+        Clip {
             id: "00000000-0000-4000-8000-000000000001".to_string(),
             file_name: "CLIP_0001.MP4".to_string(),
             title: None,
@@ -93,9 +114,16 @@ mod tests {
                 id: "00000000-0000-4000-8000-0000000000e1".to_string(),
                 name: "Fake Camp Week".to_string(),
             }],
-        };
+        }
+    }
 
-        let value = serde_json::to_value(&clip).unwrap();
+    fn serialized_fake_clip() -> serde_json::Value {
+        serde_json::to_value(fake_clip()).unwrap()
+    }
+
+    #[test]
+    fn clip_serializes_with_the_d41_shape() {
+        let value = serialized_fake_clip();
         let mut keys: Vec<&str> = value
             .as_object()
             .unwrap()
@@ -103,34 +131,20 @@ mod tests {
             .map(String::as_str)
             .collect();
         keys.sort_unstable();
-        let mut expected = vec![
-            "id",
-            "file_name",
-            "title",
-            "description",
-            "created_date",
-            "duration",
-            "thumbnail_path",
-            "original_file_path",
-            "rating",
-            "local_date",
-            "time_of_day",
-            "is_best",
-            "reviewed_at",
-            "discarded_at",
-            "hidden_override",
-            "is_short",
-            "boxes",
-            "events",
-        ];
+        let mut expected = D41_KEYS.to_vec();
         expected.sort_unstable();
         assert_eq!(keys, expected);
+    }
 
-        assert_eq!(value["local_date"], "2026-07-04");
-        assert_eq!(value["time_of_day"], "18:22");
-        assert_eq!(value["is_short"], false);
-        assert_eq!(value["is_best"], true);
-        assert_eq!(value["reviewed_at"], "2026-12-20T15:10:00Z");
+    #[test]
+    fn clip_serializes_fake_review_fields() {
+        let value = serialized_fake_clip();
+
+        assert_eq!(value["local_date"], json!("2026-07-04"));
+        assert_eq!(value["time_of_day"], json!("18:22"));
+        assert_eq!(value["is_short"], json!(false));
+        assert_eq!(value["is_best"], json!(true));
+        assert_eq!(value["reviewed_at"], json!("2026-12-20T15:10:00Z"));
         assert_eq!(value["discarded_at"], serde_json::Value::Null);
         assert_eq!(
             value["boxes"],
