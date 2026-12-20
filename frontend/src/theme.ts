@@ -75,8 +75,9 @@ const theme = extendTheme({
     },
   },
   fonts: {
-    heading: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    body: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    heading: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif',
+    body: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif',
+    note: '"Caveat", "Comic Sans MS", cursive',
     mono: '"Fira Code", "JetBrains Mono", "Consolas", monospace',
   },
   fontSizes: {
@@ -171,6 +172,54 @@ const theme = extendTheme({
     '4xl': '2rem',
     full: '9999px',
   },
+  semanticTokens: {
+    colors: {
+      'bg.canvas': {
+        default: '#FAF7F2',
+        _dark: '#1C1917',
+      },
+      'bg.surface': {
+        default: '#FFFFFF',
+        _dark: '#292524',
+      },
+      'bg.raised': {
+        default: '#F5F0E8',
+        _dark: '#44403C',
+      },
+      'text.primary': {
+        default: '#1C1917',
+        _dark: '#FAFAF9',
+      },
+      'text.muted': {
+        default: '#57534E',
+        _dark: '#D6D3D1',
+      },
+      'box.fg': {
+        default: '#8A5A1F',
+        _dark: '#D6A461',
+      },
+      'box.onSolid': {
+        default: '#FFFFFF',
+        _dark: '#1C1917',
+      },
+      'best.fg': {
+        default: '#A16207',
+        _dark: '#FACC15',
+      },
+      'discard.fg': {
+        default: '#B91C1C',
+        _dark: '#F87171',
+      },
+      'focus.ring': {
+        default: '#2563EB',
+        _dark: '#60A5FA',
+      },
+      'border.subtle': {
+        default: '#E7E0D6',
+        _dark: '#44403C',
+      },
+    },
+  },
   styles: {
     global: {
       body: {
@@ -186,6 +235,15 @@ const theme = extendTheme({
       '*::selection': {
         bg: 'brand.500',
         color: 'white',
+      },
+      '*:focus-visible': {
+        outline: '3px solid var(--chakra-colors-focus-ring)',
+        outlineOffset: '2px',
+      },
+      '@media (prefers-reduced-motion: reduce)': {
+        '*': {
+          transition: 'none',
+        },
       },
     },
   },
@@ -234,18 +292,23 @@ const theme = extendTheme({
         borderRadius: 'xl',
         fontWeight: '600',
         transition: 'all 0.2s ease',
-        outline: 'none',
+        _focusVisible: {
+          outline: '3px solid var(--chakra-colors-focus-ring)',
+          outlineOffset: '2px',
+        },
       },
       sizes: {
         sm: {
-          h: '8',
-          minH: '8',
+          h: '11',
+          minH: '11',
+          minW: '11',
           fontSize: 'sm',
           px: '3',
         },
         md: {
-          h: '10',
-          minH: '10',
+          h: '11',
+          minH: '11',
+          minW: '11',
           fontSize: 'md',
           px: '4',
         },
