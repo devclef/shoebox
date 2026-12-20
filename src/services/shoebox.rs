@@ -171,31 +171,28 @@ impl ShoeboxService {
     }
 
     pub async fn delete(&self, id: &str) -> Result<()> {
-        // Check if shoebox exists
-        let shoebox = self.find_by_id(id).await?;
+        let mut tx = self.db.begin().await.map_err(AppError::Database)?;
 
-        // Check if shoebox is in use
-        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM video_shoeboxes WHERE shoebox_id = $1")
+        // Remove Box membership before the Box itself. Clips and files stay.
+        sqlx::query("DELETE FROM video_shoeboxes WHERE shoebox_id = $1")
             .bind(id)
-            .fetch_one(&self.db)
+            .execute(&mut *tx)
             .await
             .map_err(AppError::Database)?;
 
-        if count > 0 {
-            return Err(AppError::BadRequest(format!(
-                "Cannot delete shoebox '{}' because it contains {} videos",
-                shoebox.name, count
-            )));
+        let result = sqlx::query("DELETE FROM shoeboxes WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::Database)?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::NotFound(format!("Shoebox not found: {id}")));
         }
 
-        // Delete shoebox
-        sqlx::query("DELETE FROM shoeboxes WHERE id = $1")
-            .bind(id)
-            .execute(&self.db)
-            .await
-            .map_err(AppError::Database)?;
+        tx.commit().await.map_err(AppError::Database)?;
 
-        info!("Deleted shoebox: {} ({})", shoebox.name, id);
+        info!("Deleted shoebox: {id}");
         Ok(())
     }
 
@@ -242,23 +239,10 @@ impl ShoeboxService {
     }
 
     pub async fn add_video_to_shoebox(&self, video_id: &str, shoebox_id: &str) -> Result<()> {
-        // Check if the relationship already exists
-        let exists = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM video_shoeboxes WHERE video_id = $1 AND shoebox_id = $2",
-        )
-        .bind(video_id)
-        .bind(shoebox_id)
-        .fetch_one(&self.db)
-        .await
-        .map_err(AppError::Database)?;
-
-        if exists > 0 {
-            return Ok(());
-        }
-
-        // Add the relationship
         sqlx::query(
-            "INSERT INTO video_shoeboxes (video_id, shoebox_id, created_at) VALUES ($1, $2, $3)",
+            "INSERT INTO video_shoeboxes (video_id, shoebox_id, created_at)
+             VALUES ($1, $2, $3)
+             ON CONFLICT DO NOTHING",
         )
         .bind(video_id)
         .bind(shoebox_id)
