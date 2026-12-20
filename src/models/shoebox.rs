@@ -76,3 +76,39 @@ impl Shoebox {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{validate_shoebox_name, ShoeboxNameError, MAX_SHOEBOX_NAME_CHARS};
+
+    #[test]
+    fn rejects_a_name_with_zero_characters_after_trimming() {
+        assert_eq!(validate_shoebox_name(""), Err(ShoeboxNameError));
+        assert_eq!(validate_shoebox_name("  \n\t "), Err(ShoeboxNameError));
+    }
+
+    #[test]
+    fn accepts_a_name_with_one_character() {
+        assert_eq!(validate_shoebox_name("A").as_deref(), Ok("A"));
+    }
+
+    #[test]
+    fn accepts_a_name_with_one_hundred_characters() {
+        let name = "a".repeat(MAX_SHOEBOX_NAME_CHARS);
+        assert_eq!(validate_shoebox_name(&name).as_deref(), Ok(name.as_str()));
+    }
+
+    #[test]
+    fn rejects_a_name_with_one_hundred_one_characters() {
+        let name = "a".repeat(MAX_SHOEBOX_NAME_CHARS + 1);
+        assert_eq!(validate_shoebox_name(&name), Err(ShoeboxNameError));
+    }
+
+    #[test]
+    fn trims_surrounding_whitespace() {
+        assert_eq!(
+            validate_shoebox_name("  Family Videos \n").as_deref(),
+            Ok("Family Videos")
+        );
+    }
+}

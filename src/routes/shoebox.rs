@@ -181,3 +181,50 @@ async fn remove_video_from_shoebox(
     shoebox_service.remove_video_from_shoebox(&video_id, &id).await?;
     Ok(Json(()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::to_bytes;
+    use serde_json::{json, Value};
+
+    async fn error_response(error: ShoeboxError) -> (StatusCode, Value) {
+        let response = ShoeboxRouteError::from(error).into_response();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        let body = serde_json::from_slice(&body).unwrap();
+        (status, body)
+    }
+
+    #[tokio::test]
+    async fn invalid_name_maps_to_http_400() {
+        let (status, body) = error_response(ShoeboxError::InvalidName).await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            body,
+            json!({
+                "error": {
+                    "message": "Shoebox name must be 1-100 characters after trimming",
+                    "code": 400
+                }
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn duplicate_name_maps_to_http_409() {
+        let (status, body) = error_response(ShoeboxError::DuplicateName).await;
+
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(
+            body,
+            json!({
+                "error": {
+                    "message": "A shoebox with this name already exists",
+                    "code": 409
+                }
+            })
+        );
+    }
+}
