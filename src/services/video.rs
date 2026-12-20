@@ -1338,9 +1338,17 @@ fn clip_is_short(duration_ms: Option<i64>, hidden_override: bool) -> bool {
 mod tests {
     use super::*;
     use axum::{http::StatusCode, response::IntoResponse};
+    use serde_json::json;
 
     fn normalized_sql(sql: &str) -> String {
         sql.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    async fn response_json(response: axum::response::Response) -> serde_json::Value {
+        let body = axum::body::to_bytes(response.into_body(), 16 * 1024)
+            .await
+            .expect("response body");
+        serde_json::from_slice(&body).expect("JSON error body")
     }
 
     #[test]
@@ -1384,13 +1392,22 @@ mod tests {
         }
     }
 
-    #[test]
-    fn note_limit_errors_map_to_http_400() {
+    #[tokio::test]
+    async fn note_error_maps_to_a_400_json_response() {
         let note = "🦀".repeat(crate::review::state::MAX_NOTE_CHARS + 1);
         let error = validate_note(&note).unwrap_err();
         let response = note_bad_request(error).into_response();
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = response_json(response).await;
+        assert_eq!(body["error"]["code"], json!(400));
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("10001"),
+            "{body}"
+        );
     }
 
     #[test]
@@ -1404,14 +1421,22 @@ mod tests {
         assert!(ensure_row_changed("known-clip", 1).is_ok());
     }
 
-    #[test]
-    fn a_missing_lookup_row_maps_to_http_404() {
+    #[tokio::test]
+    async fn missing_row_maps_to_a_404_json_response() {
         let error = map_video_lookup_error("missing-clip", sqlx::Error::RowNotFound);
 
         assert!(matches!(error, AppError::NotFound(_)));
-        assert_eq!(
-            error.into_response().status(),
-            StatusCode::NOT_FOUND
+        let response = error.into_response();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+        let body = response_json(response).await;
+        assert_eq!(body["error"]["code"], json!(404));
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("missing-clip"),
+            "{body}"
         );
     }
 
@@ -1431,34 +1456,67 @@ mod tests {
 
     #[test]
     fn repeated_decisions_keep_the_first_timestamp() {
-        for sql in [SET_BEST_SQL, DISCARD_SQL, MARK_REVIEWED_SQL] {
+        for sql in [
+            SET_BEST_SQL,
+            DISCARD_SQL,
+            MARK_REVIEWED_SQL,
+            BULK_DISCARD_SQL,
+        ] {
             let sql = normalized_sql(sql);
             assert!(
                 sql.contains("COALESCE(reviewed_at, now())"),
                 "not idempotent: {sql}"
             );
         }
-        let discard = normalized_sql(DISCARD_SQL);
-        assert!(
-            discard.contains("COALESCE(discarded_at, now())"),
-            "not idempotent: {discard}"
-        );
+        for sql in [DISCARD_SQL, BULK_DISCARD_SQL] {
+            let sql = normalized_sql(sql);
+            assert!(
+                sql.contains("COALESCE(discarded_at, now())"),
+                "not idempotent: {sql}"
+            );
+        }
     }
 
     #[test]
     fn discard_sql_changes_only_the_decision_timestamps() {
+        let sql = normalized_sql(DISCARD_SQL);
+
         assert_eq!(
-            normalized_sql(DISCARD_SQL),
+            sql,
             "UPDATE videos SET discarded_at = COALESCE(discarded_at, now()), reviewed_at = COALESCE(reviewed_at, now()) WHERE id = $1"
         );
+        for other_column in [
+            "file_path",
+            "is_best",
+            "description",
+            "hidden_override",
+            "video_shoeboxes",
+        ] {
+            assert!(
+                !sql.contains(other_column),
+                "discard changes {other_column}: {sql}"
+            );
+        }
     }
 
     #[test]
     fn restore_sql_changes_only_discarded_at() {
-        assert_eq!(
-            normalized_sql(RESTORE_SQL),
-            "UPDATE videos SET discarded_at = NULL WHERE id = $1"
-        );
+        let sql = normalized_sql(RESTORE_SQL);
+
+        assert_eq!(sql, "UPDATE videos SET discarded_at = NULL WHERE id = $1");
+        for other_column in [
+            "reviewed_at",
+            "file_path",
+            "is_best",
+            "description",
+            "hidden_override",
+            "video_shoeboxes",
+        ] {
+            assert!(
+                !sql.contains(other_column),
+                "restore changes {other_column}: {sql}"
+            );
+        }
     }
 
     #[test]
