@@ -54,3 +54,8 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 INSERT INTO settings (key, value) VALUES ('short_clip_seconds', '3')
 ON CONFLICT (key) DO NOTHING;
+-- Review queue and Best indexes (D3).
+CREATE INDEX IF NOT EXISTS idx_videos_local_date ON videos (local_date);
+CREATE INDEX IF NOT EXISTS idx_videos_review_queue ON videos (local_date)
+    WHERE reviewed_at IS NULL AND discarded_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_videos_best ON videos (local_date) WHERE is_best;
