@@ -1,4 +1,5 @@
 mod scanner;
+pub mod settings;
 mod thumbnail;
 mod video;
 mod tag;
