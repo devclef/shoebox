@@ -45,7 +45,7 @@ API it calls.
     - `cargo build` passes (`sqlx::migrate!` embeds the file).
   - _Requirements: R1.3, R1.4, R1.6, R1.8, R1.9, R7.1, R8.1_
 
-- [ ] 2. Add the data migration and its pure mapping rules
+- [x] 2. Add the data migration and its pure mapping rules
   - Agent: `backend-dev` · Depends on: 1
   - Scope: `migrations/20261220000001_weekly_review_data.sql`, `src/review/mod.rs`, `src/review/state.rs`, `src/review/events.rs`, `src/main.rs`
   - Design: D3.1 Rating to Best (R8.3), D3.2 Old event values to Events (R8.5), D3.3 Reviewed state (R8.6), D3.4 Not migrated, on purpose, D3.5 Check at the end of the data migration, D5. Backend pure logic (`src/review/`), D5.2 `src/review/state.rs`, D5.3 `src/review/events.rs`
