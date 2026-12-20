@@ -120,17 +120,55 @@ mod tests {
     #[test]
     fn note_counts_multibyte_characters_instead_of_bytes() {
         let note = "é".repeat(MAX_NOTE_CHARS);
-        assert!(note.len() > MAX_NOTE_CHARS);
+        assert_eq!(note.chars().count(), MAX_NOTE_CHARS);
+        assert_eq!(note.len(), MAX_NOTE_CHARS * 2);
 
         assert_eq!(validate_note(&note), Ok(()));
     }
 
     #[test]
+    fn note_rejects_two_byte_characters_over_the_limit() {
+        let note = "é".repeat(MAX_NOTE_CHARS + 1);
+        assert_eq!(note.chars().count(), MAX_NOTE_CHARS + 1);
+        assert_eq!(note.len(), (MAX_NOTE_CHARS + 1) * 2);
+
+        assert_eq!(
+            validate_note(&note),
+            Err(NoteError {
+                actual_chars: MAX_NOTE_CHARS + 1
+            })
+        );
+    }
+
+    #[test]
     fn note_rejects_multibyte_characters_over_the_limit() {
         let note = "🦀".repeat(MAX_NOTE_CHARS + 1);
-        assert!(note.len() > MAX_NOTE_CHARS + 1);
+        assert_eq!(note.chars().count(), MAX_NOTE_CHARS + 1);
+        assert_eq!(note.len(), (MAX_NOTE_CHARS + 1) * 4);
 
-        assert!(validate_note(&note).is_err());
+        assert_eq!(
+            validate_note(&note),
+            Err(NoteError {
+                actual_chars: MAX_NOTE_CHARS + 1
+            })
+        );
+    }
+
+    #[test]
+    fn mixed_width_characters_share_the_same_boundary() {
+        let mut note = "aé🦀".repeat(MAX_NOTE_CHARS / 3);
+        assert_eq!(note.chars().count(), MAX_NOTE_CHARS - 1);
+
+        note.push('x');
+        assert_eq!(validate_note(&note), Ok(()));
+
+        note.push('y');
+        assert_eq!(
+            validate_note(&note),
+            Err(NoteError {
+                actual_chars: MAX_NOTE_CHARS + 1
+            })
+        );
     }
 
     #[test]
