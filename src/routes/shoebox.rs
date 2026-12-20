@@ -5,7 +5,7 @@ use axum::{
 };
 
 use crate::error::Result;
-use crate::models::{CreateShoeboxDto, Shoebox};
+use crate::models::{CreateShoeboxDto, Shoebox, ShoeboxListItem};
 use crate::services::AppState;
 use crate::services::ShoeboxService;
 
@@ -24,7 +24,7 @@ pub fn router(app_state: AppState) -> Router {
         .with_state(app_state)
 }
 
-async fn list_shoeboxes(State(state): State<AppState>) -> Result<Json<Vec<Shoebox>>> {
+async fn list_shoeboxes(State(state): State<AppState>) -> Result<Json<Vec<ShoeboxListItem>>> {
     let shoebox_service = ShoeboxService::new(state.db.clone());
     let shoeboxes = shoebox_service.find_all().await?;
     Ok(Json(shoeboxes))

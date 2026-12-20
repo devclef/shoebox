@@ -3,7 +3,7 @@ use tracing::info;
 use uuid::Uuid;
 
 use crate::error::{AppError, Result};
-use crate::models::{Shoebox, CreateShoeboxDto, ShoeboxUsage};
+use crate::models::{CreateShoeboxDto, Shoebox, ShoeboxListItem, ShoeboxUsage};
 
 #[derive(Clone)]
 pub struct ShoeboxService {
@@ -15,11 +15,22 @@ impl ShoeboxService {
         Self { db }
     }
 
-    pub async fn find_all(&self) -> Result<Vec<Shoebox>> {
-        let shoeboxes = sqlx::query_as::<_, Shoebox>("SELECT * FROM shoeboxes ORDER BY name")
-            .fetch_all(&self.db)
-            .await
-            .map_err(AppError::Database)?;
+    pub async fn find_all(&self) -> Result<Vec<ShoeboxListItem>> {
+        let shoeboxes = sqlx::query_as::<_, ShoeboxListItem>(
+            "SELECT s.id, s.name, s.description, s.created_at, s.updated_at,
+                    COUNT(v.id) AS clip_count,
+                    COUNT(v.id) FILTER (WHERE v.is_best) AS best_count,
+                    COALESCE(SUM(v.duration), 0)::bigint AS total_duration_ms,
+                    MAX(v.local_date) AS newest_day
+             FROM shoeboxes s
+             LEFT JOIN video_shoeboxes vs ON vs.shoebox_id = s.id
+             LEFT JOIN videos v ON v.id = vs.video_id AND v.discarded_at IS NULL
+             GROUP BY s.id
+             ORDER BY s.name",
+        )
+        .fetch_all(&self.db)
+        .await
+        .map_err(AppError::Database)?;
 
         Ok(shoeboxes)
     }

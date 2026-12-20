@@ -25,6 +25,21 @@ pub struct ShoeboxUsage {
     pub video_count: i64,
 }
 
+/// A Box row for `GET /api/shoeboxes` (D4.5). The counts and duration leave
+/// out thrown-out clips; `newest_day` is the newest `local_date` or null.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct ShoeboxListItem {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub created_at: chrono::NaiveDateTime,
+    pub updated_at: chrono::NaiveDateTime,
+    pub clip_count: i64,
+    pub best_count: i64,
+    pub total_duration_ms: i64,
+    pub newest_day: Option<chrono::NaiveDate>,
+}
+
 impl Shoebox {
     pub fn new(name: String, description: Option<String>) -> Self {
         let now = chrono::Utc::now().naive_utc();
