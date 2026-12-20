@@ -7,6 +7,7 @@ mod system;
 mod location;
 mod event;
 mod shoebox;
+mod settings;
 pub mod media;
 
 use axum::Router;
@@ -31,6 +32,8 @@ pub fn api_router(app_state: AppState) -> Router {
         .nest("/scan", scan::router(app_state.clone()))
         // Export routes
         .nest("/export", export::router(app_state.clone()))
+        // Settings routes
+        .nest("/settings", settings::router(app_state.clone()))
         // System info routes
         .nest("/system", system::router(app_state))
 }

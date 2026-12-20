@@ -14,7 +14,6 @@ pub const MAX_SHORT_CLIP_SECONDS: u32 = 60;
 /// Parse a `short_clip_seconds` value from an API request body (D4.5).
 ///
 /// Only whole numbers 0-60 are valid; anything else is a 400 (R7.5).
-#[allow(dead_code)] // Called by the settings routes in the next step.
 pub fn parse_short_clip_seconds(value: &Value) -> Result<u32> {
     match value.as_u64() {
         Some(seconds) if seconds <= u64::from(MAX_SHORT_CLIP_SECONDS) => Ok(seconds as u32),
@@ -36,7 +35,6 @@ pub fn short_clip_seconds_from_stored(stored: Option<&str>) -> u32 {
 
 /// Load the settings, defaulting `short_clip_seconds` to 3 when its row is
 /// missing or invalid (D2.5).
-#[allow(dead_code)] // Called by the settings routes in the next step.
 pub async fn get_settings(db: &Pool<Postgres>) -> Result<Settings> {
     let stored = sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = $1")
         .bind(SHORT_CLIP_SECONDS_KEY)
@@ -50,7 +48,6 @@ pub async fn get_settings(db: &Pool<Postgres>) -> Result<Settings> {
 }
 
 /// Upsert the settings (D2.5). Only `short_clip_seconds` exists today.
-#[allow(dead_code)] // Called by the settings routes in the next step.
 pub async fn save_settings(db: &Pool<Postgres>, settings: &Settings) -> Result<()> {
     sqlx::query(
         "INSERT INTO settings (key, value) VALUES ($1, $2)
