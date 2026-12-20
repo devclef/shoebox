@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use sqlx::{Pool, Postgres, Row};
 use tracing::{info, error};
 use uuid::Uuid;
@@ -5,7 +6,11 @@ use tokio::task;
 use tokio::fs;
 
 use crate::error::{AppError, Result};
-use crate::models::{Video, CreateVideoDto, UpdateVideoDto, VideoWithMetadata, VideoSearchParams, FileSuggestion};
+use crate::models::{
+    BoxRef, Clip, CreateVideoDto, EventRef, FileSuggestion, UpdateVideoDto, Video,
+    VideoSearchParams, VideoWithMetadata,
+};
+use crate::review::state::{validate_note, NoteError};
 use crate::services::tag::TagService;
 use crate::services::person::PersonService;
 use crate::services::thumbnail::ThumbnailService;
@@ -19,6 +24,43 @@ pub struct VideoService {
     thumbnail_service: ThumbnailService,
     shoebox_service: ShoeboxService,
 }
+
+/// The whole saved clip state written by `PUT /api/videos/{id}/state` (D4.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipStateUpdate {
+    pub box_ids: Vec<String>,
+    pub is_best: bool,
+    pub note: Option<String>,
+    pub discarded: bool,
+    pub reviewed_at: Option<DateTime<Utc>>,
+}
+
+// Decision SQL is kept separate so its idempotency and column limits can be
+// checked without a database (D4.3).
+const SET_BEST_SQL: &str = "UPDATE videos
+     SET is_best = $1, reviewed_at = COALESCE(reviewed_at, now())
+     WHERE id = $2";
+const DISCARD_SQL: &str = "UPDATE videos
+     SET discarded_at = COALESCE(discarded_at, now()),
+         reviewed_at = COALESCE(reviewed_at, now())
+     WHERE id = $1";
+const RESTORE_SQL: &str = "UPDATE videos SET discarded_at = NULL WHERE id = $1";
+const MARK_REVIEWED_SQL: &str =
+    "UPDATE videos SET reviewed_at = COALESCE(reviewed_at, now()) WHERE id = $1";
+const UNMARK_REVIEWED_SQL: &str = "UPDATE videos SET reviewed_at = NULL WHERE id = $1";
+const SET_HIDDEN_OVERRIDE_SQL: &str =
+    "UPDATE videos SET hidden_override = $1 WHERE id = $2";
+const SET_STATE_SQL: &str = "UPDATE videos
+     SET is_best = $1,
+         description = $2,
+         discarded_at = CASE WHEN $3 THEN COALESCE(discarded_at, $4) ELSE NULL END,
+         reviewed_at = $5,
+         updated_at = $6::timestamp
+     WHERE id = $7";
+const BULK_DISCARD_SQL: &str = "UPDATE videos
+     SET discarded_at = COALESCE(discarded_at, now()),
+         reviewed_at = COALESCE(reviewed_at, now())
+     WHERE id = ANY($1::text[])";
 
 impl VideoService {
     pub fn new(
@@ -84,10 +126,7 @@ impl VideoService {
             .bind(id)
             .fetch_one(&self.db)
             .await
-            .map_err(|e| match e {
-                sqlx::Error::RowNotFound => AppError::NotFound(format!("Video not found: {id}")),
-                _ => AppError::Database(e),
-            })?;
+            .map_err(|error| map_video_lookup_error(id, error))?;
 
         // Transform thumbnail path
         video.thumbnail_path = self.transform_thumbnail_path(video.thumbnail_path.clone());
@@ -241,8 +280,11 @@ impl VideoService {
     pub async fn update(&self, id: &str, dto: UpdateVideoDto) -> Result<Video> {
         let mut tx = self.db.begin().await.map_err(AppError::Database)?;
 
-        // Check if video exists
+        // Check if video exists first so an unknown id stays a 404 even with a bad Note.
         let _video = self.find_by_id(id).await?;
+        if let Some(description) = &dto.description {
+            validate_note(description).map_err(note_bad_request)?;
+        }
         let now = chrono::Utc::now().naive_utc();
 
         // Update video fields
@@ -1053,5 +1095,435 @@ impl VideoService {
         }
 
         Ok(results)
+    }
+
+    /// Look up the D4.1 clip shape. An unknown id is 404.
+    pub async fn find_clip_by_id(&self, id: &str) -> Result<Clip> {
+        let video = self.find_by_id(id).await?;
+        self.clip_from_video(video).await
+    }
+
+    /// Build the D4.1 clip shape for a stored video.
+    async fn clip_from_video(&self, video: Video) -> Result<Clip> {
+        let boxes = sqlx::query_as::<_, BoxRef>(
+            "SELECT s.id, s.name
+             FROM shoeboxes s
+             JOIN video_shoeboxes vs ON s.id = vs.shoebox_id
+             WHERE vs.video_id = $1
+             ORDER BY s.name",
+        )
+        .bind(&video.id)
+        .fetch_all(&self.db)
+        .await
+        .map_err(AppError::Database)?;
+
+        let events = sqlx::query_as::<_, EventRef>(
+            "SELECT e.id, e.name
+             FROM events e
+             WHERE $1 BETWEEN e.first_day AND e.last_day
+             ORDER BY e.first_day, e.name",
+        )
+        .bind(video.local_date)
+        .fetch_all(&self.db)
+        .await
+        .map_err(AppError::Database)?;
+
+        let time_of_day = clip_time_of_day(video.created_date.as_deref());
+        let is_short = clip_is_short(video.duration, video.hidden_override);
+
+        Ok(Clip {
+            id: video.id,
+            file_name: video.file_name,
+            title: video.title,
+            description: video.description,
+            created_date: video.created_date,
+            duration: video.duration,
+            thumbnail_path: video.thumbnail_path,
+            original_file_path: video.original_file_path,
+            rating: video.rating,
+            local_date: video.local_date,
+            time_of_day,
+            is_best: video.is_best,
+            reviewed_at: video.reviewed_at,
+            discarded_at: video.discarded_at,
+            hidden_override: video.hidden_override,
+            is_short,
+            boxes,
+            events,
+        })
+    }
+
+    /// Mark or unmark Best. Both set reviewed_at when it is still NULL (D4.3).
+    pub async fn set_best(&self, id: &str, is_best: bool) -> Result<Clip> {
+        let result = sqlx::query(SET_BEST_SQL)
+            .bind(is_best)
+            .bind(id)
+            .execute(&self.db)
+            .await
+            .map_err(AppError::Database)?;
+
+        ensure_row_changed(id, result.rows_affected())?;
+        self.find_clip_by_id(id).await
+    }
+
+    /// Throw out a clip. Only the decision columns change; the file is untouched.
+    pub async fn discard(&self, id: &str) -> Result<Clip> {
+        let result = sqlx::query(DISCARD_SQL)
+            .bind(id)
+            .execute(&self.db)
+            .await
+            .map_err(AppError::Database)?;
+
+        ensure_row_changed(id, result.rows_affected())?;
+        self.find_clip_by_id(id).await
+    }
+
+    /// Restore a thrown out clip. Nothing but discarded_at changes (D4.3).
+    pub async fn restore(&self, id: &str) -> Result<Clip> {
+        let result = sqlx::query(RESTORE_SQL)
+            .bind(id)
+            .execute(&self.db)
+            .await
+            .map_err(AppError::Database)?;
+
+        ensure_row_changed(id, result.rows_affected())?;
+        self.find_clip_by_id(id).await
+    }
+
+    /// Mark a clip reviewed (`reviewed = true`) or undo it (`false`).
+    pub async fn set_reviewed(&self, id: &str, reviewed: bool) -> Result<Clip> {
+        let result = if reviewed {
+            sqlx::query(MARK_REVIEWED_SQL)
+                .bind(id)
+                .execute(&self.db)
+                .await
+        } else {
+            sqlx::query(UNMARK_REVIEWED_SQL)
+                .bind(id)
+                .execute(&self.db)
+                .await
+        }
+        .map_err(AppError::Database)?;
+
+        ensure_row_changed(id, result.rows_affected())?;
+        self.find_clip_by_id(id).await
+    }
+
+    /// Set the short-clip override flag (D4.3).
+    pub async fn set_hidden_override(&self, id: &str, hidden_override: bool) -> Result<Clip> {
+        let result = sqlx::query(SET_HIDDEN_OVERRIDE_SQL)
+            .bind(hidden_override)
+            .bind(id)
+            .execute(&self.db)
+            .await
+            .map_err(AppError::Database)?;
+
+        ensure_row_changed(id, result.rows_affected())?;
+        self.find_clip_by_id(id).await
+    }
+
+    /// Restore a whole saved clip state in one transaction (D4.3 undo).
+    pub async fn set_state(&self, id: &str, state: ClipStateUpdate) -> Result<Clip> {
+        let mut tx = self.db.begin().await.map_err(AppError::Database)?;
+
+        // Lock and check the row first so an unknown id stays a 404 even with a bad Note.
+        let existing = sqlx::query("SELECT id FROM videos WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(AppError::Database)?;
+        if existing.is_none() {
+            return Err(video_not_found(id));
+        }
+
+        if let Some(note) = state.note.as_deref() {
+            validate_note(note).map_err(note_bad_request)?;
+        }
+
+        let now = Utc::now();
+
+        sqlx::query(SET_STATE_SQL)
+            .bind(state.is_best)
+            .bind(&state.note)
+            .bind(state.discarded)
+            .bind(now)
+            .bind(state.reviewed_at)
+            .bind(now.naive_utc())
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::Database)?;
+
+        // The saved state is the full Box set, so replace the links.
+        sqlx::query("DELETE FROM video_shoeboxes WHERE video_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::Database)?;
+
+        for box_id in &state.box_ids {
+            sqlx::query(
+                "INSERT INTO video_shoeboxes (video_id, shoebox_id, created_at)
+                 VALUES ($1, $2, $3::timestamp)
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(id)
+            .bind(box_id)
+            .bind(now.naive_utc())
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::Database)?;
+        }
+
+        tx.commit().await.map_err(AppError::Database)?;
+
+        self.find_clip_by_id(id).await
+    }
+
+    /// Throw out every listed clip that exists and return the affected count.
+    pub async fn bulk_discard(&self, ids: Vec<String>) -> Result<usize> {
+        let result = sqlx::query(BULK_DISCARD_SQL)
+            .bind(ids)
+            .execute(&self.db)
+            .await
+            .map_err(AppError::Database)?;
+
+        Ok(result.rows_affected() as usize)
+    }
+}
+
+/// The short-clip setting until the settings store exists (D2.5 default).
+const DEFAULT_SHORT_CLIP_SECONDS: u32 = 3;
+
+/// Return a 404 when an UPDATE matched no row (an unknown clip id).
+fn ensure_row_changed(id: &str, rows_affected: u64) -> Result<()> {
+    if rows_affected == 0 {
+        return Err(video_not_found(id));
+    }
+    Ok(())
+}
+
+/// Map a clip lookup failure, keeping an unknown id a 404 and other database
+/// failures a 500.
+fn map_video_lookup_error(id: &str, error: sqlx::Error) -> AppError {
+    match error {
+        sqlx::Error::RowNotFound => video_not_found(id),
+        other => AppError::Database(other),
+    }
+}
+
+fn video_not_found(id: &str) -> AppError {
+    AppError::NotFound(format!("Video not found: {id}"))
+}
+
+/// Map the pure Note limit error to a 400 response.
+fn note_bad_request(error: NoteError) -> AppError {
+    AppError::BadRequest(error.to_string())
+}
+
+/// Read the written clock time from a `created_date`, with no zone conversion.
+fn clip_time_of_day(created_date: Option<&str>) -> Option<String> {
+    let time = created_date?.get(11..16)?;
+    chrono::NaiveTime::parse_from_str(time, "%H:%M").ok()?;
+    Some(time.to_string())
+}
+
+/// D5.4 with the default setting: false for unknown duration or an override.
+fn clip_is_short(duration_ms: Option<i64>, hidden_override: bool) -> bool {
+    !hidden_override
+        && duration_ms.is_some_and(|ms| ms < i64::from(DEFAULT_SHORT_CLIP_SECONDS) * 1000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{http::StatusCode, response::IntoResponse};
+    use serde_json::json;
+
+    fn normalized_sql(sql: &str) -> String {
+        sql.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    async fn response_json(response: axum::response::Response) -> serde_json::Value {
+        let body = axum::body::to_bytes(response.into_body(), 16 * 1024)
+            .await
+            .expect("response body");
+        serde_json::from_slice(&body).expect("JSON error body")
+    }
+
+    #[test]
+    fn time_of_day_reads_the_written_clock_time() {
+        assert_eq!(
+            clip_time_of_day(Some("2026-07-04T18:22:05.000000Z")),
+            Some("18:22".to_string())
+        );
+    }
+
+    #[test]
+    fn time_of_day_is_none_without_a_valid_time() {
+        assert_eq!(clip_time_of_day(None), None);
+        assert_eq!(clip_time_of_day(Some("2026-07-04")), None);
+        assert_eq!(clip_time_of_day(Some("not a date")), None);
+        assert_eq!(clip_time_of_day(Some("2026-07-04T99:99:00Z")), None);
+    }
+
+    #[test]
+    fn short_clips_are_under_the_default_setting() {
+        assert!(clip_is_short(Some(2_999), false));
+        assert!(!clip_is_short(Some(3_000), false));
+    }
+
+    #[test]
+    fn unknown_duration_and_hidden_override_are_not_short() {
+        assert!(!clip_is_short(None, false));
+        assert!(!clip_is_short(Some(1_000), true));
+    }
+
+    #[test]
+    fn note_limit_errors_map_to_bad_requests() {
+        let note = "a".repeat(crate::review::state::MAX_NOTE_CHARS + 1);
+        let error = validate_note(&note).unwrap_err();
+
+        match note_bad_request(error) {
+            AppError::BadRequest(message) => {
+                assert!(message.contains("10001"), "{message}");
+            }
+            other => panic!("expected bad request, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn note_error_maps_to_a_400_json_response() {
+        let note = "🦀".repeat(crate::review::state::MAX_NOTE_CHARS + 1);
+        let error = validate_note(&note).unwrap_err();
+        let response = note_bad_request(error).into_response();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = response_json(response).await;
+        assert_eq!(body["error"]["code"], json!(400));
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("10001"),
+            "{body}"
+        );
+    }
+
+    #[test]
+    fn zero_updated_rows_map_to_a_not_found_error() {
+        match ensure_row_changed("missing-clip", 0) {
+            Err(AppError::NotFound(message)) => {
+                assert!(message.contains("missing-clip"), "{message}");
+            }
+            other => panic!("expected not found, got {other:?}"),
+        }
+        assert!(ensure_row_changed("known-clip", 1).is_ok());
+    }
+
+    #[tokio::test]
+    async fn missing_row_maps_to_a_404_json_response() {
+        let error = map_video_lookup_error("missing-clip", sqlx::Error::RowNotFound);
+
+        assert!(matches!(error, AppError::NotFound(_)));
+        let response = error.into_response();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+        let body = response_json(response).await;
+        assert_eq!(body["error"]["code"], json!(404));
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("missing-clip"),
+            "{body}"
+        );
+    }
+
+    #[test]
+    fn other_lookup_failures_stay_http_500() {
+        let error = map_video_lookup_error(
+            "known-clip",
+            sqlx::Error::ColumnNotFound("fake_column".to_string()),
+        );
+
+        assert!(matches!(error, AppError::Database(_)));
+        assert_eq!(
+            error.into_response().status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+
+    #[test]
+    fn repeated_decisions_keep_the_first_timestamp() {
+        for sql in [
+            SET_BEST_SQL,
+            DISCARD_SQL,
+            MARK_REVIEWED_SQL,
+            BULK_DISCARD_SQL,
+        ] {
+            let sql = normalized_sql(sql);
+            assert!(
+                sql.contains("COALESCE(reviewed_at, now())"),
+                "not idempotent: {sql}"
+            );
+        }
+        for sql in [DISCARD_SQL, BULK_DISCARD_SQL] {
+            let sql = normalized_sql(sql);
+            assert!(
+                sql.contains("COALESCE(discarded_at, now())"),
+                "not idempotent: {sql}"
+            );
+        }
+    }
+
+    #[test]
+    fn discard_sql_changes_only_the_decision_timestamps() {
+        let sql = normalized_sql(DISCARD_SQL);
+
+        assert_eq!(
+            sql,
+            "UPDATE videos SET discarded_at = COALESCE(discarded_at, now()), reviewed_at = COALESCE(reviewed_at, now()) WHERE id = $1"
+        );
+        for other_column in [
+            "file_path",
+            "is_best",
+            "description",
+            "hidden_override",
+            "video_shoeboxes",
+        ] {
+            assert!(
+                !sql.contains(other_column),
+                "discard changes {other_column}: {sql}"
+            );
+        }
+    }
+
+    #[test]
+    fn restore_sql_changes_only_discarded_at() {
+        let sql = normalized_sql(RESTORE_SQL);
+
+        assert_eq!(sql, "UPDATE videos SET discarded_at = NULL WHERE id = $1");
+        for other_column in [
+            "reviewed_at",
+            "file_path",
+            "is_best",
+            "description",
+            "hidden_override",
+            "video_shoeboxes",
+        ] {
+            assert!(
+                !sql.contains(other_column),
+                "restore changes {other_column}: {sql}"
+            );
+        }
+    }
+
+    #[test]
+    fn bulk_discard_uses_the_same_idempotent_decision_columns() {
+        assert_eq!(
+            normalized_sql(BULK_DISCARD_SQL),
+            "UPDATE videos SET discarded_at = COALESCE(discarded_at, now()), reviewed_at = COALESCE(reviewed_at, now()) WHERE id = ANY($1::text[])"
+        );
     }
 }

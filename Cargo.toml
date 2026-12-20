@@ -44,3 +44,7 @@ uuid = { version = "1.23.0", features = ["v4", "serde"] }
 
 # Static file serving
 tower-http = { version = "0.7.0", features = ["fs"] }
+
+[dev-dependencies]
+# In-memory router tests for route registration and request rejection paths.
+tower = { version = "0.5.3", features = ["util"] }

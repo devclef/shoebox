@@ -4,6 +4,7 @@ use axum::{
     Json, Router, response::{Response}, http::{header, StatusCode, HeaderMap},
     body::Body,
 };
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use std::path::PathBuf;
 use tokio::fs::File;
@@ -13,9 +14,9 @@ use std::fs;
 use std::io::Read;
 
 use crate::error::{Result, AppError};
-use crate::models::{CreateVideoDto, UpdateVideoDto, VideoSearchParams, BulkUpdateVideoDto};
+use crate::models::{BulkUpdateVideoDto, Clip, CreateVideoDto, UpdateVideoDto, VideoSearchParams};
 use crate::services::AppState;
-use crate::services::VideoService;
+use crate::services::{ClipStateUpdate, VideoService};
 use serde::Serialize;
 
 pub fn router(app_state: AppState) -> Router {
@@ -24,6 +25,7 @@ pub fn router(app_state: AppState) -> Router {
         .route("/", post(create_video))
         .route("/search", post(search_videos))
         .route("/bulk-update", post(bulk_update_videos))
+        .route("/bulk-discard", post(bulk_discard_videos))
         .route("/bulk-delete", delete(bulk_delete_videos))
         .route("/missing", get(list_missing_videos))
         .route("/{id}", get(get_video))
@@ -31,6 +33,14 @@ pub fn router(app_state: AppState) -> Router {
         .route("/{id}", delete(delete_video))
         .route("/{id}/path", put(update_video_path))
         .route("/{id}/stream", get(stream_video))
+        .route("/{id}/best", put(set_best))
+        .route("/{id}/best", delete(unset_best))
+        .route("/{id}/discard", post(discard_video))
+        .route("/{id}/restore", post(restore_video))
+        .route("/{id}/reviewed", post(mark_reviewed))
+        .route("/{id}/reviewed", delete(unmark_reviewed))
+        .route("/{id}/hidden-override", put(set_hidden_override))
+        .route("/{id}/state", put(update_clip_state))
         .with_state(app_state)
 }
 
@@ -53,6 +63,30 @@ struct BulkDeleteDto {
 #[derive(Debug, Serialize)]
 struct BulkDeleteResponse {
     deleted_count: usize,
+}
+
+#[derive(Debug, Deserialize)]
+struct HiddenOverrideDto {
+    hidden_override: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct UpdateStateDto {
+    box_ids: Vec<String>,
+    is_best: bool,
+    note: Option<String>,
+    discarded: bool,
+    reviewed_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BulkDiscardDto {
+    video_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct BulkDiscardResponse {
+    discarded_count: usize,
 }
 
 async fn list_videos(
@@ -169,6 +203,165 @@ async fn bulk_update_videos(
 
     let videos = video_service.bulk_update(bulk_update_dto.video_ids, bulk_update_dto.update).await?;
     Ok(Json(videos))
+}
+
+async fn set_best(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.set_best(&id, true).await?;
+    Ok(Json(clip))
+}
+
+async fn unset_best(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.set_best(&id, false).await?;
+    Ok(Json(clip))
+}
+
+async fn discard_video(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.discard(&id).await?;
+    Ok(Json(clip))
+}
+
+async fn restore_video(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.restore(&id).await?;
+    Ok(Json(clip))
+}
+
+async fn mark_reviewed(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.set_reviewed(&id, true).await?;
+    Ok(Json(clip))
+}
+
+async fn unmark_reviewed(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.set_reviewed(&id, false).await?;
+    Ok(Json(clip))
+}
+
+async fn set_hidden_override(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(dto): Json<HiddenOverrideDto>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service
+        .set_hidden_override(&id, dto.hidden_override)
+        .await?;
+    Ok(Json(clip))
+}
+
+async fn update_clip_state(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(dto): Json<UpdateStateDto>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service
+        .set_state(
+            &id,
+            ClipStateUpdate {
+                box_ids: dto.box_ids,
+                is_best: dto.is_best,
+                note: dto.note,
+                discarded: dto.discarded,
+                reviewed_at: dto.reviewed_at,
+            },
+        )
+        .await?;
+    Ok(Json(clip))
+}
+
+async fn bulk_discard_videos(
+    State(state): State<AppState>,
+    Json(dto): Json<BulkDiscardDto>,
+) -> Result<Json<BulkDiscardResponse>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let discarded_count = video_service.bulk_discard(dto.video_ids).await?;
+    Ok(Json(BulkDiscardResponse { discarded_count }))
 }
 
 async fn bulk_delete_videos(
@@ -583,4 +776,192 @@ fn get_mp4_duration(path: &PathBuf) -> Option<f64> {
 
     // If we get here, we couldn't find the duration
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        body::Body,
+        http::{header, Method, Request, StatusCode},
+    };
+    use serde_json::json;
+    use tower::ServiceExt;
+
+    fn test_app_state() -> AppState {
+        use crate::config::{
+            Config, DatabaseConfig, MediaConfig, MediaSourcePathsConfig, ServerConfig,
+        };
+
+        let database_url = "postgres://fake:fake@127.0.0.1:5432/fake";
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy(database_url)
+            .expect("valid fake database URL");
+
+        AppState {
+            db,
+            config: Config {
+                server: ServerConfig {
+                    host: "127.0.0.1".to_string(),
+                    port: 0,
+                },
+                database: DatabaseConfig {
+                    url: database_url.to_string(),
+                    max_connections: 1,
+                },
+                media: MediaConfig {
+                    media_source_paths_config: MediaSourcePathsConfig {
+                        sources: None,
+                        legacy_string: None,
+                    },
+                    source_paths: Vec::new(),
+                    export_base_path: "./fake-exports".to_string(),
+                    thumbnail_path: "./fake-thumbnails".to_string(),
+                    max_concurrent_tasks: 1,
+                },
+            },
+            scan_status: Default::default(),
+        }
+    }
+
+    #[test]
+    fn state_request_reads_the_d43_body() {
+        let dto: UpdateStateDto = serde_json::from_value(json!({
+            "box_ids": ["00000000-0000-4000-8000-0000000000b1"],
+            "is_best": false,
+            "note": null,
+            "discarded": false,
+            "reviewed_at": null
+        }))
+        .expect("valid fake state");
+
+        assert_eq!(
+            dto.box_ids,
+            vec!["00000000-0000-4000-8000-0000000000b1".to_string()]
+        );
+        assert!(!dto.is_best);
+        assert_eq!(dto.note, None);
+        assert!(!dto.discarded);
+        assert_eq!(dto.reviewed_at, None);
+    }
+
+    #[test]
+    fn state_request_reads_a_saved_note_and_reviewed_time() {
+        let dto: UpdateStateDto = serde_json::from_value(json!({
+            "box_ids": [],
+            "is_best": true,
+            "note": "Jumped off the fake dock",
+            "discarded": true,
+            "reviewed_at": "2026-12-20T15:10:00Z"
+        }))
+        .expect("valid saved state");
+
+        assert!(dto.is_best);
+        assert_eq!(dto.note.as_deref(), Some("Jumped off the fake dock"));
+        assert!(dto.discarded);
+        assert_eq!(
+            dto.reviewed_at.map(|time| time.to_rfc3339()),
+            Some("2026-12-20T15:10:00+00:00".to_string())
+        );
+    }
+
+    #[test]
+    fn state_request_defaults_omitted_optional_fields() {
+        let dto: UpdateStateDto = serde_json::from_value(json!({
+            "box_ids": [],
+            "is_best": false,
+            "discarded": false
+        }))
+        .expect("optional note and reviewed time may be omitted");
+
+        assert_eq!(dto.note, None);
+        assert_eq!(dto.reviewed_at, None);
+    }
+
+    #[test]
+    fn state_request_rejects_a_missing_required_field() {
+        let result = serde_json::from_value::<UpdateStateDto>(json!({
+            "is_best": false,
+            "discarded": false
+        }));
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn hidden_override_request_reads_both_boolean_values() {
+        let shown: HiddenOverrideDto =
+            serde_json::from_value(json!({ "hidden_override": false })).unwrap();
+        let hidden: HiddenOverrideDto =
+            serde_json::from_value(json!({ "hidden_override": true })).unwrap();
+
+        assert!(!shown.hidden_override);
+        assert!(hidden.hidden_override);
+        assert!(serde_json::from_value::<HiddenOverrideDto>(json!({})).is_err());
+    }
+
+    #[test]
+    fn bulk_discard_request_reads_the_id_list() {
+        let dto: BulkDiscardDto = serde_json::from_value(json!({
+            "video_ids": [
+                "00000000-0000-4000-8000-000000000001",
+                "00000000-0000-4000-8000-000000000002"
+            ]
+        }))
+        .unwrap();
+
+        assert_eq!(dto.video_ids.len(), 2);
+        assert_eq!(
+            dto.video_ids[0],
+            "00000000-0000-4000-8000-000000000001"
+        );
+        assert!(serde_json::from_value::<BulkDiscardDto>(json!({})).is_err());
+    }
+
+    #[test]
+    fn bulk_discard_response_serializes_the_count() {
+        let value = serde_json::to_value(BulkDiscardResponse {
+            discarded_count: 2,
+        })
+        .unwrap();
+
+        assert_eq!(value, json!({ "discarded_count": 2 }));
+    }
+
+    #[tokio::test]
+    async fn bulk_discard_path_is_not_captured_by_the_video_id_route() {
+        let response = router(test_app_state())
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/bulk-discard")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        // `/bulk-discard` only has POST, so the static route answers 405.
+        // If `/{id}` captured this PUT, its JSON extractor would answer 415.
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    }
+
+    #[tokio::test]
+    async fn bulk_discard_uses_its_json_request_type_before_the_handler() {
+        let response = router(test_app_state())
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/bulk-discard")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        // The missing `video_ids` field is rejected by Json<BulkDiscardDto>
+        // before the handler can touch the database.
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
 }

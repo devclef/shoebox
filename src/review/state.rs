@@ -2,6 +2,36 @@
 
 use chrono::{DateTime, Utc};
 
+/// R1.5: a Note holds at most 10,000 characters.
+pub const MAX_NOTE_CHARS: usize = 10_000;
+
+/// A Note exceeded the character limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoteError {
+    pub actual_chars: usize,
+}
+
+impl std::fmt::Display for NoteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Note has {} characters; the limit is {MAX_NOTE_CHARS}",
+            self.actual_chars
+        )
+    }
+}
+
+impl std::error::Error for NoteError {}
+
+/// Validate the Note length in characters, not UTF-8 bytes.
+pub fn validate_note(note: &str) -> Result<(), NoteError> {
+    let actual_chars = note.chars().count();
+    if actual_chars > MAX_NOTE_CHARS {
+        return Err(NoteError { actual_chars });
+    }
+    Ok(())
+}
+
 /// The review progress shown for a day (D4.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -66,6 +96,79 @@ mod tests {
 
     fn blank_clip() -> LegacyClip {
         LegacyClip::default()
+    }
+
+    #[test]
+    fn note_accepts_exactly_ten_thousand_characters() {
+        let note = "a".repeat(MAX_NOTE_CHARS);
+
+        assert_eq!(validate_note(&note), Ok(()));
+    }
+
+    #[test]
+    fn note_rejects_ten_thousand_and_one_characters() {
+        let note = "a".repeat(MAX_NOTE_CHARS + 1);
+
+        assert_eq!(
+            validate_note(&note),
+            Err(NoteError {
+                actual_chars: MAX_NOTE_CHARS + 1
+            })
+        );
+    }
+
+    #[test]
+    fn note_counts_multibyte_characters_instead_of_bytes() {
+        let note = "é".repeat(MAX_NOTE_CHARS);
+        assert_eq!(note.chars().count(), MAX_NOTE_CHARS);
+        assert_eq!(note.len(), MAX_NOTE_CHARS * 2);
+
+        assert_eq!(validate_note(&note), Ok(()));
+    }
+
+    #[test]
+    fn note_rejects_two_byte_characters_over_the_limit() {
+        let note = "é".repeat(MAX_NOTE_CHARS + 1);
+        assert_eq!(note.chars().count(), MAX_NOTE_CHARS + 1);
+        assert_eq!(note.len(), (MAX_NOTE_CHARS + 1) * 2);
+
+        assert_eq!(
+            validate_note(&note),
+            Err(NoteError {
+                actual_chars: MAX_NOTE_CHARS + 1
+            })
+        );
+    }
+
+    #[test]
+    fn note_rejects_multibyte_characters_over_the_limit() {
+        let note = "🦀".repeat(MAX_NOTE_CHARS + 1);
+        assert_eq!(note.chars().count(), MAX_NOTE_CHARS + 1);
+        assert_eq!(note.len(), (MAX_NOTE_CHARS + 1) * 4);
+
+        assert_eq!(
+            validate_note(&note),
+            Err(NoteError {
+                actual_chars: MAX_NOTE_CHARS + 1
+            })
+        );
+    }
+
+    #[test]
+    fn mixed_width_characters_share_the_same_boundary() {
+        let mut note = "aé🦀".repeat(MAX_NOTE_CHARS / 3);
+        assert_eq!(note.chars().count(), MAX_NOTE_CHARS - 1);
+
+        note.push('x');
+        assert_eq!(validate_note(&note), Ok(()));
+
+        note.push('y');
+        assert_eq!(
+            validate_note(&note),
+            Err(NoteError {
+                actual_chars: MAX_NOTE_CHARS + 1
+            })
+        );
     }
 
     #[test]
