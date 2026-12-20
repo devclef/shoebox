@@ -5,7 +5,10 @@ use tokio::task;
 use tokio::fs;
 
 use crate::error::{AppError, Result};
-use crate::models::{Video, CreateVideoDto, UpdateVideoDto, VideoWithMetadata, VideoSearchParams, FileSuggestion};
+use crate::models::{
+    BoxRef, Clip, CreateVideoDto, EventRef, FileSuggestion, UpdateVideoDto, Video,
+    VideoSearchParams, VideoWithMetadata,
+};
 use crate::services::tag::TagService;
 use crate::services::person::PersonService;
 use crate::services::thumbnail::ThumbnailService;
@@ -1053,5 +1056,220 @@ impl VideoService {
         }
 
         Ok(results)
+    }
+
+    /// Look up the D4.1 clip shape. An unknown id is 404.
+    pub async fn find_clip_by_id(&self, id: &str) -> Result<Clip> {
+        let video = self.find_by_id(id).await?;
+        self.clip_from_video(video).await
+    }
+
+    /// Build the D4.1 clip shape for a stored video.
+    async fn clip_from_video(&self, video: Video) -> Result<Clip> {
+        let boxes = sqlx::query_as::<_, BoxRef>(
+            "SELECT s.id, s.name
+             FROM shoeboxes s
+             JOIN video_shoeboxes vs ON s.id = vs.shoebox_id
+             WHERE vs.video_id = $1
+             ORDER BY s.name",
+        )
+        .bind(&video.id)
+        .fetch_all(&self.db)
+        .await
+        .map_err(AppError::Database)?;
+
+        let events = sqlx::query_as::<_, EventRef>(
+            "SELECT e.id, e.name
+             FROM events e
+             WHERE $1 BETWEEN e.first_day AND e.last_day
+             ORDER BY e.first_day, e.name",
+        )
+        .bind(video.local_date)
+        .fetch_all(&self.db)
+        .await
+        .map_err(AppError::Database)?;
+
+        let time_of_day = clip_time_of_day(video.created_date.as_deref());
+        let is_short = clip_is_short(video.duration, video.hidden_override);
+
+        Ok(Clip {
+            id: video.id,
+            file_name: video.file_name,
+            title: video.title,
+            description: video.description,
+            created_date: video.created_date,
+            duration: video.duration,
+            thumbnail_path: video.thumbnail_path,
+            original_file_path: video.original_file_path,
+            rating: video.rating,
+            local_date: video.local_date,
+            time_of_day,
+            is_best: video.is_best,
+            reviewed_at: video.reviewed_at,
+            discarded_at: video.discarded_at,
+            hidden_override: video.hidden_override,
+            is_short,
+            boxes,
+            events,
+        })
+    }
+
+    /// Mark or unmark Best. Both set reviewed_at when it is still NULL (D4.3).
+    pub async fn set_best(&self, id: &str, is_best: bool) -> Result<Clip> {
+        let result = sqlx::query(
+            "UPDATE videos
+             SET is_best = $1, reviewed_at = COALESCE(reviewed_at, now())
+             WHERE id = $2",
+        )
+        .bind(is_best)
+        .bind(id)
+        .execute(&self.db)
+        .await
+        .map_err(AppError::Database)?;
+
+        if result.rows_affected() == 0 {
+            return Err(video_not_found(id));
+        }
+        self.find_clip_by_id(id).await
+    }
+
+    /// Throw out a clip. Only the decision columns change; the file is untouched.
+    pub async fn discard(&self, id: &str) -> Result<Clip> {
+        let result = sqlx::query(
+            "UPDATE videos
+             SET discarded_at = COALESCE(discarded_at, now()),
+                 reviewed_at = COALESCE(reviewed_at, now())
+             WHERE id = $1",
+        )
+        .bind(id)
+        .execute(&self.db)
+        .await
+        .map_err(AppError::Database)?;
+
+        if result.rows_affected() == 0 {
+            return Err(video_not_found(id));
+        }
+        self.find_clip_by_id(id).await
+    }
+
+    /// Restore a thrown out clip. Nothing but discarded_at changes (D4.3).
+    pub async fn restore(&self, id: &str) -> Result<Clip> {
+        let result = sqlx::query("UPDATE videos SET discarded_at = NULL WHERE id = $1")
+            .bind(id)
+            .execute(&self.db)
+            .await
+            .map_err(AppError::Database)?;
+
+        if result.rows_affected() == 0 {
+            return Err(video_not_found(id));
+        }
+        self.find_clip_by_id(id).await
+    }
+
+    /// Mark a clip reviewed (`reviewed = true`) or undo it (`false`).
+    pub async fn set_reviewed(&self, id: &str, reviewed: bool) -> Result<Clip> {
+        let result = if reviewed {
+            sqlx::query(
+                "UPDATE videos SET reviewed_at = COALESCE(reviewed_at, now()) WHERE id = $1",
+            )
+            .bind(id)
+            .execute(&self.db)
+            .await
+        } else {
+            sqlx::query("UPDATE videos SET reviewed_at = NULL WHERE id = $1")
+                .bind(id)
+                .execute(&self.db)
+                .await
+        }
+        .map_err(AppError::Database)?;
+
+        if result.rows_affected() == 0 {
+            return Err(video_not_found(id));
+        }
+        self.find_clip_by_id(id).await
+    }
+
+    /// Set the short-clip override flag (D4.3).
+    pub async fn set_hidden_override(&self, id: &str, hidden_override: bool) -> Result<Clip> {
+        let result = sqlx::query("UPDATE videos SET hidden_override = $1 WHERE id = $2")
+            .bind(hidden_override)
+            .bind(id)
+            .execute(&self.db)
+            .await
+            .map_err(AppError::Database)?;
+
+        if result.rows_affected() == 0 {
+            return Err(video_not_found(id));
+        }
+        self.find_clip_by_id(id).await
+    }
+
+    /// Throw out every listed clip that exists and return the affected count.
+    pub async fn bulk_discard(&self, ids: Vec<String>) -> Result<usize> {
+        let result = sqlx::query(
+            "UPDATE videos
+             SET discarded_at = COALESCE(discarded_at, now()),
+                 reviewed_at = COALESCE(reviewed_at, now())
+             WHERE id = ANY($1::text[])",
+        )
+        .bind(ids)
+        .execute(&self.db)
+        .await
+        .map_err(AppError::Database)?;
+
+        Ok(result.rows_affected() as usize)
+    }
+}
+
+/// The short-clip setting until the settings store exists (D2.5 default).
+const DEFAULT_SHORT_CLIP_SECONDS: u32 = 3;
+
+fn video_not_found(id: &str) -> AppError {
+    AppError::NotFound(format!("Video not found: {id}"))
+}
+
+/// Read the written clock time from a `created_date`, with no zone conversion.
+fn clip_time_of_day(created_date: Option<&str>) -> Option<String> {
+    let time = created_date?.get(11..16)?;
+    chrono::NaiveTime::parse_from_str(time, "%H:%M").ok()?;
+    Some(time.to_string())
+}
+
+/// D5.4 with the default setting: false for unknown duration or an override.
+fn clip_is_short(duration_ms: Option<i64>, hidden_override: bool) -> bool {
+    !hidden_override
+        && duration_ms.is_some_and(|ms| ms < i64::from(DEFAULT_SHORT_CLIP_SECONDS) * 1000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn time_of_day_reads_the_written_clock_time() {
+        assert_eq!(
+            clip_time_of_day(Some("2026-07-04T18:22:05.000000Z")),
+            Some("18:22".to_string())
+        );
+    }
+
+    #[test]
+    fn time_of_day_is_none_without_a_valid_time() {
+        assert_eq!(clip_time_of_day(None), None);
+        assert_eq!(clip_time_of_day(Some("2026-07-04")), None);
+        assert_eq!(clip_time_of_day(Some("not a date")), None);
+        assert_eq!(clip_time_of_day(Some("2026-07-04T99:99:00Z")), None);
+    }
+
+    #[test]
+    fn short_clips_are_under_the_default_setting() {
+        assert!(clip_is_short(Some(2_999), false));
+        assert!(!clip_is_short(Some(3_000), false));
+    }
+
+    #[test]
+    fn unknown_duration_and_hidden_override_are_not_short() {
+        assert!(!clip_is_short(None, false));
+        assert!(!clip_is_short(Some(1_000), true));
     }
 }

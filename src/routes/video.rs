@@ -13,7 +13,7 @@ use std::fs;
 use std::io::Read;
 
 use crate::error::{Result, AppError};
-use crate::models::{CreateVideoDto, UpdateVideoDto, VideoSearchParams, BulkUpdateVideoDto};
+use crate::models::{BulkUpdateVideoDto, Clip, CreateVideoDto, UpdateVideoDto, VideoSearchParams};
 use crate::services::AppState;
 use crate::services::VideoService;
 use serde::Serialize;
@@ -24,6 +24,7 @@ pub fn router(app_state: AppState) -> Router {
         .route("/", post(create_video))
         .route("/search", post(search_videos))
         .route("/bulk-update", post(bulk_update_videos))
+        .route("/bulk-discard", post(bulk_discard_videos))
         .route("/bulk-delete", delete(bulk_delete_videos))
         .route("/missing", get(list_missing_videos))
         .route("/{id}", get(get_video))
@@ -31,6 +32,13 @@ pub fn router(app_state: AppState) -> Router {
         .route("/{id}", delete(delete_video))
         .route("/{id}/path", put(update_video_path))
         .route("/{id}/stream", get(stream_video))
+        .route("/{id}/best", put(set_best))
+        .route("/{id}/best", delete(unset_best))
+        .route("/{id}/discard", post(discard_video))
+        .route("/{id}/restore", post(restore_video))
+        .route("/{id}/reviewed", post(mark_reviewed))
+        .route("/{id}/reviewed", delete(unmark_reviewed))
+        .route("/{id}/hidden-override", put(set_hidden_override))
         .with_state(app_state)
 }
 
@@ -53,6 +61,21 @@ struct BulkDeleteDto {
 #[derive(Debug, Serialize)]
 struct BulkDeleteResponse {
     deleted_count: usize,
+}
+
+#[derive(Debug, Deserialize)]
+struct HiddenOverrideDto {
+    hidden_override: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct BulkDiscardDto {
+    video_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct BulkDiscardResponse {
+    discarded_count: usize,
 }
 
 async fn list_videos(
@@ -169,6 +192,137 @@ async fn bulk_update_videos(
 
     let videos = video_service.bulk_update(bulk_update_dto.video_ids, bulk_update_dto.update).await?;
     Ok(Json(videos))
+}
+
+async fn set_best(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.set_best(&id, true).await?;
+    Ok(Json(clip))
+}
+
+async fn unset_best(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.set_best(&id, false).await?;
+    Ok(Json(clip))
+}
+
+async fn discard_video(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.discard(&id).await?;
+    Ok(Json(clip))
+}
+
+async fn restore_video(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.restore(&id).await?;
+    Ok(Json(clip))
+}
+
+async fn mark_reviewed(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.set_reviewed(&id, true).await?;
+    Ok(Json(clip))
+}
+
+async fn unmark_reviewed(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service.set_reviewed(&id, false).await?;
+    Ok(Json(clip))
+}
+
+async fn set_hidden_override(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(dto): Json<HiddenOverrideDto>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service
+        .set_hidden_override(&id, dto.hidden_override)
+        .await?;
+    Ok(Json(clip))
+}
+
+async fn bulk_discard_videos(
+    State(state): State<AppState>,
+    Json(dto): Json<BulkDiscardDto>,
+) -> Result<Json<BulkDiscardResponse>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let discarded_count = video_service.bulk_discard(dto.video_ids).await?;
+    Ok(Json(BulkDiscardResponse { discarded_count }))
 }
 
 async fn bulk_delete_videos(
