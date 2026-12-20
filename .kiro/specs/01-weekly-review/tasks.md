@@ -33,7 +33,7 @@ API it calls.
 - Each task leaves the app building and the existing pages working, except
   what the task removes on purpose.
 
-- [ ] 1. Add the weekly review schema migration
+- [x] 1. Add the weekly review schema migration
   - Agent: `backend-dev` · Depends on: none
   - Scope: `migrations/20261220000000_weekly_review_schema.sql`
   - Design: D2.1 New columns on `videos`, D2.2 The clip day and time zone, D2.3 `events` table, D2.4 `day_notes` table, D2.5 `settings` table, D3. Migrations
