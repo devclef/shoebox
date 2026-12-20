@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use sqlx::{Pool, Postgres, Row};
 use tracing::{info, error};
 use uuid::Uuid;
@@ -9,6 +10,7 @@ use crate::models::{
     BoxRef, Clip, CreateVideoDto, EventRef, FileSuggestion, UpdateVideoDto, Video,
     VideoSearchParams, VideoWithMetadata,
 };
+use crate::review::state::{validate_note, NoteError};
 use crate::services::tag::TagService;
 use crate::services::person::PersonService;
 use crate::services::thumbnail::ThumbnailService;
@@ -21,6 +23,16 @@ pub struct VideoService {
     person_service: PersonService,
     thumbnail_service: ThumbnailService,
     shoebox_service: ShoeboxService,
+}
+
+/// The whole saved clip state written by `PUT /api/videos/{id}/state` (D4.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipStateUpdate {
+    pub box_ids: Vec<String>,
+    pub is_best: bool,
+    pub note: Option<String>,
+    pub discarded: bool,
+    pub reviewed_at: Option<DateTime<Utc>>,
 }
 
 impl VideoService {
@@ -244,8 +256,11 @@ impl VideoService {
     pub async fn update(&self, id: &str, dto: UpdateVideoDto) -> Result<Video> {
         let mut tx = self.db.begin().await.map_err(AppError::Database)?;
 
-        // Check if video exists
+        // Check if video exists first so an unknown id stays a 404 even with a bad Note.
         let _video = self.find_by_id(id).await?;
+        if let Some(description) = &dto.description {
+            validate_note(description).map_err(note_bad_request)?;
+        }
         let now = chrono::Utc::now().naive_utc();
 
         // Update video fields
@@ -1204,6 +1219,72 @@ impl VideoService {
         self.find_clip_by_id(id).await
     }
 
+    /// Restore a whole saved clip state in one transaction (D4.3 undo).
+    pub async fn set_state(&self, id: &str, state: ClipStateUpdate) -> Result<Clip> {
+        let mut tx = self.db.begin().await.map_err(AppError::Database)?;
+
+        // Lock and check the row first so an unknown id stays a 404 even with a bad Note.
+        let existing = sqlx::query("SELECT id FROM videos WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(AppError::Database)?;
+        if existing.is_none() {
+            return Err(video_not_found(id));
+        }
+
+        if let Some(note) = state.note.as_deref() {
+            validate_note(note).map_err(note_bad_request)?;
+        }
+
+        let now = Utc::now();
+
+        sqlx::query(
+            "UPDATE videos
+             SET is_best = $1,
+                 description = $2,
+                 discarded_at = CASE WHEN $3 THEN COALESCE(discarded_at, $4) ELSE NULL END,
+                 reviewed_at = $5,
+                 updated_at = $6::timestamp
+             WHERE id = $7",
+        )
+        .bind(state.is_best)
+        .bind(&state.note)
+        .bind(state.discarded)
+        .bind(now)
+        .bind(state.reviewed_at)
+        .bind(now.naive_utc())
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::Database)?;
+
+        // The saved state is the full Box set, so replace the links.
+        sqlx::query("DELETE FROM video_shoeboxes WHERE video_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::Database)?;
+
+        for box_id in &state.box_ids {
+            sqlx::query(
+                "INSERT INTO video_shoeboxes (video_id, shoebox_id, created_at)
+                 VALUES ($1, $2, $3::timestamp)
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(id)
+            .bind(box_id)
+            .bind(now.naive_utc())
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::Database)?;
+        }
+
+        tx.commit().await.map_err(AppError::Database)?;
+
+        self.find_clip_by_id(id).await
+    }
+
     /// Throw out every listed clip that exists and return the affected count.
     pub async fn bulk_discard(&self, ids: Vec<String>) -> Result<usize> {
         let result = sqlx::query(
@@ -1226,6 +1307,11 @@ const DEFAULT_SHORT_CLIP_SECONDS: u32 = 3;
 
 fn video_not_found(id: &str) -> AppError {
     AppError::NotFound(format!("Video not found: {id}"))
+}
+
+/// Map the pure Note limit error to a 400 response.
+fn note_bad_request(error: NoteError) -> AppError {
+    AppError::BadRequest(error.to_string())
 }
 
 /// Read the written clock time from a `created_date`, with no zone conversion.
@@ -1271,5 +1357,18 @@ mod tests {
     fn unknown_duration_and_hidden_override_are_not_short() {
         assert!(!clip_is_short(None, false));
         assert!(!clip_is_short(Some(1_000), true));
+    }
+
+    #[test]
+    fn note_limit_errors_map_to_bad_requests() {
+        let note = "a".repeat(crate::review::state::MAX_NOTE_CHARS + 1);
+        let error = validate_note(&note).unwrap_err();
+
+        match note_bad_request(error) {
+            AppError::BadRequest(message) => {
+                assert!(message.contains("10001"), "{message}");
+            }
+            other => panic!("expected bad request, got {other:?}"),
+        }
     }
 }

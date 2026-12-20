@@ -4,6 +4,7 @@ use axum::{
     Json, Router, response::{Response}, http::{header, StatusCode, HeaderMap},
     body::Body,
 };
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use std::path::PathBuf;
 use tokio::fs::File;
@@ -15,7 +16,7 @@ use std::io::Read;
 use crate::error::{Result, AppError};
 use crate::models::{BulkUpdateVideoDto, Clip, CreateVideoDto, UpdateVideoDto, VideoSearchParams};
 use crate::services::AppState;
-use crate::services::VideoService;
+use crate::services::{ClipStateUpdate, VideoService};
 use serde::Serialize;
 
 pub fn router(app_state: AppState) -> Router {
@@ -39,6 +40,7 @@ pub fn router(app_state: AppState) -> Router {
         .route("/{id}/reviewed", post(mark_reviewed))
         .route("/{id}/reviewed", delete(unmark_reviewed))
         .route("/{id}/hidden-override", put(set_hidden_override))
+        .route("/{id}/state", put(update_clip_state))
         .with_state(app_state)
 }
 
@@ -66,6 +68,15 @@ struct BulkDeleteResponse {
 #[derive(Debug, Deserialize)]
 struct HiddenOverrideDto {
     hidden_override: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct UpdateStateDto {
+    box_ids: Vec<String>,
+    is_best: bool,
+    note: Option<String>,
+    discarded: bool,
+    reviewed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -305,6 +316,34 @@ async fn set_hidden_override(
 
     let clip = video_service
         .set_hidden_override(&id, dto.hidden_override)
+        .await?;
+    Ok(Json(clip))
+}
+
+async fn update_clip_state(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(dto): Json<UpdateStateDto>,
+) -> Result<Json<Clip>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let clip = video_service
+        .set_state(
+            &id,
+            ClipStateUpdate {
+                box_ids: dto.box_ids,
+                is_best: dto.is_best,
+                note: dto.note,
+                discarded: dto.discarded,
+                reviewed_at: dto.reviewed_at,
+            },
+        )
         .await?;
     Ok(Json(clip))
 }
@@ -737,4 +776,51 @@ fn get_mp4_duration(path: &PathBuf) -> Option<f64> {
 
     // If we get here, we couldn't find the duration
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn state_request_reads_the_d43_body() {
+        let dto: UpdateStateDto = serde_json::from_value(json!({
+            "box_ids": ["00000000-0000-4000-8000-0000000000b1"],
+            "is_best": false,
+            "note": null,
+            "discarded": false,
+            "reviewed_at": null
+        }))
+        .expect("valid fake state");
+
+        assert_eq!(
+            dto.box_ids,
+            vec!["00000000-0000-4000-8000-0000000000b1".to_string()]
+        );
+        assert!(!dto.is_best);
+        assert_eq!(dto.note, None);
+        assert!(!dto.discarded);
+        assert_eq!(dto.reviewed_at, None);
+    }
+
+    #[test]
+    fn state_request_reads_a_saved_note_and_reviewed_time() {
+        let dto: UpdateStateDto = serde_json::from_value(json!({
+            "box_ids": [],
+            "is_best": true,
+            "note": "Jumped off the fake dock",
+            "discarded": true,
+            "reviewed_at": "2026-12-20T15:10:00Z"
+        }))
+        .expect("valid saved state");
+
+        assert!(dto.is_best);
+        assert_eq!(dto.note.as_deref(), Some("Jumped off the fake dock"));
+        assert!(dto.discarded);
+        assert_eq!(
+            dto.reviewed_at.map(|time| time.to_rfc3339()),
+            Some("2026-12-20T15:10:00+00:00".to_string())
+        );
+    }
 }
