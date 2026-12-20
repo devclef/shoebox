@@ -1,0 +1,127 @@
+//! Pure review-state and legacy migration rules (D5.2).
+
+/// The legacy fields that make a clip count as reviewed (D3.3).
+///
+/// Box membership is deliberately absent: a clip whose only decision is a
+/// Box stays unreviewed, matching today's `unreviewed` filter (D3.3, D3.4).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct LegacyClip {
+    pub rating: Option<i32>,
+    pub description: Option<String>,
+    pub location: Option<String>,
+    pub event: Option<String>,
+    pub tag_count: i64,
+    pub person_count: i64,
+}
+
+/// D3.1: a rating of 4 or 5 becomes Best; 1-3 and NULL do not (R8.3).
+pub fn rating_to_best(rating: Option<i32>) -> bool {
+    matches!(rating, Some(4 | 5))
+}
+
+/// D3.3: today's `unreviewed` filter would not return the clip (R8.6).
+pub fn legacy_is_reviewed(clip: &LegacyClip) -> bool {
+    clip.rating.is_some()
+        || clip.description.is_some()
+        || clip.location.is_some()
+        || clip.event.is_some()
+        || clip.tag_count > 0
+        || clip.person_count > 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn blank_clip() -> LegacyClip {
+        LegacyClip::default()
+    }
+
+    #[test]
+    fn rating_alone_makes_a_clip_reviewed() {
+        let clip = LegacyClip {
+            rating: Some(3),
+            ..blank_clip()
+        };
+        assert!(legacy_is_reviewed(&clip));
+    }
+
+    #[test]
+    fn description_alone_makes_a_clip_reviewed() {
+        let clip = LegacyClip {
+            description: Some("Fake note".to_string()),
+            ..blank_clip()
+        };
+        assert!(legacy_is_reviewed(&clip));
+    }
+
+    #[test]
+    fn location_alone_makes_a_clip_reviewed() {
+        let clip = LegacyClip {
+            location: Some("Sample Lake".to_string()),
+            ..blank_clip()
+        };
+        assert!(legacy_is_reviewed(&clip));
+    }
+
+    #[test]
+    fn event_alone_makes_a_clip_reviewed() {
+        let clip = LegacyClip {
+            event: Some("Fake Camp Week".to_string()),
+            ..blank_clip()
+        };
+        assert!(legacy_is_reviewed(&clip));
+    }
+
+    #[test]
+    fn tag_count_alone_makes_a_clip_reviewed() {
+        let clip = LegacyClip {
+            tag_count: 1,
+            ..blank_clip()
+        };
+        assert!(legacy_is_reviewed(&clip));
+    }
+
+    #[test]
+    fn person_count_alone_makes_a_clip_reviewed() {
+        let clip = LegacyClip {
+            person_count: 1,
+            ..blank_clip()
+        };
+        assert!(legacy_is_reviewed(&clip));
+    }
+
+    #[test]
+    fn no_legacy_fields_stays_unreviewed() {
+        assert!(!legacy_is_reviewed(&blank_clip()));
+    }
+
+    #[test]
+    fn box_only_membership_stays_unreviewed() {
+        // A clip with only a Box has no legacy field set. Box membership is
+        // not part of the rule, so it stays unreviewed.
+        let clip = blank_clip();
+        assert!(!legacy_is_reviewed(&clip));
+    }
+
+    #[test]
+    fn rating_to_best_matches_the_d3_1_sample_rows() {
+        let rows = [
+            ("CLIP_0001.MP4", Some(5), true),
+            ("CLIP_0002.MP4", Some(4), true),
+            ("CLIP_0003.MP4", Some(3), false),
+            ("CLIP_0004.MP4", None, false),
+        ];
+
+        for (file, rating, expected) in rows {
+            assert_eq!(rating_to_best(rating), expected, "{file}");
+        }
+    }
+
+    #[test]
+    fn rating_to_best_is_false_for_one_two_three_and_none() {
+        for rating in [Some(1), Some(2), Some(3), None] {
+            assert!(!rating_to_best(rating), "rating {rating:?}");
+        }
+    }
+}
