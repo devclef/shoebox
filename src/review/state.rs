@@ -1,5 +1,36 @@
 //! Pure review-state and legacy migration rules (D5.2).
 
+use chrono::{DateTime, Utc};
+
+/// The review progress shown for a day (D4.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewState {
+    NotStarted,
+    InProgress,
+    Done,
+}
+
+/// R1.8: a clip is reviewed once it has a reviewed time.
+pub fn is_reviewed(reviewed_at: Option<DateTime<Utc>>) -> bool {
+    reviewed_at.is_some()
+}
+
+/// D4.2: no reviewed clips means not started; no unreviewed clips means done.
+pub fn review_state(
+    clip_count: i64,
+    unreviewed_count: i64,
+    reviewed_count: i64,
+) -> ReviewState {
+    if clip_count == 0 || reviewed_count == 0 {
+        ReviewState::NotStarted
+    } else if unreviewed_count == 0 {
+        ReviewState::Done
+    } else {
+        ReviewState::InProgress
+    }
+}
+
 /// The legacy fields that make a clip count as reviewed (D3.3).
 ///
 /// Box membership is deliberately absent: a clip whose only decision is a
@@ -123,5 +154,47 @@ mod tests {
         for rating in [Some(1), Some(2), Some(3), None] {
             assert!(!rating_to_best(rating), "rating {rating:?}");
         }
+    }
+
+    #[test]
+    fn reviewed_time_boundary() {
+        let reviewed_at = DateTime::parse_from_rfc3339("2026-12-20T15:10:00Z")
+            .expect("valid fake timestamp")
+            .with_timezone(&Utc);
+
+        assert!(!is_reviewed(None));
+        assert!(is_reviewed(Some(reviewed_at)));
+    }
+
+    #[test]
+    fn review_state_is_not_started_until_a_clip_is_reviewed() {
+        assert_eq!(review_state(4, 4, 0), ReviewState::NotStarted);
+        assert_eq!(review_state(0, 0, 0), ReviewState::NotStarted);
+    }
+
+    #[test]
+    fn review_state_is_in_progress_when_some_clips_are_reviewed() {
+        assert_eq!(review_state(5, 2, 3), ReviewState::InProgress);
+    }
+
+    #[test]
+    fn review_state_is_done_when_no_clips_are_unreviewed() {
+        assert_eq!(review_state(5, 0, 5), ReviewState::Done);
+    }
+
+    #[test]
+    fn review_state_uses_the_api_names() {
+        assert_eq!(
+            serde_json::to_string(&ReviewState::NotStarted).unwrap(),
+            r#""not_started""#
+        );
+        assert_eq!(
+            serde_json::to_string(&ReviewState::InProgress).unwrap(),
+            r#""in_progress""#
+        );
+        assert_eq!(
+            serde_json::to_string(&ReviewState::Done).unwrap(),
+            r#""done""#
+        );
     }
 }
