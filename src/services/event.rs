@@ -4,18 +4,19 @@ use thiserror::Error;
 use tracing::info;
 use uuid::Uuid;
 
-use crate::error::{AppError, Result};
 use crate::models::Event;
 use crate::review::events::{validate_span, SpanError};
 
 const MAX_EVENT_NAME_CHARS: usize = 100;
 
-const LIST_EVENTS_SQL: &str = "SELECT e.id, e.name, e.first_day, e.last_day, COUNT(v.id) AS clip_count
+const LIST_EVENTS_SQL: &str =
+    "SELECT e.id, e.name, e.first_day, e.last_day, COUNT(v.id) AS clip_count
      FROM events e
      LEFT JOIN videos v ON v.local_date BETWEEN e.first_day AND e.last_day
      GROUP BY e.id, e.name, e.first_day, e.last_day
      ORDER BY e.first_day DESC, e.name ASC";
-const CREATE_EVENT_SQL: &str = "INSERT INTO events (id, name, first_day, last_day, created_at, updated_at)
+const CREATE_EVENT_SQL: &str =
+    "INSERT INTO events (id, name, first_day, last_day, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING id, name, first_day, last_day, created_at, updated_at";
 const UPDATE_EVENT_SQL: &str = "UPDATE events
@@ -83,7 +84,6 @@ impl EventService {
     }
 
     /// Create an Event with a generated UUID and matching timestamps.
-    #[allow(dead_code)] // Called by the Event routes in the next step.
     pub async fn create_event(&self, input: EventInput) -> EventResult<Event> {
         let name = normalize_event_name(&input.name)?;
         validate_event_span(input.first_day, input.last_day)?;
@@ -145,74 +145,6 @@ impl EventService {
         info!("Deleted event ({id})");
         Ok(())
     }
-
-    // The legacy string routes still call these names until the route step
-    // replaces them. They now read and write only the events table.
-    pub async fn get_all_events(&self) -> Result<Vec<String>> {
-        let events = self.list_events().await.map_err(event_error_to_app)?;
-        Ok(events.into_iter().map(|event| event.name).collect())
-    }
-
-    pub async fn get_event_usage(&self) -> Result<Vec<EventUsage>> {
-        let events = self.list_events().await.map_err(event_error_to_app)?;
-        Ok(events
-            .into_iter()
-            .map(|event| EventUsage {
-                name: event.name,
-                video_count: event.clip_count,
-            })
-            .collect())
-    }
-
-    pub async fn update_event(&self, old_event: &str, new_event: &str) -> Result<usize> {
-        let Some(event) = self
-            .find_event_by_name(old_event)
-            .await
-            .map_err(event_error_to_app)?
-        else {
-            return Ok(0);
-        };
-
-        self.update_event_by_id(
-            &event.id,
-            EventInput {
-                name: new_event.to_string(),
-                first_day: event.first_day,
-                last_day: event.last_day,
-            },
-        )
-        .await
-        .map_err(event_error_to_app)?;
-
-        Ok(1)
-    }
-
-    pub async fn delete_event(&self, event_name: &str) -> Result<usize> {
-        let Some(event) = self
-            .find_event_by_name(event_name)
-            .await
-            .map_err(event_error_to_app)?
-        else {
-            return Ok(0);
-        };
-
-        self.delete_event_by_id(&event.id)
-            .await
-            .map_err(event_error_to_app)?;
-
-        Ok(1)
-    }
-
-    async fn find_event_by_name(&self, name: &str) -> EventResult<Option<Event>> {
-        sqlx::query_as::<_, Event>(
-            "SELECT id, name, first_day, last_day, created_at, updated_at
-             FROM events WHERE name = $1",
-        )
-        .bind(name)
-        .fetch_optional(&self.db)
-        .await
-        .map_err(EventError::Database)
-    }
 }
 
 fn normalize_event_name(name: &str) -> EventResult<String> {
@@ -237,27 +169,6 @@ fn map_event_write_error(error: sqlx::Error) -> EventError {
         }
         other => EventError::Database(other),
     }
-}
-
-fn event_error_to_app(error: EventError) -> AppError {
-    match error {
-        EventError::InvalidName => {
-            AppError::BadRequest("Event name must be 1-100 characters after trimming".to_string())
-        }
-        EventError::InvalidSpan(error) => AppError::BadRequest(error.to_string()),
-        EventError::DuplicateName => {
-            AppError::BadRequest("An event with this name already exists".to_string())
-        }
-        EventError::NotFound(id) => AppError::NotFound(format!("Event not found: {id}")),
-        EventError::Database(error) => AppError::Database(error),
-    }
-}
-
-// Legacy response shape used by the old usage route.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct EventUsage {
-    pub name: String,
-    pub video_count: i64,
 }
 
 #[cfg(test)]
