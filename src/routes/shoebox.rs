@@ -1,13 +1,74 @@
 use axum::{
     extract::{Path, State},
-    routing::{get, post, delete, put},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{delete, get, post, put},
     Json, Router,
 };
+use serde::Serialize;
 
 use crate::error::Result;
 use crate::models::{CreateShoeboxDto, Shoebox, ShoeboxListItem};
-use crate::services::AppState;
-use crate::services::ShoeboxService;
+use crate::services::{AppState, ShoeboxError, ShoeboxService};
+
+type ShoeboxRouteResult<T> = std::result::Result<T, ShoeboxRouteError>;
+
+/// Route-local error mapping so the shared error type stays unchanged.
+#[derive(Debug)]
+struct ShoeboxRouteError {
+    status: StatusCode,
+    message: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ErrorResponse {
+    error: ErrorDetail,
+}
+
+#[derive(Debug, Serialize)]
+struct ErrorDetail {
+    message: String,
+    code: u16,
+}
+
+impl From<ShoeboxError> for ShoeboxRouteError {
+    fn from(error: ShoeboxError) -> Self {
+        let (status, message) = match error {
+            ShoeboxError::InvalidName => (
+                StatusCode::BAD_REQUEST,
+                "Shoebox name must be 1-100 characters after trimming".to_string(),
+            ),
+            ShoeboxError::DuplicateName => (
+                StatusCode::CONFLICT,
+                "A shoebox with this name already exists".to_string(),
+            ),
+            ShoeboxError::NotFound(id) => {
+                (StatusCode::NOT_FOUND, format!("Shoebox not found: {id}"))
+            }
+            ShoeboxError::Database(error) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {error}"),
+            ),
+        };
+
+        Self { status, message }
+    }
+}
+
+impl IntoResponse for ShoeboxRouteError {
+    fn into_response(self) -> Response {
+        tracing::error!("Shoebox route error: {}", self.message);
+
+        let body = ErrorResponse {
+            error: ErrorDetail {
+                message: self.message,
+                code: self.status.as_u16(),
+            },
+        };
+
+        (self.status, Json(body)).into_response()
+    }
+}
 
 pub fn router(app_state: AppState) -> Router {
     Router::new()
@@ -42,7 +103,7 @@ async fn get_shoebox(
 async fn create_shoebox(
     State(state): State<AppState>,
     Json(create_dto): Json<CreateShoeboxDto>,
-) -> Result<Json<Shoebox>> {
+) -> ShoeboxRouteResult<Json<Shoebox>> {
     let shoebox_service = ShoeboxService::new(state.db.clone());
     let shoebox = shoebox_service.create(create_dto).await?;
     Ok(Json(shoebox))
@@ -58,9 +119,11 @@ async fn update_shoebox(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Json(update_dto): Json<UpdateShoeboxDto>,
-) -> Result<Json<Shoebox>> {
+) -> ShoeboxRouteResult<Json<Shoebox>> {
     let shoebox_service = ShoeboxService::new(state.db.clone());
-    let shoebox = shoebox_service.update(&id, &update_dto.name, update_dto.description.as_deref()).await?;
+    let shoebox = shoebox_service
+        .update(&id, &update_dto.name, update_dto.description.as_deref())
+        .await?;
     Ok(Json(shoebox))
 }
 

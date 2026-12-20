@@ -2,6 +2,30 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
+pub const MAX_SHOEBOX_NAME_CHARS: usize = 100;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShoeboxNameError;
+
+impl std::fmt::Display for ShoeboxNameError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Shoebox name must be 1-100 characters after trimming")
+    }
+}
+
+impl std::error::Error for ShoeboxNameError {}
+
+/// Trim a Box name and enforce the 1-100 character limit (R1.1).
+pub fn validate_shoebox_name(name: &str) -> Result<String, ShoeboxNameError> {
+    let name = name.trim();
+
+    if (1..=MAX_SHOEBOX_NAME_CHARS).contains(&name.chars().count()) {
+        Ok(name.to_string())
+    } else {
+        Err(ShoeboxNameError)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct Shoebox {
     pub id: String,
