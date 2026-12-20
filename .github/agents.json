@@ -38,7 +38,8 @@
   "owner_only": [],
   "exclude_from_size": [
     "Cargo.lock",
-    "frontend/yarn.lock"
+    "frontend/yarn.lock",
+    ".kiro/specs/**"
   ],
   "max_changed_lines": 1500
 }
