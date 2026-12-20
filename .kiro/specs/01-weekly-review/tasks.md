@@ -70,7 +70,7 @@ API it calls.
     - `cargo clippy` and `cargo test` pass.
   - _Requirements: R1.4, R1.6, R1.8_
 
-- [ ] 4. Add the best, throw out, restore and reviewed routes
+- [x] 4. Add the best, throw out, restore and reviewed routes
   - Agent: `backend-dev` · Depends on: 3
   - Scope: `src/routes/video.rs`, `src/services/video.rs`, `src/review/state.rs`
   - Design: D4.3 Clip decision routes (in `src/routes/video.rs`), D2.1 New columns on `videos`
