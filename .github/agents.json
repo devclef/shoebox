@@ -19,11 +19,15 @@
       "frontend/vite.config.ts",
       "frontend/tsconfig.json",
       "frontend/tsconfig.node.json"
+    ],
+    "spec-author": [
+      ".kiro/specs/**"
     ]
   },
   "descriptions": {
     "backend-dev": "shoebox backend engineer: Rust (Axum routes, services, SQLx models and migrations).",
     "frontend-dev": "shoebox frontend engineer: the React and TypeScript app in frontend/ (Vite, Chakra UI).",
+    "spec-author": "shoebox spec author: turns a feature request into requirements.md, design.md and tasks.md under .kiro/specs/. Writes no product code.",
     "qa": "shoebox independent reviewer: checks a PR against its ticket and CLAUDE.md, writes .qa/verdict.json."
   },
   "shell": [
