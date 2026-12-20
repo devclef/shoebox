@@ -44,3 +44,13 @@ CREATE TABLE IF NOT EXISTS day_notes (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Settings are keyed by name (D2.5). Only short_clip_seconds exists;
+-- the insert keeps a rerun from overwriting a changed value.
+CREATE TABLE IF NOT EXISTS settings (
+    key VARCHAR(100) PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO settings (key, value) VALUES ('short_clip_seconds', '3')
+ON CONFLICT (key) DO NOTHING;
