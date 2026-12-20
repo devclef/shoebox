@@ -1,0 +1,40 @@
+{
+  "_comment": "Path ownership per role agent, read by the pr-policy check, the dispatcher and tools/project.py in devclef/oompah. Paths no role owns are owner-only: an agent PR that touches them fails the policy check.",
+  "shared": [
+    "docs/**",
+    "README.md"
+  ],
+  "roles": {
+    "backend-dev": [
+      "src/**",
+      "migrations/**",
+      "Cargo.toml",
+      "Cargo.lock"
+    ],
+    "frontend-dev": [
+      "frontend/src/**",
+      "frontend/index.html",
+      "frontend/package.json",
+      "frontend/yarn.lock",
+      "frontend/vite.config.ts",
+      "frontend/tsconfig.json",
+      "frontend/tsconfig.node.json"
+    ]
+  },
+  "descriptions": {
+    "backend-dev": "shoebox backend engineer: Rust (Axum routes, services, SQLx models and migrations).",
+    "frontend-dev": "shoebox frontend engineer: the React and TypeScript app in frontend/ (Vite, Chakra UI).",
+    "qa": "shoebox independent reviewer: checks a PR against its ticket and CLAUDE.md, writes .qa/verdict.json."
+  },
+  "shell": [
+    "cargo *",
+    "npx *",
+    "node *"
+  ],
+  "owner_only": [],
+  "exclude_from_size": [
+    "Cargo.lock",
+    "frontend/yarn.lock"
+  ],
+  "max_changed_lines": 1500
+}
