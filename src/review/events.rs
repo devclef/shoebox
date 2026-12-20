@@ -1,7 +1,65 @@
 //! Pure Event rules.
 
+use crate::models::{Event, EventRef};
 use chrono::{Datelike, NaiveDate};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// R1.3: an Event's first day is after its last day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpanError {
+    pub first_day: NaiveDate,
+    pub last_day: NaiveDate,
+}
+
+impl std::fmt::Display for SpanError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "first day {} is after last day {}",
+            self.first_day, self.last_day
+        )
+    }
+}
+
+impl std::error::Error for SpanError {}
+
+/// R1.3/R1.11: a span is valid when its first day is on or before its last.
+pub fn validate_span(first_day: NaiveDate, last_day: NaiveDate) -> Result<(), SpanError> {
+    if first_day > last_day {
+        return Err(SpanError {
+            first_day,
+            last_day,
+        });
+    }
+    Ok(())
+}
+
+/// R1.3: membership is inclusive at both ends.
+pub fn event_contains(event: &Event, day: NaiveDate) -> bool {
+    event.first_day <= day && day <= event.last_day
+}
+
+/// R1.3: Events that contain `day`, by `first_day`, then name (D2.3).
+pub fn events_for_day(events: &[Event], day: NaiveDate) -> Vec<EventRef> {
+    let mut matching: Vec<&Event> = events
+        .iter()
+        .filter(|event| event_contains(event, day))
+        .collect();
+
+    matching.sort_by(|a, b| {
+        a.first_day
+            .cmp(&b.first_day)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+
+    matching
+        .into_iter()
+        .map(|event| EventRef {
+            id: event.id.clone(),
+            name: event.name.clone(),
+        })
+        .collect()
+}
 
 /// D3.2: map trimmed legacy event values to Event names and day spans.
 ///
@@ -54,6 +112,125 @@ mod tests {
 
     fn day(value: &str) -> NaiveDate {
         NaiveDate::parse_from_str(value, "%Y-%m-%d").expect("valid fake date")
+    }
+
+    fn event(id: &str, name: &str, first_day: &str, last_day: &str) -> Event {
+        let timestamp = day("2026-01-01").and_hms_opt(0, 0, 0).unwrap();
+        Event {
+            id: id.to_string(),
+            name: name.to_string(),
+            first_day: day(first_day),
+            last_day: day(last_day),
+            created_at: timestamp,
+            updated_at: timestamp,
+        }
+    }
+
+    fn event_refs(refs: &[EventRef]) -> Vec<(&str, &str)> {
+        refs.iter()
+            .map(|event| (event.id.as_str(), event.name.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn validate_span_accepts_equal_days_and_forward_spans() {
+        assert_eq!(
+            validate_span(day("2025-07-01"), day("2025-07-01")),
+            Ok(())
+        );
+        assert_eq!(
+            validate_span(day("2025-07-01"), day("2025-07-03")),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn validate_span_rejects_a_reversed_span() {
+        let first_day = day("2025-07-04");
+        let last_day = day("2025-07-03");
+
+        assert_eq!(
+            validate_span(first_day, last_day),
+            Err(SpanError {
+                first_day,
+                last_day
+            })
+        );
+        assert_eq!(
+            SpanError {
+                first_day,
+                last_day
+            }
+            .to_string(),
+            "first day 2025-07-04 is after last day 2025-07-03"
+        );
+    }
+
+    #[test]
+    fn event_contains_includes_both_boundary_days() {
+        let event = event("event-1", "Fake Camp Week", "2025-07-01", "2025-07-03");
+
+        assert!(event_contains(&event, day("2025-07-01")));
+        assert!(event_contains(&event, day("2025-07-02")));
+        assert!(event_contains(&event, day("2025-07-03")));
+    }
+
+    #[test]
+    fn event_contains_excludes_the_days_immediately_before_and_after() {
+        let event = event("event-1", "Fake Camp Week", "2025-07-01", "2025-07-03");
+
+        assert!(!event_contains(&event, day("2025-06-30")));
+        assert!(!event_contains(&event, day("2025-07-04")));
+    }
+
+    #[test]
+    fn events_for_day_returns_overlapping_events_by_first_day() {
+        let events = [
+            event("event-1", "Fake Camp Week", "2025-07-01", "2025-07-03"),
+            event(
+                "event-2",
+                "Fake Camp Week Extension",
+                "2025-07-02",
+                "2025-07-05",
+            ),
+        ];
+
+        assert_eq!(
+            event_refs(&events_for_day(&events, day("2025-07-02"))),
+            vec![
+                ("event-1", "Fake Camp Week"),
+                ("event-2", "Fake Camp Week Extension"),
+            ]
+        );
+    }
+
+    #[test]
+    fn events_for_day_breaks_first_day_ties_by_name() {
+        let events = [
+            event("event-2", "Test Party", "2025-07-01", "2025-07-03"),
+            event("event-1", "Fake Camp Week", "2025-07-01", "2025-07-02"),
+        ];
+
+        assert_eq!(
+            event_refs(&events_for_day(&events, day("2025-07-01"))),
+            vec![
+                ("event-1", "Fake Camp Week"),
+                ("event-2", "Test Party"),
+            ]
+        );
+    }
+
+    #[test]
+    fn events_for_day_is_empty_outside_every_span() {
+        let events = [event(
+            "event-1",
+            "Fake Camp Week",
+            "2025-07-01",
+            "2025-07-03",
+        )];
+
+        assert!(events_for_day(&events, day("2025-06-30")).is_empty());
+        assert!(events_for_day(&events, day("2025-07-04")).is_empty());
     }
 
     #[test]
