@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
-use chrono::Utc;
+use chrono::{DateTime, NaiveDate, Utc};
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct Video {
@@ -20,6 +20,11 @@ pub struct Video {
     pub location: Option<String>,
     pub event: Option<String>,
     pub missing: bool,
+    pub reviewed_at: Option<DateTime<Utc>>,
+    pub is_best: bool,
+    pub discarded_at: Option<DateTime<Utc>>,
+    pub hidden_override: bool,
+    pub local_date: NaiveDate,
     pub created_at: chrono::NaiveDateTime,
     pub updated_at: chrono::NaiveDateTime,
 }
@@ -144,6 +149,11 @@ impl Video {
             location: None,
             event: None,
             missing: false,
+            reviewed_at: None,
+            is_best: false,
+            discarded_at: None,
+            hidden_override: false,
+            local_date: now.date(),
             created_at: now,
             updated_at: now,
         }

@@ -994,6 +994,11 @@ impl VideoService {
                 location: row.get("location"),
                 event: row.get("event"),
                 missing: row.get("missing"),
+                reviewed_at: row.get("reviewed_at"),
+                is_best: row.get("is_best"),
+                discarded_at: row.get("discarded_at"),
+                hidden_override: row.get("hidden_override"),
+                local_date: row.get("local_date"),
                 created_at: row.get("created_at"),
                 updated_at: row.get("updated_at"),
             };
