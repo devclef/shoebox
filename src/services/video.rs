@@ -53,7 +53,11 @@ impl VideoService {
 
     pub async fn find_all(&self, limit: i64, offset: i64) -> Result<Vec<Video>> {
         let mut videos = sqlx::query_as::<_, Video>(
-            "SELECT * FROM videos ORDER BY created_date DESC LIMIT $1 OFFSET $2"
+            "SELECT id, file_path, file_name, title, description, created_date, file_size,
+                    thumbnail_path, rating, duration, original_file_path, exif_data, location,
+                    event, missing, reviewed_at, is_best, discarded_at, hidden_override,
+                    local_date, created_at, updated_at
+             FROM videos ORDER BY created_date DESC LIMIT $1 OFFSET $2"
         )
         .bind(limit)
         .bind(offset)
@@ -70,7 +74,13 @@ impl VideoService {
     }
 
     pub async fn find_by_id(&self, id: &str) -> Result<Video> {
-        let mut video = sqlx::query_as::<_, Video>("SELECT * FROM videos WHERE id = $1")
+        let mut video = sqlx::query_as::<_, Video>(
+            "SELECT id, file_path, file_name, title, description, created_date, file_size,
+                    thumbnail_path, rating, duration, original_file_path, exif_data, location,
+                    event, missing, reviewed_at, is_best, discarded_at, hidden_override,
+                    local_date, created_at, updated_at
+             FROM videos WHERE id = $1"
+        )
             .bind(id)
             .fetch_one(&self.db)
             .await
@@ -86,7 +96,13 @@ impl VideoService {
     }
 
     pub async fn find_by_path(&self, path: &str) -> Result<Video> {
-        let mut video = sqlx::query_as::<_, Video>("SELECT * FROM videos WHERE file_path = $1")
+        let mut video = sqlx::query_as::<_, Video>(
+            "SELECT id, file_path, file_name, title, description, created_date, file_size,
+                    thumbnail_path, rating, duration, original_file_path, exif_data, location,
+                    event, missing, reviewed_at, is_best, discarded_at, hidden_override,
+                    local_date, created_at, updated_at
+             FROM videos WHERE file_path = $1"
+        )
             .bind(path)
             .fetch_one(&self.db)
             .await
@@ -484,7 +500,11 @@ impl VideoService {
     /// Find all missing videos (files that no longer exist on disk)
     pub async fn find_missing(&self, limit: i64, offset: i64) -> Result<Vec<VideoWithMetadata>> {
         let mut videos = sqlx::query_as::<_, Video>(
-            "SELECT * FROM videos WHERE missing = TRUE ORDER BY updated_at DESC LIMIT $1 OFFSET $2"
+            "SELECT id, file_path, file_name, title, description, created_date, file_size,
+                    thumbnail_path, rating, duration, original_file_path, exif_data, location,
+                    event, missing, reviewed_at, is_best, discarded_at, hidden_override,
+                    local_date, created_at, updated_at
+             FROM videos WHERE missing = TRUE ORDER BY updated_at DESC LIMIT $1 OFFSET $2"
         )
         .bind(limit)
         .bind(offset)
@@ -789,7 +809,10 @@ impl VideoService {
 
         // Base query
         let mut query = "
-            SELECT v.*,
+            SELECT v.id, v.file_path, v.file_name, v.title, v.description, v.created_date,
+                   v.file_size, v.thumbnail_path, v.rating, v.duration, v.original_file_path,
+                   v.exif_data, v.location, v.event, v.missing, v.reviewed_at, v.is_best,
+                   v.discarded_at, v.hidden_override, v.local_date, v.created_at, v.updated_at,
                    string_agg(DISTINCT t.name, ',') as tags,
                    string_agg(DISTINCT p.name, ',') as people,
                    string_agg(DISTINCT s.name, ',') as shoeboxes
