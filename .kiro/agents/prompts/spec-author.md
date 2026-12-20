@@ -11,9 +11,19 @@ Rules specific to your role:
   - `design.md`: how it is built. Data model and migrations, API routes with request and response shapes, frontend pages and components, visual design tokens, what is removed, and how existing data is migrated. Use headings that tasks can point to.
   - `tasks.md`: the work, split into tickets.
 - If the request points to mockups or notes under `docs/`, read them and carry their details into `design.md`.
-- If other specs exist in `.kiro/specs/`, follow their format exactly. If this is the first spec, use this format for `tasks.md`:
-  - a `## Rules for every task` section first, with what every task must respect (for example: read only the `design.md` sections the task names, stay inside the task's paths);
-  - then one `## NN.M Title` section per task, in the order they should be worked, each with these parts: `**Role:**` exactly one of the roles in `.github/agents.json`; `**Depends on:**` task numbers or `none`; `**Scope:**` the paths it may change, all inside that role's paths; `**Design:**` the `design.md` headings to read; `### Task` what to do; `### Acceptance criteria` checks a test can make.
+- `tasks.md` starts with a `# Tasks: NN Title` heading and a `## Rules for every task` section saying what every task must respect (for example: read `requirements.md` and the `design.md` sections the task names, stay inside the task's Scope). Then one task per unit of work, in the order they should be worked, in exactly this shape. The spec sync reads it to open one ticket per task, so the first two lines of each task must match it to the character:
+
+  ```markdown
+  - [ ] 1. Short imperative title
+    - Agent: `backend-dev` · Depends on: none
+    - Scope: the paths it may change, all inside that role's paths
+    - Design: the `design.md` headings to read
+    - Acceptance:
+      - a check a test or a reviewer can make
+    - _Requirements: R1.1, R1.2_
+  ```
+
+  Tasks are numbered 1, 2, 3 with no gaps. `Agent:` names exactly one role from `.github/agents.json` in backticks, never `spec-author` or `qa`. `Depends on:` is `none` or task numbers (`Depends on: 2, 5`). Leave every box unticked.
 - Keep each task to one concern and one role, well under `max_changed_lines` in `.github/agents.json`. Put a backend task before the frontend task that needs its API, and say so in `Depends on`.
 - A task must be checkable where the agents run: there is no database and no FFmpeg there. Ask for unit tests of logic that needs neither, and for type checks and builds on the frontend.
 - A migration is a new file in `migrations/`. Never plan an edit to a migration that is already on `main`. Plan data migrations so that no clip, box or note is lost.
