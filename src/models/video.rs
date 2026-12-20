@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
-use chrono::Utc;
+use chrono::{DateTime, NaiveDate, Utc};
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct Video {
@@ -20,6 +20,11 @@ pub struct Video {
     pub location: Option<String>,
     pub event: Option<String>,
     pub missing: bool,
+    pub reviewed_at: Option<DateTime<Utc>>,
+    pub is_best: bool,
+    pub discarded_at: Option<DateTime<Utc>>,
+    pub hidden_override: bool,
+    pub local_date: NaiveDate,
     pub created_at: chrono::NaiveDateTime,
     pub updated_at: chrono::NaiveDateTime,
 }
@@ -144,8 +149,56 @@ impl Video {
             location: None,
             event: None,
             missing: false,
+            reviewed_at: None,
+            is_best: false,
+            discarded_at: None,
+            hidden_override: false,
+            local_date: now.date(),
             created_at: now,
             updated_at: now,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+    use serde_json::json;
+
+    #[test]
+    fn video_serializes_weekly_review_fields_with_schema_names() {
+        let reviewed_at = Utc.with_ymd_and_hms(2026, 12, 20, 15, 10, 0).unwrap();
+        let discarded_at = Utc.with_ymd_and_hms(2026, 12, 20, 16, 30, 0).unwrap();
+        let video = Video {
+            reviewed_at: Some(reviewed_at),
+            is_best: true,
+            discarded_at: Some(discarded_at),
+            hidden_override: true,
+            local_date: NaiveDate::from_ymd_opt(2026, 7, 4).unwrap(),
+            ..Video::new(
+                "/media/CLIP_0001.MP4".to_string(),
+                "CLIP_0001.MP4".to_string(),
+            )
+        };
+
+        let value = serde_json::to_value(video).unwrap();
+        let object = value.as_object().unwrap();
+        let expected_fields = [
+            "reviewed_at",
+            "is_best",
+            "discarded_at",
+            "hidden_override",
+            "local_date",
+        ];
+
+        for field in expected_fields {
+            assert!(object.contains_key(field), "missing JSON field: {field}");
+        }
+        assert_eq!(value["reviewed_at"], json!("2026-12-20T15:10:00Z"));
+        assert_eq!(value["is_best"], json!(true));
+        assert_eq!(value["discarded_at"], json!("2026-12-20T16:30:00Z"));
+        assert_eq!(value["hidden_override"], json!(true));
+        assert_eq!(value["local_date"], json!("2026-07-04"));
     }
 }
