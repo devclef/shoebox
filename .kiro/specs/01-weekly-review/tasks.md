@@ -82,7 +82,7 @@ API it calls.
     - An unknown id returns 404.
   - _Requirements: R1.4, R1.5, R1.6, R1.7, R1.8, R3.4, R3.6, R3.7, R7.2_
 
-- [ ] 5. Add the settings store and the short-clip rule
+- [x] 5. Add the settings store and the short-clip rule
   - Agent: `backend-dev` · Depends on: 3
   - Scope: `src/review/short.rs`, `src/review/mod.rs`, `src/services/settings.rs`, `src/services/mod.rs`, `src/routes/settings.rs`, `src/routes/mod.rs`
   - Design: D2.5 `settings` table, D4.5 Settings, shoeboxes and video list, D5.4 `src/review/short.rs`
