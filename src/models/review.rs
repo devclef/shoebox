@@ -59,3 +59,86 @@ pub struct Clip {
     pub boxes: Vec<BoxRef>,
     pub events: Vec<EventRef>,
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn clip_serializes_with_the_d41_shape() {
+        let clip = Clip {
+            id: "00000000-0000-4000-8000-000000000001".to_string(),
+            file_name: "CLIP_0001.MP4".to_string(),
+            title: None,
+            description: Some("Jumped off the fake dock".to_string()),
+            created_date: Some("2026-07-04T18:22:05.000000Z".to_string()),
+            duration: Some(12400),
+            thumbnail_path: Some(
+                "/app/thumbnails/00000000-0000-4000-8000-000000000001.jpg".to_string(),
+            ),
+            original_file_path: None,
+            rating: None,
+            local_date: NaiveDate::from_ymd_opt(2026, 7, 4).unwrap(),
+            time_of_day: Some("18:22".to_string()),
+            is_best: true,
+            reviewed_at: Some("2026-12-20T15:10:00Z".parse::<DateTime<Utc>>().unwrap()),
+            discarded_at: None,
+            hidden_override: false,
+            is_short: false,
+            boxes: vec![BoxRef {
+                id: "00000000-0000-4000-8000-0000000000b1".to_string(),
+                name: "Sample Lake Trip".to_string(),
+            }],
+            events: vec![EventRef {
+                id: "00000000-0000-4000-8000-0000000000e1".to_string(),
+                name: "Fake Camp Week".to_string(),
+            }],
+        };
+
+        let value = serde_json::to_value(&clip).unwrap();
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        let mut expected = vec![
+            "id",
+            "file_name",
+            "title",
+            "description",
+            "created_date",
+            "duration",
+            "thumbnail_path",
+            "original_file_path",
+            "rating",
+            "local_date",
+            "time_of_day",
+            "is_best",
+            "reviewed_at",
+            "discarded_at",
+            "hidden_override",
+            "is_short",
+            "boxes",
+            "events",
+        ];
+        expected.sort_unstable();
+        assert_eq!(keys, expected);
+
+        assert_eq!(value["local_date"], "2026-07-04");
+        assert_eq!(value["time_of_day"], "18:22");
+        assert_eq!(value["is_short"], false);
+        assert_eq!(value["is_best"], true);
+        assert_eq!(value["reviewed_at"], "2026-12-20T15:10:00Z");
+        assert_eq!(value["discarded_at"], serde_json::Value::Null);
+        assert_eq!(
+            value["boxes"],
+            json!([{ "id": "00000000-0000-4000-8000-0000000000b1", "name": "Sample Lake Trip" }])
+        );
+        assert_eq!(
+            value["events"],
+            json!([{ "id": "00000000-0000-4000-8000-0000000000e1", "name": "Fake Camp Week" }])
+        );
+    }
+}
