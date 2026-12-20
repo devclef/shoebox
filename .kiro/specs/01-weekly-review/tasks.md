@@ -194,7 +194,7 @@ API it calls.
     - The `#[allow(dead_code)]` line above `mod review;` in `src/main.rs` is removed and clippy still passes.
   - _Requirements: R1.6, R5.4, R5.5, R5.6, R5.7, R6.4_
 
-- [ ] 15. Add the theme tokens, fonts, focus ring and reduced motion
+- [x] 15. Add the theme tokens, fonts, focus ring and reduced motion
   - Agent: `frontend-dev` · Depends on: none
   - Scope: `frontend/src/theme.ts`, `frontend/src/main.tsx`, `frontend/package.json`, `frontend/yarn.lock`
   - Design: D8. Visual design tokens, D8.1 Color tokens, D8.2 Type, D8.3 Size, focus and motion
