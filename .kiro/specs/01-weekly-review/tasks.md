@@ -115,7 +115,7 @@ API it calls.
     - Each day summary carries date, clip count, total duration, the Events it falls in and `review_state`; thrown out clips count only in `thrown_out_count`.
   - _Requirements: R1.9, R1.10, R2.1, R2.2, R2.4, R2.6, R2.7_
 
-- [ ] 8. Add the one-day route for the watch flow and end of day
+- [x] 8. Add the one-day route for the watch flow and end of day
   - Agent: `backend-dev` · Depends on: 7
   - Scope: `src/review/day.rs`, `src/services/day.rs`, `src/routes/day.rs`
   - Design: D4.2.2 `GET /api/days/{date}?today=YYYY-MM-DD`, D5.1 `src/review/day.rs`, D5.4 `src/review/short.rs`
