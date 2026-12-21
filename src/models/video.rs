@@ -421,6 +421,64 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn update_dto_ignores_removed_rating_and_people_fields() {
+        let update: UpdateVideoDto = serde_json::from_value(json!({
+            "title": "Fake clip title",
+            "rating": 5,
+            "people": ["Fake Person"]
+        }))
+        .expect("removed update fields are ignored");
+
+        assert_eq!(update.title.as_deref(), Some("Fake clip title"));
+        assert_eq!(update.description, None);
+        assert_eq!(update.tags, None);
+        assert_eq!(update.shoeboxes, None);
+
+        let value = serde_json::to_value(update).unwrap();
+        assert!(value.get("rating").is_none());
+        assert!(value.get("people").is_none());
+    }
+
+    #[test]
+    fn search_params_ignore_removed_rating_people_and_unreviewed_fields() {
+        let params: VideoSearchParams = serde_json::from_value(json!({
+            "query": "fake search",
+            "rating": 5,
+            "people": ["Fake Person"],
+            "unreviewed": true
+        }))
+        .expect("removed search fields are ignored");
+
+        assert_eq!(params.query.as_deref(), Some("fake search"));
+
+        let value = serde_json::to_value(params).unwrap();
+        for field in ["rating", "people", "unreviewed"] {
+            assert!(value.get(field).is_none(), "unexpected field: {field}");
+        }
+    }
+
+    #[test]
+    fn serialized_reads_keep_rating_and_people() {
+        let video = Video {
+            rating: Some(5),
+            ..Video::new(
+                "/media/CLIP_0002.MP4".to_string(),
+                "CLIP_0002.MP4".to_string(),
+            )
+        };
+        let read = VideoWithMetadata {
+            video,
+            tags: Vec::new(),
+            people: vec!["Fake Person".to_string()],
+            shoeboxes: Vec::new(),
+        };
+
+        let value = serde_json::to_value(read).unwrap();
+        assert_eq!(value["rating"], json!(5));
+        assert_eq!(value["people"], json!(["Fake Person"]));
+    }
+
+    #[test]
     fn video_serializes_weekly_review_fields_with_schema_names() {
         let reviewed_at = Utc.with_ymd_and_hms(2026, 12, 20, 15, 10, 0).unwrap();
         let discarded_at = Utc.with_ymd_and_hms(2026, 12, 20, 16, 30, 0).unwrap();
