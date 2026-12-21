@@ -1,5 +1,7 @@
-use chrono::{DateTime, Utc};
-use sqlx::{Pool, Postgres, Row};
+use std::collections::HashMap;
+
+use chrono::{DateTime, NaiveDate, Utc};
+use sqlx::{FromRow, Pool, Postgres, Row};
 use tracing::{info, error};
 use uuid::Uuid;
 use tokio::task;
@@ -7,10 +9,12 @@ use tokio::fs;
 
 use crate::error::{AppError, Result};
 use crate::models::{
-    BoxRef, Clip, CreateVideoDto, EventRef, FileSuggestion, UpdateVideoDto, Video,
-    VideoSearchParams, VideoWithMetadata,
+    BoxFilter, BoxRef, Clip, CreateVideoDto, EventRef, FileSuggestion, UpdateVideoDto, Video,
+    VideoFilters, VideoOrder, VideoSearchParams, VideoWithMetadata,
 };
+use crate::review::short::is_short as short_rule;
 use crate::review::state::{validate_note, NoteError};
+use crate::services::settings::get_settings;
 use crate::services::tag::TagService;
 use crate::services::person::PersonService;
 use crate::services::thumbnail::ThumbnailService;
@@ -61,6 +65,222 @@ const BULK_DISCARD_SQL: &str = "UPDATE videos
      SET discarded_at = COALESCE(discarded_at, now()),
          reviewed_at = COALESCE(reviewed_at, now())
      WHERE id = ANY($1::text[])";
+
+/// The `Clip` columns that the video list query can filter and order by.
+const CLIP_LIST_SELECT: &str = "SELECT v.id, v.file_name, v.title, v.description, v.created_date,
+            v.duration, v.thumbnail_path, v.original_file_path, v.rating,
+            v.local_date, v.is_best, v.reviewed_at, v.discarded_at, v.hidden_override
+     FROM videos v";
+
+/// Boxes for the clips returned by the list query, ordered for display.
+const CLIP_BOXES_SQL: &str = "SELECT vs.video_id, s.id, s.name
+     FROM video_shoeboxes vs
+     JOIN shoeboxes s ON s.id = vs.shoebox_id
+     WHERE vs.video_id = ANY($1::text[])
+     ORDER BY vs.video_id, s.name";
+
+/// Events whose day span contains each returned clip's local day (D2.3).
+const CLIP_EVENTS_SQL: &str = "SELECT v.id AS video_id, e.id, e.name
+     FROM videos v
+     JOIN events e ON v.local_date BETWEEN e.first_day AND e.last_day
+     WHERE v.id = ANY($1::text[])
+     ORDER BY v.id, e.first_day, e.name";
+
+/// Years with at least one Best, not-thrown-out clip, newest first (R6.2).
+const BEST_YEARS_SQL: &str = "SELECT DISTINCT EXTRACT(YEAR FROM local_date)::INTEGER AS year
+     FROM videos
+     WHERE is_best AND discarded_at IS NULL
+     ORDER BY year DESC";
+
+/// A filter value bound into the clip list SQL. The pure builder records
+/// these in placeholder order so the service can bind them without ever
+/// formatting user input into SQL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ClipListBind {
+    Text(String),
+    Integer(i32),
+    Date(NaiveDate),
+    Bool(bool),
+    BigInt(i64),
+}
+
+/// The clip list SQL and its bound values, built without a database.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ClipListSql {
+    sql: String,
+    binds: Vec<ClipListBind>,
+}
+
+impl ClipListSql {
+    fn bind(&mut self, value: ClipListBind) -> String {
+        self.binds.push(value);
+        format!("${}", self.binds.len())
+    }
+}
+
+/// Build the D4.5 clip list query: every supplied filter is ANDed, and
+/// thrown-out clips are excluded unless `discarded` is true. Order and
+/// limit/offset are fixed SQL fragments; all values are bound.
+fn build_clip_list_sql(filters: &VideoFilters, short_clip_seconds: u32) -> ClipListSql {
+    let mut query = ClipListSql {
+        sql: CLIP_LIST_SELECT.to_string(),
+        binds: Vec::new(),
+    };
+    let mut conditions = Vec::new();
+
+    match &filters.r#box {
+        Some(BoxFilter::Id(box_id)) => {
+            let placeholder = query.bind(ClipListBind::Text(box_id.clone()));
+            conditions.push(format!(
+                "EXISTS (SELECT 1 FROM video_shoeboxes vs
+                 WHERE vs.video_id = v.id AND vs.shoebox_id = {placeholder})"
+            ));
+        }
+        Some(BoxFilter::None) => conditions.push(
+            "NOT EXISTS (SELECT 1 FROM video_shoeboxes vs WHERE vs.video_id = v.id)"
+                .to_string(),
+        ),
+        None => {}
+    }
+
+    if let Some(event_id) = &filters.event {
+        let placeholder = query.bind(ClipListBind::Text(event_id.clone()));
+        conditions.push(format!(
+            "EXISTS (SELECT 1 FROM events e
+             WHERE e.id = {placeholder}
+               AND v.local_date BETWEEN e.first_day AND e.last_day)"
+        ));
+    }
+
+    if let Some(year) = filters.year {
+        let placeholder = query.bind(ClipListBind::Integer(year));
+        conditions.push(format!(
+            "EXTRACT(YEAR FROM v.local_date)::INTEGER = {placeholder}"
+        ));
+    }
+
+    if let Some(day) = filters.day {
+        let placeholder = query.bind(ClipListBind::Date(day));
+        conditions.push(format!("v.local_date = {placeholder}"));
+    }
+
+    if let Some(best) = filters.best {
+        let placeholder = query.bind(ClipListBind::Bool(best));
+        conditions.push(format!("v.is_best = {placeholder}"));
+    }
+
+    if let Some(hidden) = filters.hidden {
+        let seconds = query.bind(ClipListBind::BigInt(i64::from(short_clip_seconds)));
+        // D5.4: a known duration below the setting, unless overridden.
+        let is_short = format!(
+            "({seconds} > 0 AND NOT v.hidden_override AND v.duration IS NOT NULL
+              AND v.duration < {seconds} * 1000)"
+        );
+        conditions.push(if hidden {
+            is_short
+        } else {
+            format!("NOT {is_short}")
+        });
+    }
+
+    // The discarded value is bound like every other filter. `false` keeps
+    // thrown-out clips out of normal lists; `true` is the Thrown out view.
+    let discarded = query.bind(ClipListBind::Bool(filters.discarded));
+    conditions.push(format!("(v.discarded_at IS NOT NULL) = {discarded}"));
+
+    query.sql.push_str(" WHERE ");
+    query.sql.push_str(&conditions.join(" AND "));
+
+    // Order is chosen only from the validated enum, never from raw input.
+    query.sql.push_str(match filters.order {
+        VideoOrder::Newest => {
+            " ORDER BY v.local_date DESC, v.created_date DESC, v.id DESC"
+        }
+        VideoOrder::Oldest => " ORDER BY v.local_date ASC, v.created_date ASC, v.id ASC",
+    });
+
+    let limit = query.bind(ClipListBind::BigInt(filters.limit));
+    query.sql.push_str(&format!(" LIMIT {limit}"));
+    let offset = query.bind(ClipListBind::BigInt(filters.offset));
+    query.sql.push_str(&format!(" OFFSET {offset}"));
+
+    query
+}
+
+// The route step calls `find_clips` and `best_years`. Referencing them here
+// keeps the new service API reachable so clippy checks it before the route
+// wiring lands.
+fn _video_list_api(service: &VideoService, filters: &VideoFilters) {
+    let _clips = service.find_clips(filters);
+    let _years = service.best_years();
+}
+
+const _: fn(&VideoService, &VideoFilters) = _video_list_api;
+
+#[derive(Debug, Clone, FromRow)]
+struct ClipRow {
+    id: String,
+    file_name: String,
+    title: Option<String>,
+    description: Option<String>,
+    created_date: Option<String>,
+    duration: Option<i64>,
+    thumbnail_path: Option<String>,
+    original_file_path: Option<String>,
+    rating: Option<i32>,
+    local_date: NaiveDate,
+    is_best: bool,
+    reviewed_at: Option<DateTime<Utc>>,
+    discarded_at: Option<DateTime<Utc>>,
+    hidden_override: bool,
+}
+
+#[derive(Debug, Clone, FromRow)]
+struct ClipBoxRow {
+    video_id: String,
+    id: String,
+    name: String,
+}
+
+#[derive(Debug, Clone, FromRow)]
+struct ClipEventRow {
+    video_id: String,
+    id: String,
+    name: String,
+}
+
+impl ClipRow {
+    fn into_clip(
+        self,
+        boxes: Vec<BoxRef>,
+        events: Vec<EventRef>,
+        short_clip_seconds: u32,
+    ) -> Clip {
+        let time_of_day = clip_time_of_day(self.created_date.as_deref());
+        let is_short = short_rule(self.duration, short_clip_seconds, self.hidden_override);
+
+        Clip {
+            id: self.id,
+            file_name: self.file_name,
+            title: self.title,
+            description: self.description,
+            created_date: self.created_date,
+            duration: self.duration,
+            thumbnail_path: self.thumbnail_path,
+            original_file_path: self.original_file_path,
+            rating: self.rating,
+            local_date: self.local_date,
+            time_of_day,
+            is_best: self.is_best,
+            reviewed_at: self.reviewed_at,
+            discarded_at: self.discarded_at,
+            hidden_override: self.hidden_override,
+            is_short,
+            boxes,
+            events,
+        }
+    }
+}
 
 impl VideoService {
     pub fn new(
@@ -113,6 +333,99 @@ impl VideoService {
         }
 
         Ok(videos)
+    }
+
+    /// List clips for `GET /api/videos` (D4.5).
+    ///
+    /// All supplied filters are ANDed. `discarded` defaults to false, so
+    /// thrown-out clips stay out of the normal list.
+    pub async fn find_clips(&self, filters: &VideoFilters) -> Result<Vec<Clip>> {
+        let settings = get_settings(&self.db).await?;
+        let short_clip_seconds = settings.short_clip_seconds;
+        let ClipListSql { sql, binds } = build_clip_list_sql(filters, short_clip_seconds);
+
+        let mut query = sqlx::query_as::<_, ClipRow>(&sql);
+        for bind in binds {
+            query = match bind {
+                ClipListBind::Text(value) => query.bind(value),
+                ClipListBind::Integer(value) => query.bind(value),
+                ClipListBind::Date(value) => query.bind(value),
+                ClipListBind::Bool(value) => query.bind(value),
+                ClipListBind::BigInt(value) => query.bind(value),
+            };
+        }
+
+        let rows = query
+            .fetch_all(&self.db)
+            .await
+            .map_err(AppError::Database)?;
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let ids: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
+        let mut boxes_by_video = self.clip_boxes(&ids).await?;
+        let mut events_by_video = self.clip_events(&ids).await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let id = row.id.clone();
+                let boxes = boxes_by_video.remove(&id).unwrap_or_default();
+                let events = events_by_video.remove(&id).unwrap_or_default();
+                let mut clip = row.into_clip(boxes, events, short_clip_seconds);
+                clip.thumbnail_path = self.transform_thumbnail_path(clip.thumbnail_path.take());
+                clip
+            })
+            .collect())
+    }
+
+    /// Years with a Best, not-thrown-out clip, newest first (R6.2).
+    pub async fn best_years(&self) -> Result<Vec<i32>> {
+        sqlx::query_scalar::<_, i32>(BEST_YEARS_SQL)
+            .fetch_all(&self.db)
+            .await
+            .map_err(AppError::Database)
+    }
+
+    async fn clip_boxes(&self, ids: &[String]) -> Result<HashMap<String, Vec<BoxRef>>> {
+        let rows = sqlx::query_as::<_, ClipBoxRow>(CLIP_BOXES_SQL)
+            .bind(ids)
+            .fetch_all(&self.db)
+            .await
+            .map_err(AppError::Database)?;
+
+        let mut boxes: HashMap<String, Vec<BoxRef>> = HashMap::new();
+        for row in rows {
+            boxes
+                .entry(row.video_id)
+                .or_default()
+                .push(BoxRef {
+                    id: row.id,
+                    name: row.name,
+                });
+        }
+        Ok(boxes)
+    }
+
+    async fn clip_events(&self, ids: &[String]) -> Result<HashMap<String, Vec<EventRef>>> {
+        let rows = sqlx::query_as::<_, ClipEventRow>(CLIP_EVENTS_SQL)
+            .bind(ids)
+            .fetch_all(&self.db)
+            .await
+            .map_err(AppError::Database)?;
+
+        let mut events: HashMap<String, Vec<EventRef>> = HashMap::new();
+        for row in rows {
+            events
+                .entry(row.video_id)
+                .or_default()
+                .push(EventRef {
+                    id: row.id,
+                    name: row.name,
+                });
+        }
+        Ok(events)
     }
 
     pub async fn find_by_id(&self, id: &str) -> Result<Video> {
@@ -868,6 +1181,14 @@ impl VideoService {
         ".to_string();
 
         // Add search conditions
+        // Thrown-out clips stay out unless the caller asks for them (D4.5).
+        param_count += 1;
+        conditions.push(format!(
+            "(v.discarded_at IS NOT NULL) = ${}::boolean",
+            param_count
+        ));
+        query_params.push(params.discarded.unwrap_or(false).to_string());
+
         if let Some(search_query) = &params.query {
             param_count += 1;
             let title_param = format!("${}", param_count);
@@ -957,7 +1278,9 @@ impl VideoService {
         }
 
         if let Some(missing) = params.missing {
-            conditions.push(format!("v.missing = {}", missing));
+            param_count += 1;
+            conditions.push(format!("v.missing = ${}::boolean", param_count));
+            query_params.push(missing.to_string());
         }
 
         if let Some(start_date) = &params.start_date {
@@ -1525,5 +1848,169 @@ mod tests {
             normalized_sql(BULK_DISCARD_SQL),
             "UPDATE videos SET discarded_at = COALESCE(discarded_at, now()), reviewed_at = COALESCE(reviewed_at, now()) WHERE id = ANY($1::text[])"
         );
+    }
+
+    #[test]
+    fn default_clip_query_excludes_thrown_out_and_orders_newest() {
+        let built = build_clip_list_sql(&VideoFilters::default(), 3);
+        let sql = normalized_sql(&built.sql);
+
+        assert!(
+            sql.contains("WHERE (v.discarded_at IS NOT NULL) = $1"),
+            "{sql}"
+        );
+        assert!(
+            sql.ends_with(
+                "ORDER BY v.local_date DESC, v.created_date DESC, v.id DESC LIMIT $2 OFFSET $3"
+            ),
+            "{sql}"
+        );
+        assert_eq!(
+            built.binds,
+            vec![
+                ClipListBind::Bool(false),
+                ClipListBind::BigInt(100),
+                ClipListBind::BigInt(0),
+            ]
+        );
+    }
+
+    #[test]
+    fn all_filters_are_combined_with_and_and_bound() {
+        let day = NaiveDate::from_ymd_opt(2026, 7, 4).unwrap();
+        let filters = VideoFilters {
+            r#box: Some(BoxFilter::Id("box-1".to_string())),
+            event: Some("event-1".to_string()),
+            year: Some(2026),
+            day: Some(day),
+            best: Some(true),
+            hidden: Some(true),
+            discarded: true,
+            order: VideoOrder::Oldest,
+            limit: 25,
+            offset: 50,
+        };
+
+        let built = build_clip_list_sql(&filters, 3);
+        let sql = normalized_sql(&built.sql);
+
+        for fragment in [
+            "vs.shoebox_id = $1",
+            "e.id = $2",
+            "EXTRACT(YEAR FROM v.local_date)::INTEGER = $3",
+            "v.local_date = $4",
+            "v.is_best = $5",
+            "($6 > 0 AND NOT v.hidden_override AND v.duration IS NOT NULL AND v.duration < $6 * 1000)",
+            "(v.discarded_at IS NOT NULL) = $7",
+            "ORDER BY v.local_date ASC, v.created_date ASC, v.id ASC LIMIT $8 OFFSET $9",
+        ] {
+            assert!(sql.contains(fragment), "missing {fragment:?} in {sql}");
+        }
+        assert!(sql.contains(") AND EXISTS"), "filters are not ANDed: {sql}");
+        assert_eq!(
+            built.binds,
+            vec![
+                ClipListBind::Text("box-1".to_string()),
+                ClipListBind::Text("event-1".to_string()),
+                ClipListBind::Integer(2026),
+                ClipListBind::Date(day),
+                ClipListBind::Bool(true),
+                ClipListBind::BigInt(3),
+                ClipListBind::Bool(true),
+                ClipListBind::BigInt(25),
+                ClipListBind::BigInt(50),
+            ]
+        );
+        assert!(!sql.contains("box-1"), "raw filter value in SQL: {sql}");
+        assert!(!sql.contains("2026-07-04"), "raw day in SQL: {sql}");
+    }
+
+    #[test]
+    fn box_none_means_no_box_without_a_bind() {
+        let filters = VideoFilters {
+            r#box: Some(BoxFilter::None),
+            ..VideoFilters::default()
+        };
+
+        let built = build_clip_list_sql(&filters, 3);
+        let sql = normalized_sql(&built.sql);
+
+        assert!(
+            sql.contains(
+                "NOT EXISTS (SELECT 1 FROM video_shoeboxes vs WHERE vs.video_id = v.id)"
+            ),
+            "{sql}"
+        );
+        assert_eq!(
+            built.binds,
+            vec![
+                ClipListBind::Bool(false),
+                ClipListBind::BigInt(100),
+                ClipListBind::BigInt(0),
+            ]
+        );
+    }
+
+    #[test]
+    fn hidden_false_matches_clips_that_are_not_short() {
+        let filters = VideoFilters {
+            hidden: Some(false),
+            ..VideoFilters::default()
+        };
+
+        let built = build_clip_list_sql(&filters, 5);
+        let sql = normalized_sql(&built.sql);
+
+        assert!(
+            sql.contains(
+                "NOT ($1 > 0 AND NOT v.hidden_override AND v.duration IS NOT NULL AND v.duration < $1 * 1000)"
+            ),
+            "{sql}"
+        );
+        assert_eq!(
+            built.binds,
+            vec![
+                ClipListBind::BigInt(5),
+                ClipListBind::Bool(false),
+                ClipListBind::BigInt(100),
+                ClipListBind::BigInt(0),
+            ]
+        );
+    }
+
+    #[test]
+    fn clip_rows_map_to_the_d41_clip_shape() {
+        let row = ClipRow {
+            id: "clip-1".to_string(),
+            file_name: "CLIP_0001.MP4".to_string(),
+            title: None,
+            description: Some("Jumped off the fake dock".to_string()),
+            created_date: Some("2026-07-04T18:22:05.000000Z".to_string()),
+            duration: Some(2_500),
+            thumbnail_path: Some("/old/thumb.jpg".to_string()),
+            original_file_path: None,
+            rating: Some(4),
+            local_date: NaiveDate::from_ymd_opt(2026, 7, 4).unwrap(),
+            is_best: true,
+            reviewed_at: None,
+            discarded_at: None,
+            hidden_override: false,
+        };
+        let boxes = vec![BoxRef {
+            id: "box-1".to_string(),
+            name: "Sample Lake Trip".to_string(),
+        }];
+        let events = vec![EventRef {
+            id: "event-1".to_string(),
+            name: "Fake Camp Week".to_string(),
+        }];
+
+        let clip = row.into_clip(boxes, events, 3);
+
+        assert_eq!(clip.id, "clip-1");
+        assert_eq!(clip.time_of_day.as_deref(), Some("18:22"));
+        assert!(clip.is_short);
+        assert_eq!(clip.boxes.len(), 1);
+        assert_eq!(clip.events[0].name, "Fake Camp Week");
     }
 }

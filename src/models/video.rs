@@ -318,6 +318,8 @@ pub struct VideoSearchParams {
     pub end_date: Option<String>,
     pub min_duration: Option<i64>,
     pub max_duration: Option<i64>,
+    /// Thrown out (true) or not (false); defaults to false (D4.5).
+    pub discarded: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
