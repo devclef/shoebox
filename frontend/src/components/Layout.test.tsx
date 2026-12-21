@@ -28,28 +28,45 @@ describe('Layout nav', () => {
     expect(render()).toContain('aria-label="More"');
   });
 
-  it('lists the More items in order, with Export last', () => {
+  it('lists the More items in order, with Hidden and Thrown out after Export', () => {
     const hrefs = [...moreNavItems, ...moreNavFooterItems].map((i) => i.to);
-    expect(hrefs.filter((h) => h !== '/missing')).toEqual(['/bulk-edit', '/manage', '/system', '/export']);
+    expect(hrefs.filter((h) => h !== '/missing')).toEqual([
+      '/bulk-edit',
+      '/manage',
+      '/system',
+      '/export',
+      '/hidden',
+      '/thrown-out',
+    ]);
     const pos = order(render(), hrefs);
     expect(pos.every((p) => p >= 0)).toBe(true);
     expect([...pos].sort((a, b) => a - b)).toEqual(pos);
   });
 
-  it('puts a divider before Export', () => {
+  it('puts a divider before Export, then Hidden and Thrown out', () => {
     const html = render();
     const divider = html.indexOf('<hr');
     expect(divider).toBeGreaterThan(html.indexOf('href="/system"'));
     expect(divider).toBeLessThan(html.indexOf('href="/export"'));
+    expect(html.indexOf('href="/export"')).toBeLessThan(html.indexOf('href="/hidden"'));
+    expect(html.indexOf('href="/hidden"')).toBeLessThan(html.indexOf('href="/thrown-out"'));
   });
 
   it('keeps the primary links top-level, not in the More items', () => {
     const more = [...moreNavItems, ...moreNavFooterItems].map((i) => i.to);
     const primary = primaryNavItems.map((i) => i.to);
-    expect(primary).toEqual(['/', '/timeline']);
+    expect(primary).toEqual(['/', '/timeline', '/loose']);
     expect(primary.some((p) => more.includes(p))).toBe(false);
     const html = render();
     expect(html.indexOf('href="/timeline"')).toBeLessThan(html.indexOf('aria-label="More"'));
+    expect(html.indexOf('href="/loose"')).toBeLessThan(html.indexOf('aria-label="More"'));
+  });
+
+  it('labels the Hidden and Thrown out links in the More menu', () => {
+    const html = render();
+    expect(html).toContain('Loose clips');
+    expect(html).toContain('Hidden');
+    expect(html).toContain('Thrown out');
   });
 });
 
@@ -69,5 +86,8 @@ describe('Layout drawer', () => {
     const divider = html.indexOf('<hr');
     expect(divider).toBeGreaterThan(html.indexOf('href="/system"'));
     expect(divider).toBeLessThan(html.indexOf('href="/export"'));
+    expect(html.indexOf('href="/export"')).toBeLessThan(html.indexOf('href="/hidden"'));
+    expect(html.indexOf('href="/hidden"')).toBeLessThan(html.indexOf('href="/thrown-out"'));
+    expect(html.indexOf('href="/loose"')).toBeGreaterThan(html.indexOf('href="/timeline"'));
   });
 });
