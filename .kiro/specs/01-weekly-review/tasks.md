@@ -350,7 +350,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R6.1, R6.2, R6.3, R6.4, R9.1_
 
-- [ ] 28. Add the short clip setting to the System page
+- [x] 28. Add the short clip setting to the System page
   - Agent: `frontend-dev` · Depends on: 17
   - Scope: `frontend/src/components/SettingsPanel.tsx`, `frontend/src/pages/SystemInfoPage.tsx`
   - Design: D7.10 Settings panel
