@@ -439,6 +439,96 @@ export const eventApi = {
   },
 };
 
+export interface EventInput {
+  name: string;
+  first_day: string;
+  last_day: string;
+}
+
+export const dayApi = {
+  // GET /days?today=YYYY-MM-DD
+  list: async (today?: string): Promise<DaysResponse> => {
+    const response = await apiClient.get('/days', { params: today ? { today } : {} });
+    return response.data;
+  },
+
+  // GET /days/{date}?today=YYYY-MM-DD
+  get: async (date: string, today?: string): Promise<DayDetail> => {
+    const response = await apiClient.get(`/days/${encodeURIComponent(date)}`, {
+      params: today ? { today } : {},
+    });
+    return response.data;
+  },
+
+  // GET /days/strip?around=YYYY-MM-DD&days=14
+  strip: async (around: string, days?: number): Promise<{ around: string; days: StripDay[] }> => {
+    const response = await apiClient.get('/days/strip', { params: { around, days } });
+    return response.data;
+  },
+
+  // PUT /days/{date}/events
+  setEvents: async (
+    date: string,
+    eventIds: string[]
+  ): Promise<(NamedRef & { first_day: string; last_day: string })[]> => {
+    const response = await apiClient.put(`/days/${encodeURIComponent(date)}/events`, {
+      event_ids: eventIds,
+    });
+    return response.data;
+  },
+
+  // PUT /days/{date}/note
+  setNote: async (date: string, note: string): Promise<{ date: string; note: string | null }> => {
+    const response = await apiClient.put(`/days/${encodeURIComponent(date)}/note`, { note });
+    return response.data;
+  },
+};
+
+export const settingsApi = {
+  // GET /settings
+  get: async (): Promise<Settings> => {
+    const response = await apiClient.get('/settings');
+    return response.data;
+  },
+
+  // PUT /settings
+  update: async (settings: Settings): Promise<Settings> => {
+    const response = await apiClient.put('/settings', settings);
+    return response.data;
+  },
+};
+
+export const eventSpanApi = {
+  // GET /events
+  list: async (): Promise<EventSpan[]> => {
+    const response = await apiClient.get('/events');
+    return response.data;
+  },
+
+  // POST /events
+  create: async (input: EventInput): Promise<EventSpan> => {
+    const response = await apiClient.post('/events', input);
+    return response.data;
+  },
+
+  // PUT /events/{id}
+  update: async (id: string, input: EventInput): Promise<EventSpan> => {
+    const response = await apiClient.put(`/events/${encodeURIComponent(id)}`, input);
+    return response.data;
+  },
+
+  // DELETE /events/{id}
+  delete: async (id: string): Promise<void> => {
+    await apiClient.delete(`/events/${encodeURIComponent(id)}`);
+  },
+
+  // GET /events/{id}/summary
+  summary: async (id: string): Promise<EventSummary> => {
+    const response = await apiClient.get(`/events/${encodeURIComponent(id)}/summary`);
+    return response.data;
+  },
+};
+
 export const scanApi = {
   // Scan directories for new videos
   scanDirectories: async (): Promise<ScanResponse> => {
