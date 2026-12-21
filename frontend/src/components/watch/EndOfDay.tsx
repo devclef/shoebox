@@ -37,6 +37,7 @@ export function EndOfDay({ day, onWatchThem }: EndOfDayProps) {
   const [detail, setDetail] = useState<DayDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -69,6 +70,7 @@ export function EndOfDay({ day, onWatchThem }: EndOfDayProps) {
         setDetail(next);
         if (!noteFocused.current) setNote(next.note ?? '');
         setLoadError(null);
+        setActionError(null);
         return next;
       } catch {
         if (seq !== requestSeq.current) return null;
@@ -91,11 +93,13 @@ export function EndOfDay({ day, onWatchThem }: EndOfDayProps) {
 
   const reportError = (title: string) => {
     if (!alive.current) return;
+    setActionError(title);
     toast({ title, status: 'error', duration: 5000, isClosable: true });
   };
 
   const restore = async (clip: Clip) => {
     setRestoringId(clip.id);
+    setActionError(null);
     try {
       await videoApi.restore(clip.id);
     } catch {
@@ -111,6 +115,7 @@ export function EndOfDay({ day, onWatchThem }: EndOfDayProps) {
   const saveNote = async () => {
     if (!detail || note === (detail.note ?? '')) return;
     setSavingNote(true);
+    setActionError(null);
     try {
       await dayApi.setNote(day, note);
       const next = await fetchDay(false);
@@ -145,6 +150,12 @@ export function EndOfDay({ day, onWatchThem }: EndOfDayProps) {
       <Heading as="h2" size="md" mb={4}>
         End of {day}
       </Heading>
+
+      {actionError && (
+        <Text role="alert" color="error.fg" mb={4}>
+          {actionError}
+        </Text>
+      )}
 
       <Box as="ul" listStyleType="none" m={0} p={0} mb={6} maxW="md">
         <Box as="li">
@@ -228,7 +239,7 @@ export function EndOfDay({ day, onWatchThem }: EndOfDayProps) {
           rows={3}
           fontFamily="note"
           fontSize="xl"
-          isDisabled={savingNote}
+          aria-busy={savingNote}
           onChange={(e) => setNote(e.target.value)}
           onFocus={() => {
             noteFocused.current = true;
