@@ -1,3 +1,4 @@
+pub mod day;
 mod scanner;
 pub mod settings;
 mod thumbnail;

@@ -1,0 +1,238 @@
+use axum::{
+    extract::{Query, State},
+    routing::get,
+    Json, Router,
+};
+use chrono::{Local, NaiveDate};
+use serde::Deserialize;
+
+use crate::error::{AppError, Result};
+use crate::services::day::{get_days, DaysResponse};
+use crate::services::AppState;
+
+pub fn router(app_state: AppState) -> Router {
+    Router::new()
+        .route("/", get(list_days))
+        .with_state(app_state)
+}
+
+#[derive(Debug, Deserialize)]
+struct DaysQuery {
+    today: Option<String>,
+}
+
+async fn list_days(
+    State(state): State<AppState>,
+    Query(query): Query<DaysQuery>,
+) -> Result<Json<DaysResponse>> {
+    let today = resolve_today(query.today.as_deref())?;
+    Ok(Json(get_days(&state.db, today).await?))
+}
+
+/// Resolve the optional `today` query parameter. Without it, Home uses the
+/// server's local date (D4.2.1).
+fn resolve_today(value: Option<&str>) -> Result<NaiveDate> {
+    match value {
+        Some(value) => parse_today(value),
+        None => Ok(Local::now().date_naive()),
+    }
+}
+
+/// Parse exactly `YYYY-MM-DD`. `NaiveDate`'s parser alone accepts non-padded
+/// month and day values, so the shape is checked before the calendar date.
+fn parse_today(value: &str) -> Result<NaiveDate> {
+    let bytes = value.as_bytes();
+    let has_exact_shape = bytes.len() == 10
+        && bytes[..4].iter().all(u8::is_ascii_digit)
+        && bytes[4] == b'-'
+        && bytes[5..7].iter().all(u8::is_ascii_digit)
+        && bytes[7] == b'-'
+        && bytes[8..10].iter().all(u8::is_ascii_digit);
+
+    if !has_exact_shape {
+        return Err(invalid_today());
+    }
+
+    let date = NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| invalid_today())?;
+    if date.format("%Y-%m-%d").to_string() != value {
+        return Err(invalid_today());
+    }
+
+    Ok(date)
+}
+
+fn invalid_today() -> AppError {
+    AppError::BadRequest("today must be a real date in YYYY-MM-DD format".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        body::{to_bytes, Body},
+        http::{Request, StatusCode},
+        response::IntoResponse,
+    };
+    use serde_json::{json, Value};
+    use tower::ServiceExt;
+
+    use crate::config::{
+        Config, DatabaseConfig, MediaConfig, MediaSourcePathsConfig, ServerConfig,
+    };
+    use crate::services::day::{BoxSummary, OlderPile, DAYS_WINDOW_DAYS};
+
+    fn date(year: i32, month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, month, day).expect("valid fake date")
+    }
+
+    fn test_app_state() -> AppState {
+        let database_url = "postgres://fake:fake@127.0.0.1:5432/fake";
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy(database_url)
+            .expect("valid fake database URL");
+
+        AppState {
+            db,
+            config: Config {
+                server: ServerConfig {
+                    host: "127.0.0.1".to_string(),
+                    port: 0,
+                },
+                database: DatabaseConfig {
+                    url: database_url.to_string(),
+                    max_connections: 1,
+                },
+                media: MediaConfig {
+                    media_source_paths_config: MediaSourcePathsConfig {
+                        sources: None,
+                        legacy_string: None,
+                    },
+                    source_paths: Vec::new(),
+                    export_base_path: "./fake-exports".to_string(),
+                    thumbnail_path: "./fake-thumbnails".to_string(),
+                    max_concurrent_tasks: 1,
+                },
+            },
+            scan_status: Default::default(),
+        }
+    }
+
+    fn sample_response() -> DaysResponse {
+        DaysResponse {
+            today: date(2026, 12, 20),
+            window_days: DAYS_WINDOW_DAYS,
+            new: Vec::new(),
+            older: OlderPile {
+                day_count: 0,
+                clip_count: 0,
+                days: Vec::new(),
+            },
+            boxes: vec![BoxSummary {
+                id: "00000000-0000-4000-8000-0000000000b1".to_string(),
+                name: "Sample Lake Trip".to_string(),
+                clip_count: 0,
+            }],
+            best_years: vec![2026],
+        }
+    }
+
+    #[test]
+    fn today_accepts_real_yyyy_mm_dd_dates() {
+        assert_eq!(parse_today("2026-12-20").unwrap(), date(2026, 12, 20));
+        assert_eq!(parse_today("2024-02-29").unwrap(), date(2024, 2, 29));
+        assert_eq!(parse_today("1999-01-01").unwrap(), date(1999, 1, 1));
+    }
+
+    #[test]
+    fn today_rejects_malformed_and_impossible_dates() {
+        for value in [
+            "2026-2-03",
+            "2026-02-3",
+            "2026/02/03",
+            "2026-02-30",
+            "2025-02-29",
+            "2026-13-01",
+            "2026-00-01",
+            "2026-01-00",
+            "not-a-date",
+            "",
+            " 2026-01-01",
+            "2026-01-01 ",
+            "2026-01-01T00:00:00",
+            "20260101",
+        ] {
+            assert!(
+                matches!(parse_today(value), Err(AppError::BadRequest(_))),
+                "{value:?} must be rejected as a bad request"
+            );
+        }
+    }
+
+    #[test]
+    fn omitted_today_uses_the_server_local_date() {
+        let before = Local::now().date_naive();
+        let selected = resolve_today(None).unwrap();
+        let after = Local::now().date_naive();
+
+        assert!(
+            selected == before || selected == after,
+            "selected {selected}, local date was {before} then {after}"
+        );
+    }
+
+    #[tokio::test]
+    async fn malformed_today_is_an_http_400_on_the_days_route() {
+        let app = axum::Router::new().nest("/api", crate::routes::api_router(test_app_state()));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/days?today=2026-02-30")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["error"]["code"], json!(400));
+    }
+
+    #[tokio::test]
+    async fn final_days_response_has_the_d421_keys() {
+        let response = Json(sample_response()).into_response();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+
+        assert_eq!(
+            keys,
+            ["best_years", "boxes", "new", "older", "today", "window_days"]
+        );
+        assert_eq!(value["today"], json!("2026-12-20"));
+        assert_eq!(value["window_days"], json!(14));
+        assert_eq!(value["new"], json!([]));
+        assert_eq!(
+            value["older"],
+            json!({ "day_count": 0, "clip_count": 0, "days": [] })
+        );
+        assert_eq!(
+            value["boxes"],
+            json!([{
+                "id": "00000000-0000-4000-8000-0000000000b1",
+                "name": "Sample Lake Trip",
+                "clip_count": 0
+            }])
+        );
+        assert_eq!(value["best_years"], json!([2026]));
+    }
+}
