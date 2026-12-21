@@ -284,6 +284,27 @@ export interface MissingVideoWithSuggestions extends VideoWithMetadata {
 }
 
 // API functions
+export interface ClipListParams {
+  box?: string; // box id, or 'none' for Loose clips
+  event?: string;
+  year?: number;
+  day?: string;
+  best?: boolean;
+  hidden?: boolean;
+  discarded?: boolean;
+  order?: 'oldest' | 'newest';
+  limit?: number;
+  offset?: number;
+}
+
+export interface ClipState {
+  box_ids: string[];
+  is_best: boolean;
+  note: string | null;
+  discarded: boolean;
+  reviewed_at: string | null;
+}
+
 export const videoApi = {
   // Get all videos with pagination
   getVideos: async (limit = 100, offset = 0): Promise<Video[]> => {
@@ -317,6 +338,70 @@ export const videoApi = {
   // Search videos
   searchVideos: async (params: VideoSearchParams): Promise<VideoWithMetadata[]> => {
     const response = await apiClient.post('/videos/search', params);
+    return response.data;
+  },
+
+  // GET /videos with the review filters
+  list: async (params: ClipListParams = {}): Promise<Clip[]> => {
+    const response = await apiClient.get('/videos', { params });
+    return response.data;
+  },
+
+  // GET /videos/best-years
+  bestYears: async (): Promise<number[]> => {
+    const response = await apiClient.get('/videos/best-years');
+    return response.data;
+  },
+
+  // PUT /videos/{id}/best
+  setBest: async (id: string, isBest: boolean): Promise<Clip> => {
+    const response = isBest
+      ? await apiClient.put(`/videos/${id}/best`)
+      : await apiClient.delete(`/videos/${id}/best`);
+    return response.data;
+  },
+
+  // POST /videos/{id}/discard
+  discard: async (id: string): Promise<Clip> => {
+    const response = await apiClient.post(`/videos/${id}/discard`);
+    return response.data;
+  },
+
+  // POST /videos/{id}/restore
+  restore: async (id: string): Promise<Clip> => {
+    const response = await apiClient.post(`/videos/${id}/restore`);
+    return response.data;
+  },
+
+  // POST /videos/{id}/reviewed
+  markReviewed: async (id: string): Promise<Clip> => {
+    const response = await apiClient.post(`/videos/${id}/reviewed`);
+    return response.data;
+  },
+
+  // DELETE /videos/{id}/reviewed
+  unmarkReviewed: async (id: string): Promise<Clip> => {
+    const response = await apiClient.delete(`/videos/${id}/reviewed`);
+    return response.data;
+  },
+
+  // PUT /videos/{id}/hidden-override
+  setHiddenOverride: async (id: string, hiddenOverride: boolean): Promise<Clip> => {
+    const response = await apiClient.put(`/videos/${id}/hidden-override`, {
+      hidden_override: hiddenOverride,
+    });
+    return response.data;
+  },
+
+  // PUT /videos/{id}/state (undo)
+  setState: async (id: string, state: ClipState): Promise<Clip> => {
+    const response = await apiClient.put(`/videos/${id}/state`, state);
+    return response.data;
+  },
+
+  // POST /videos/bulk-discard
+  bulkDiscard: async (videoIds: string[]): Promise<{ discarded_count: number }> => {
+    const response = await apiClient.post('/videos/bulk-discard', { video_ids: videoIds });
     return response.data;
   },
 };
