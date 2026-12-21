@@ -243,7 +243,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R9.9_
 
-- [ ] 19. Add the keyboard map and Box slot helpers
+- [x] 19. Add the keyboard map and Box slot helpers
   - Agent: `frontend-dev` · Depends on: none
   - Scope: `frontend/src/review/keymap.ts`, `frontend/src/review/boxSlots.ts`
   - Design: D7.4 Keyboard map, D7.9 Pure frontend helpers (`frontend/src/review/`)
