@@ -7,12 +7,22 @@ use chrono::{Local, NaiveDate};
 use serde::Deserialize;
 
 use crate::error::{AppError, Result};
-use crate::services::day::{get_day as get_day_detail, get_days, DayDetail, DaysResponse};
+use crate::review::strip::StripResponse;
+use crate::services::day::{
+    get_day as get_day_detail, get_days, get_strip, DayDetail, DaysResponse,
+};
 use crate::services::AppState;
+
+/// D4.2.3: `days` defaults to 14 and must be 1-60.
+const DEFAULT_STRIP_DAYS: u32 = 14;
+const MIN_STRIP_DAYS: u32 = 1;
+const MAX_STRIP_DAYS: u32 = 60;
 
 pub fn router(app_state: AppState) -> Router {
     Router::new()
         .route("/", get(list_days))
+        // Static route before the `/{date}` parameter route (D4.2.3).
+        .route("/strip", get(strip))
         .route("/{date}", get(day_detail))
         .with_state(app_state)
 }
@@ -40,6 +50,47 @@ async fn day_detail(
     let date = parse_day(&date)?;
     let today = resolve_today(query.today.as_deref())?;
     Ok(Json(get_day_detail(&state.db, date, today).await?))
+}
+
+#[derive(Debug, Deserialize)]
+struct StripQuery {
+    around: Option<String>,
+    days: Option<String>,
+}
+
+/// D4.2.3: the AroundThisDay strip. `around` is required and strict; `days`
+/// defaults to 14 and must be 1-60.
+async fn strip(
+    State(state): State<AppState>,
+    Query(query): Query<StripQuery>,
+) -> Result<Json<StripResponse>> {
+    let around = parse_around(query.around.as_deref())?;
+    let days = parse_strip_days(query.days.as_deref())?;
+    Ok(Json(get_strip(&state.db, around, days).await?))
+}
+
+fn parse_around(value: Option<&str>) -> Result<NaiveDate> {
+    match value {
+        Some(value) => parse_date(value).ok_or_else(invalid_around),
+        None => Err(invalid_around()),
+    }
+}
+
+fn invalid_around() -> AppError {
+    AppError::BadRequest("around must be a real date in YYYY-MM-DD format".to_string())
+}
+
+fn parse_strip_days(value: Option<&str>) -> Result<u32> {
+    let Some(value) = value else {
+        return Ok(DEFAULT_STRIP_DAYS);
+    };
+
+    match value.parse::<u32>() {
+        Ok(days) if (MIN_STRIP_DAYS..=MAX_STRIP_DAYS).contains(&days) => Ok(days),
+        _ => Err(AppError::BadRequest(format!(
+            "days must be a whole number from {MIN_STRIP_DAYS} to {MAX_STRIP_DAYS}"
+        ))),
+    }
 }
 
 /// Resolve the optional `today` query parameter. Without it, Home uses the
@@ -112,6 +163,7 @@ mod tests {
     };
     use crate::review::day::{DaySummary, DaySummaryCounts};
     use crate::review::state::ReviewState;
+    use crate::review::strip::{StripDay, StripResponse};
     use crate::services::day::{BoxSummary, DayDetail, OlderPile, DAYS_WINDOW_DAYS};
 
     fn date(year: i32, month: u32, day: u32) -> NaiveDate {
@@ -198,6 +250,33 @@ mod tests {
             },
             next_day: None,
             previous_day: None,
+        }
+    }
+
+    fn sample_strip_response() -> StripResponse {
+        StripResponse {
+            around: date(2026, 12, 19),
+            days: vec![
+                StripDay {
+                    date: date(2026, 12, 18),
+                    clip_count: 0,
+                    unreviewed_count: 0,
+                    best_count: 0,
+                    events: Vec::new(),
+                    is_around: false,
+                },
+                StripDay {
+                    date: date(2026, 12, 19),
+                    clip_count: 9,
+                    unreviewed_count: 7,
+                    best_count: 1,
+                    events: vec![crate::models::EventRef {
+                        id: "00000000-0000-4000-8000-0000000000e1".to_string(),
+                        name: "Fake Camp Week".to_string(),
+                    }],
+                    is_around: true,
+                },
+            ],
         }
     }
 
@@ -449,6 +528,162 @@ mod tests {
                 "with_note": 0,
                 "thrown_out": 0,
                 "still_unreviewed": 0
+            })
+        );
+    }
+
+    #[test]
+    fn strip_around_accepts_real_yyyy_mm_dd_dates() {
+        assert_eq!(
+            parse_around(Some("2026-12-19")).unwrap(),
+            date(2026, 12, 19)
+        );
+        assert_eq!(
+            parse_around(Some("2024-02-29")).unwrap(),
+            date(2024, 2, 29)
+        );
+    }
+
+    #[test]
+    fn strip_around_is_required_and_strict() {
+        for value in [
+            None,
+            Some("2026-2-03"),
+            Some("2026-02-3"),
+            Some("2026/02/03"),
+            Some("2026-02-30"),
+            Some("2025-02-29"),
+            Some("2026-13-01"),
+            Some("2026-00-01"),
+            Some("2026-01-00"),
+            Some("not-a-date"),
+            Some(""),
+            Some(" 2026-01-01"),
+            Some("2026-01-01 "),
+            Some("2026-01-01T00:00:00"),
+            Some("20260101"),
+        ] {
+            assert!(
+                matches!(parse_around(value), Err(AppError::BadRequest(_))),
+                "{value:?} must be rejected as a bad request"
+            );
+        }
+    }
+
+    #[test]
+    fn strip_days_defaults_to_fourteen() {
+        assert_eq!(parse_strip_days(None).unwrap(), DEFAULT_STRIP_DAYS);
+        assert_eq!(DEFAULT_STRIP_DAYS, 14);
+    }
+
+    #[test]
+    fn strip_days_accepts_the_full_1_to_60_range() {
+        for (value, expected) in [("1", 1), ("14", 14), ("60", 60)] {
+            assert_eq!(parse_strip_days(Some(value)).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn strip_days_rejects_values_outside_1_to_60() {
+        for value in ["0", "61", "1000", "-1", "2.5", "abc", "", " 14"] {
+            assert!(
+                matches!(parse_strip_days(Some(value)), Err(AppError::BadRequest(_))),
+                "{value:?} must be rejected as a bad request"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn strip_route_is_registered_before_the_day_date_route() {
+        let app = axum::Router::new().nest("/api", crate::routes::api_router(test_app_state()));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/days/strip")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        let message = value["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("around"),
+            "the static /strip route must answer, not /{{date}}: {message}"
+        );
+    }
+
+    #[tokio::test]
+    async fn strip_rejects_bad_around_and_days_without_a_database() {
+        let app = axum::Router::new().nest("/api", crate::routes::api_router(test_app_state()));
+
+        for uri in [
+            "/api/days/strip?around=2026-02-30",
+            "/api/days/strip?around=2026-12-19&days=0",
+            "/api/days/strip?around=2026-12-19&days=61",
+            "/api/days/strip?around=2026-12-19&days=abc",
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
+            let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+            let value: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(value["error"]["code"], json!(400), "{uri}");
+        }
+    }
+
+    #[tokio::test]
+    async fn final_strip_response_has_the_d423_shape() {
+        let response = Json(sample_strip_response()).into_response();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+
+        assert_eq!(keys, ["around", "days"]);
+        assert_eq!(value["around"], json!("2026-12-19"));
+        assert_eq!(
+            value["days"][0],
+            json!({
+                "date": "2026-12-18",
+                "clip_count": 0,
+                "unreviewed_count": 0,
+                "best_count": 0,
+                "events": [],
+                "is_around": false
+            })
+        );
+        assert_eq!(
+            value["days"][1],
+            json!({
+                "date": "2026-12-19",
+                "clip_count": 9,
+                "unreviewed_count": 7,
+                "best_count": 1,
+                "events": [{
+                    "id": "00000000-0000-4000-8000-0000000000e1",
+                    "name": "Fake Camp Week"
+                }],
+                "is_around": true
             })
         );
     }

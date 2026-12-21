@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, Pool, Postgres};
 
@@ -12,9 +12,10 @@ use crate::review::day::{
     day_summary, next_day_in_pile, previous_day_in_pile, sort_clips_oldest_first, split_piles,
     time_of_day, ClipSortKey, DaySummary, DaySummaryCounts, Piles,
 };
-use crate::review::events::events_for_day;
+use crate::review::events::{events_for_day, DayStats};
 use crate::review::short::{is_short, split_short};
 use crate::review::state::review_state;
+use crate::review::strip::{build_strip, StripResponse};
 use crate::services::settings::get_settings;
 
 /// R2.7: the Home window is fixed at fourteen days, including today.
@@ -43,6 +44,17 @@ const DAY_AGGREGATES_SQL: &str = "SELECT local_date,
      FROM videos
      GROUP BY local_date
      ORDER BY local_date DESC";
+
+// D4.2.3 only shows clip, unreviewed and Best counts. Thrown-out clips are
+// left out of all three, as in DAY_AGGREGATES_SQL.
+const STRIP_STATS_SQL: &str = "SELECT local_date,
+        COUNT(*) FILTER (WHERE discarded_at IS NULL) AS clip_count,
+        COUNT(*) FILTER (WHERE discarded_at IS NULL AND reviewed_at IS NULL)
+            AS unreviewed_count,
+        COUNT(*) FILTER (WHERE discarded_at IS NULL AND is_best) AS best_count
+     FROM videos
+     WHERE local_date >= $1 AND local_date <= $2
+     GROUP BY local_date";
 
 const DAY_CLIPS_SQL: &str = "SELECT id, file_name, title, description, created_date, duration,
         thumbnail_path, original_file_path, rating, local_date, is_best, reviewed_at,
@@ -145,6 +157,31 @@ impl DayAggregate {
             events: events_for_day(events, day),
             has_note: note_days.contains(&day),
             review_state: review_state(self.clip_count, self.unreviewed_count, self.reviewed_count),
+        }
+    }
+}
+
+/// One grouped `videos` row for the AroundThisDay strip (D4.2.3). The strip
+/// has no use for thrown-out counts, durations or per-Box totals, so those
+/// `DayStats` fields are zero. The Event summary (D4.4) loads its own stats.
+#[derive(Debug, Clone, FromRow)]
+struct StripDayRow {
+    local_date: NaiveDate,
+    clip_count: i64,
+    unreviewed_count: i64,
+    best_count: i64,
+}
+
+impl StripDayRow {
+    fn into_stats(self) -> DayStats {
+        DayStats {
+            date: self.local_date,
+            clip_count: self.clip_count,
+            unreviewed_count: self.unreviewed_count,
+            best_count: self.best_count,
+            thrown_out_count: 0,
+            total_duration_ms: 0,
+            boxes: Vec::new(),
         }
     }
 }
@@ -252,6 +289,39 @@ pub async fn get_day(
     let clips = load_day_clips(db, date, settings.short_clip_seconds, &events).await?;
 
     Ok(build_day_detail(day, note, clips, &days, today))
+}
+
+/// Load the AroundThisDay strip (D4.2.3). Only the dates in the window are
+/// queried; `review::strip::build_strip` fills the gap days and attaches
+/// Events, so `src/review/` needs no SQLx.
+pub async fn get_strip(
+    db: &Pool<Postgres>,
+    around: NaiveDate,
+    days: u32,
+) -> Result<StripResponse> {
+    let (first, last) = strip_range(around, days);
+    let events = load_events(db).await?;
+    let stats = sqlx::query_as::<_, StripDayRow>(STRIP_STATS_SQL)
+        .bind(first)
+        .bind(last)
+        .fetch_all(db)
+        .await?
+        .into_iter()
+        .map(StripDayRow::into_stats)
+        .collect::<Vec<_>>();
+
+    Ok(StripResponse {
+        around,
+        days: build_strip(around, days, &stats, &events),
+    })
+}
+
+/// The inclusive dates a `days`-long strip loads: `days / 2` before `around`,
+/// then `around`, then the rest (D4.2.3).
+fn strip_range(around: NaiveDate, days: u32) -> (NaiveDate, NaiveDate) {
+    let first = around - Duration::days(i64::from(days / 2));
+    let last = first + Duration::days(i64::from(days.saturating_sub(1)));
+    (first, last)
 }
 
 /// D4.2.2: assemble the response from already-loaded values, so the shape can
@@ -973,5 +1043,44 @@ mod tests {
             ..row
         };
         assert!(!hidden.into_clip(3, Vec::new(), &[]).is_short);
+    }
+
+    #[test]
+    fn strip_range_covers_the_days_before_around_and_after_it() {
+        assert_eq!(
+            strip_range(day("2026-12-19"), 14),
+            (day("2026-12-12"), day("2026-12-25"))
+        );
+        assert_eq!(
+            strip_range(day("2026-07-04"), 7),
+            (day("2026-07-01"), day("2026-07-07"))
+        );
+        assert_eq!(
+            strip_range(day("2026-07-04"), 1),
+            (day("2026-07-04"), day("2026-07-04"))
+        );
+    }
+
+    #[test]
+    fn strip_row_maps_only_the_counts_the_strip_uses() {
+        let row = StripDayRow {
+            local_date: day("2026-12-19"),
+            clip_count: 9,
+            unreviewed_count: 7,
+            best_count: 1,
+        };
+
+        assert_eq!(
+            row.into_stats(),
+            DayStats {
+                date: day("2026-12-19"),
+                clip_count: 9,
+                unreviewed_count: 7,
+                best_count: 1,
+                thrown_out_count: 0,
+                total_duration_ms: 0,
+                boxes: Vec::new(),
+            }
+        );
     }
 }
