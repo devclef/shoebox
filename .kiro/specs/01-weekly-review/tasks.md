@@ -182,7 +182,7 @@ API it calls.
     - A unit test deserialises an update body containing `"rating": 5` and checks the value is ignored (no field to receive it) or rejected, as the DTO chooses.
   - _Requirements: R8.8, R10.2, R10.7_
 
-- [ ] 14. Export by filter with date numbering and notes.txt
+- [x] 14. Export by filter with date numbering and notes.txt
   - Agent: `backend-dev` · Depends on: 10, 12
   - Scope: `src/review/export_plan.rs`, `src/review/mod.rs`, `src/services/export.rs`, `src/routes/export.rs`, `src/models/video.rs`, `src/main.rs`
   - Design: D4.6 Export: `POST /api/export`, D4.6.1 Folder and safety, D4.6.2 File names, D4.6.3 `notes.txt` and `metadata.json`, D5.6 `src/review/export_plan.rs`
