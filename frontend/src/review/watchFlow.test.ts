@@ -1,10 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ClipState } from '../api/client';
+import type { Clip, ClipState } from '../api/client';
 import { keyToAction } from './keymap';
 import {
+  canRun,
   clipLabel,
+  createSerialQueue,
   dayListParams,
+  durationLabel,
   moveTo,
+  nextAnnouncement,
+  noteFor,
+  seedNotes,
+  snapshotOf,
   runDecision,
   slotsOnClipChange,
   undoRequest,
@@ -77,5 +84,77 @@ describe('watch flow', () => {
     expect(moveTo(2, 3)).toEqual({ phase: 'watching', index: 2 });
     expect(moveTo(3, 3)).toEqual({ phase: 'end', index: 3 });
     expect(moveTo(-1, 3)).toEqual({ phase: 'watching', index: 0 });
+  });
+});
+
+describe('QA blocker regressions', () => {
+  const clip = (over: Partial<Clip> = {}): Clip =>
+    ({
+      id: 'c1',
+      description: 'server note',
+      boxes: [{ id: 'b1', name: 'One' }],
+      is_best: true,
+      discarded_at: null,
+      reviewed_at: null,
+      ...over,
+    }) as Clip;
+
+  it('formats an API duration in milliseconds', () => {
+    expect(durationLabel(12400)).toBe('0:12');
+    expect(durationLabel(65000)).toBe('1:05');
+    expect(durationLabel(null)).toBe('unknown');
+  });
+
+  it('shows and snapshots the server Note, so Undo keeps it', () => {
+    const c = clip();
+    expect(noteFor(c, {})).toBe('server note');
+    expect(seedNotes([c])).toEqual({ c1: 'server note' });
+    expect(snapshotOf(c, {}).note).toBe('server note');
+    expect(snapshotOf(c, { c1: 'edited' }).note).toBe('edited');
+  });
+
+  it('ignores actions while busy or saving', () => {
+    expect(canRun(false, false)).toBe(true);
+    expect(canRun(true, false)).toBe(false);
+    expect(canRun(false, true)).toBe(false);
+  });
+
+  it('a delayed Note save finishes before the next decision runs', async () => {
+    const changes: boolean[] = [];
+    const q = createSerialQueue((b) => changes.push(b));
+    const log: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const first = q.enqueue(async () => {
+      await gate;
+      log.push('note saved');
+    });
+    const second = q.enqueue(async () => {
+      log.push('decision');
+    });
+    await Promise.resolve();
+    expect(log).toEqual([]);
+    expect(q.isBusy()).toBe(true);
+    release();
+    await Promise.all([first, second]);
+    await Promise.resolve();
+    expect(log).toEqual(['note saved', 'decision']);
+    expect(q.isBusy()).toBe(false);
+    expect(changes).toEqual([true, false]);
+  });
+
+  it('equal Saved messages get different sequence values', () => {
+    const a = nextAnnouncement({ text: '', seq: 0 }, 'Saved');
+    const b = nextAnnouncement(a, 'Saved');
+    expect(a.text).toBe(b.text);
+    expect(b.seq).not.toBe(a.seq);
+  });
+
+  it('Undo works in the end phase after the last clip', () => {
+    expect(moveTo(3, 3).phase).toBe('end');
+    expect(keyToAction(key('u'), false)).toBe('undo');
+    const req = undoRequest([entry('last', 2)]);
+    expect(req?.videoId).toBe('last');
+    expect(req?.state).toBe(state);
   });
 });

@@ -12,6 +12,7 @@ import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPl
 import { nextSlots } from '../review/boxSlots';
 import {
   canRun,
+  createSerialQueue,
   durationLabel,
   fetchAllClips,
   moveTo,
@@ -63,31 +64,14 @@ const WatchDayPage: React.FC = () => {
   const playerRef = useRef<VideoPlayerHandle>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const usedBoxes = useRef<string[]>([]);
-  const busy = useRef(false);
-  const pending = useRef(0);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const clipsRef = useRef<Clip[]>([]);
   clipsRef.current = clips;
   const notesRef = useRef<Record<string, string>>({});
   notesRef.current = notes;
 
-  /** Run work after all earlier work finished; nothing is dropped. */
-  const enqueue = <T,>(work: () => Promise<T>): Promise<T> => {
-    pending.current += 1;
-    busy.current = true;
-    setSaving(true);
-    const result = queue.current.then(work);
-    queue.current = result
-      .catch(() => undefined)
-      .finally(() => {
-        pending.current -= 1;
-        if (pending.current === 0) {
-          busy.current = false;
-          setSaving(false);
-        }
-      });
-    return result;
-  };
+  const serial = useRef(createSerialQueue(setSaving));
+  const enqueue = serial.current.enqueue;
+  const busy = { get current() { return serial.current.isBusy(); } };
 
   useEffect(() => {
     let cancelled = false;

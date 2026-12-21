@@ -140,3 +140,24 @@ export async function fetchAllClips(
     if (page.length < pageSize) return all;
   }
 }
+
+/** Runs work one after another; `busy` is true while any work is waiting or running. */
+export function createSerialQueue(onBusyChange: (busy: boolean) => void) {
+  let pending = 0;
+  let tail: Promise<unknown> = Promise.resolve();
+  return {
+    isBusy: () => pending > 0,
+    enqueue<T>(work: () => Promise<T>): Promise<T> {
+      pending += 1;
+      if (pending === 1) onBusyChange(true);
+      const result = tail.then(work);
+      tail = result
+        .catch(() => undefined)
+        .finally(() => {
+          pending -= 1;
+          if (pending === 0) onBusyChange(false);
+        });
+      return result;
+    },
+  };
+}
