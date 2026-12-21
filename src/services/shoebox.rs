@@ -1,9 +1,30 @@
-use sqlx::{Pool, Postgres, Transaction, Row};
+use sqlx::{Pool, Postgres, Row, Transaction};
+use thiserror::Error;
 use tracing::info;
 use uuid::Uuid;
 
 use crate::error::{AppError, Result};
-use crate::models::{Shoebox, CreateShoeboxDto, ShoeboxUsage};
+use crate::models::{
+    validate_shoebox_name, CreateShoeboxDto, Shoebox, ShoeboxListItem, ShoeboxUsage,
+};
+
+/// Outcomes the shoebox routes map to 400, 404, 409 and 500 responses.
+#[derive(Debug, Error)]
+pub enum ShoeboxError {
+    #[error("Shoebox name must be 1-100 characters after trimming")]
+    InvalidName,
+
+    #[error("A shoebox with this name already exists")]
+    DuplicateName,
+
+    #[error("Shoebox not found: {0}")]
+    NotFound(String),
+
+    #[error("Database error: {0}")]
+    Database(#[from] sqlx::Error),
+}
+
+pub type ShoeboxResult<T> = std::result::Result<T, ShoeboxError>;
 
 #[derive(Clone)]
 pub struct ShoeboxService {
@@ -15,11 +36,22 @@ impl ShoeboxService {
         Self { db }
     }
 
-    pub async fn find_all(&self) -> Result<Vec<Shoebox>> {
-        let shoeboxes = sqlx::query_as::<_, Shoebox>("SELECT * FROM shoeboxes ORDER BY name")
-            .fetch_all(&self.db)
-            .await
-            .map_err(AppError::Database)?;
+    pub async fn find_all(&self) -> Result<Vec<ShoeboxListItem>> {
+        let shoeboxes = sqlx::query_as::<_, ShoeboxListItem>(
+            "SELECT s.id, s.name, s.description, s.created_at, s.updated_at,
+                    COUNT(v.id) AS clip_count,
+                    COUNT(v.id) FILTER (WHERE v.is_best) AS best_count,
+                    COALESCE(SUM(v.duration), 0)::bigint AS total_duration_ms,
+                    MAX(v.local_date) AS newest_day
+             FROM shoeboxes s
+             LEFT JOIN video_shoeboxes vs ON vs.shoebox_id = s.id
+             LEFT JOIN videos v ON v.id = vs.video_id AND v.discarded_at IS NULL
+             GROUP BY s.id
+             ORDER BY s.name",
+        )
+        .fetch_all(&self.db)
+        .await
+        .map_err(AppError::Database)?;
 
         Ok(shoeboxes)
     }
@@ -88,19 +120,9 @@ impl ShoeboxService {
         Ok(id)
     }
 
-    pub async fn create(&self, dto: CreateShoeboxDto) -> Result<Shoebox> {
-        // Check if shoebox already exists
-        let existing = sqlx::query_as::<_, Shoebox>("SELECT * FROM shoeboxes WHERE name = $1")
-            .bind(&dto.name)
-            .fetch_optional(&self.db)
-            .await
-            .map_err(AppError::Database)?;
-
-        if let Some(shoebox) = existing {
-            return Ok(shoebox);
-        }
-
-        let shoebox = Shoebox::new(dto.name, dto.description);
+    pub async fn create(&self, dto: CreateShoeboxDto) -> ShoeboxResult<Shoebox> {
+        let name = validate_shoebox_name(&dto.name).map_err(|_| ShoeboxError::InvalidName)?;
+        let shoebox = Shoebox::new(name, dto.description);
 
         sqlx::query("INSERT INTO shoeboxes (id, name, description, created_at, updated_at) VALUES ($1, $2, $3, $4, $5)")
             .bind(&shoebox.id)
@@ -110,74 +132,67 @@ impl ShoeboxService {
             .bind(shoebox.updated_at)
             .execute(&self.db)
             .await
-            .map_err(AppError::Database)?;
+            .map_err(map_shoebox_write_error)?;
 
         info!("Created new shoebox: {0} ({1})", shoebox.name, shoebox.id);
         Ok(shoebox)
     }
 
-    pub async fn update(&self, id: &str, name: &str, description: Option<&str>) -> Result<Shoebox> {
-        // Check if shoebox exists
-        let shoebox = self.find_by_id(id).await?;
-
-        // Check if the new name already exists
-        let existing = sqlx::query_as::<_, Shoebox>("SELECT * FROM shoeboxes WHERE name = $1 AND id != $2")
-            .bind(name)
-            .bind(id)
-            .fetch_optional(&self.db)
-            .await
-            .map_err(AppError::Database)?;
-
-        if existing.is_some() {
-            return Err(AppError::BadRequest(format!(
-                "Shoebox with name '{name}' already exists"
-            )));
-        }
-
-        // Update shoebox
+    pub async fn update(
+        &self,
+        id: &str,
+        name: &str,
+        description: Option<&str>,
+    ) -> ShoeboxResult<Shoebox> {
+        let name = validate_shoebox_name(name).map_err(|_| ShoeboxError::InvalidName)?;
         let now = chrono::Utc::now().naive_utc();
-        sqlx::query("UPDATE shoeboxes SET name = $1, description = $2, updated_at = $3 WHERE id = $4")
-            .bind(name)
-            .bind(description)
-            .bind(now)
-            .bind(id)
-            .execute(&self.db)
-            .await
-            .map_err(AppError::Database)?;
 
-        info!("Updated shoebox: {0} -> {name} ({id})", shoebox.name);
+        let shoebox = sqlx::query_as::<_, Shoebox>(
+            "UPDATE shoeboxes
+             SET name = $1, description = $2, updated_at = $3
+             WHERE id = $4
+             RETURNING id, name, description, created_at, updated_at",
+        )
+        .bind(name)
+        .bind(description)
+        .bind(now)
+        .bind(id)
+        .fetch_optional(&self.db)
+        .await
+        .map_err(map_shoebox_write_error)?;
 
-        // Return updated shoebox
-        let updated_shoebox = self.find_by_id(id).await?;
-        Ok(updated_shoebox)
+        match shoebox {
+            Some(shoebox) => {
+                info!("Updated shoebox: {0} ({1})", shoebox.name, shoebox.id);
+                Ok(shoebox)
+            }
+            None => Err(ShoeboxError::NotFound(id.to_string())),
+        }
     }
 
     pub async fn delete(&self, id: &str) -> Result<()> {
-        // Check if shoebox exists
-        let shoebox = self.find_by_id(id).await?;
+        let mut tx = self.db.begin().await.map_err(AppError::Database)?;
 
-        // Check if shoebox is in use
-        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM video_shoeboxes WHERE shoebox_id = $1")
+        // Remove Box membership before the Box itself. Clips and files stay.
+        sqlx::query("DELETE FROM video_shoeboxes WHERE shoebox_id = $1")
             .bind(id)
-            .fetch_one(&self.db)
+            .execute(&mut *tx)
             .await
             .map_err(AppError::Database)?;
 
-        if count > 0 {
-            return Err(AppError::BadRequest(format!(
-                "Cannot delete shoebox '{}' because it contains {} videos",
-                shoebox.name, count
-            )));
+        let result = sqlx::query("DELETE FROM shoeboxes WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::Database)?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::NotFound(format!("Shoebox not found: {id}")));
         }
 
-        // Delete shoebox
-        sqlx::query("DELETE FROM shoeboxes WHERE id = $1")
-            .bind(id)
-            .execute(&self.db)
-            .await
-            .map_err(AppError::Database)?;
+        tx.commit().await.map_err(AppError::Database)?;
 
-        info!("Deleted shoebox: {} ({})", shoebox.name, id);
+        info!("Deleted shoebox: {id}");
         Ok(())
     }
 
@@ -224,23 +239,10 @@ impl ShoeboxService {
     }
 
     pub async fn add_video_to_shoebox(&self, video_id: &str, shoebox_id: &str) -> Result<()> {
-        // Check if the relationship already exists
-        let exists = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM video_shoeboxes WHERE video_id = $1 AND shoebox_id = $2",
-        )
-        .bind(video_id)
-        .bind(shoebox_id)
-        .fetch_one(&self.db)
-        .await
-        .map_err(AppError::Database)?;
-
-        if exists > 0 {
-            return Ok(());
-        }
-
-        // Add the relationship
         sqlx::query(
-            "INSERT INTO video_shoeboxes (video_id, shoebox_id, created_at) VALUES ($1, $2, $3)",
+            "INSERT INTO video_shoeboxes (video_id, shoebox_id, created_at)
+             VALUES ($1, $2, $3)
+             ON CONFLICT DO NOTHING",
         )
         .bind(video_id)
         .bind(shoebox_id)
@@ -293,5 +295,14 @@ impl ShoeboxService {
         .map_err(AppError::Database)?;
 
         Ok(shoeboxes)
+    }
+}
+
+fn map_shoebox_write_error(error: sqlx::Error) -> ShoeboxError {
+    match error {
+        sqlx::Error::Database(ref database_error) if database_error.is_unique_violation() => {
+            ShoeboxError::DuplicateName
+        }
+        other => ShoeboxError::Database(other),
     }
 }
