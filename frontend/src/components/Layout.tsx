@@ -104,6 +104,36 @@ const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = f
   );
 };
 
+interface DrawerNavListProps {
+  pathname: string;
+  onClick?: () => void;
+  focusRing?: Record<string, string>;
+}
+
+// Mobile drawer list: primary items, the More items, a divider, then the footer items.
+export const DrawerNavList: React.FC<DrawerNavListProps> = ({ pathname, onClick, focusRing }) => {
+  const renderItem = (item: NavLinkData) => (
+    <NavItem
+      key={item.to}
+      to={item.to}
+      icon={item.icon}
+      label={item.label}
+      isActive={pathname === item.to}
+      mobile
+      onClick={onClick}
+      focusRing={focusRing}
+    />
+  );
+  return (
+    <Stack spacing={2}>
+      {primaryNavItems.map(renderItem)}
+      {moreNavItems.map(renderItem)}
+      <Divider />
+      {moreNavFooterItems.map(renderItem)}
+    </Stack>
+  );
+};
+
 const Layout: React.FC<LayoutProps> = ({ children }) => {
   const focusRing = { boxShadow: 'outline', outline: 'none' };
   const { colorMode, toggleColorMode } = useColorMode();
@@ -276,45 +306,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     Shoebox
                   </Heading>
                 </Flex>
-                <Stack spacing={2}>
-                  {primaryNavItems.map((item) => (
-                    <NavItem
-                      key={item.to}
-                      to={item.to}
-                      icon={item.icon}
-                      label={item.label}
-                      isActive={location.pathname === item.to}
-                      mobile
-                      onClick={onClose}
-                      focusRing={focusRing}
-                    />
-                  ))}
-                  {moreNavItems.map((item) => (
-                    <NavItem
-                      key={item.to}
-                      to={item.to}
-                      icon={item.icon}
-                      label={item.label}
-                      isActive={location.pathname === item.to}
-                      mobile
-                      onClick={onClose}
-                      focusRing={focusRing}
-                    />
-                  ))}
-                  <Divider />
-                  {moreNavFooterItems.map((item) => (
-                    <NavItem
-                      key={item.to}
-                      to={item.to}
-                      icon={item.icon}
-                      label={item.label}
-                      isActive={location.pathname === item.to}
-                      mobile
-                      onClick={onClose}
-                      focusRing={focusRing}
-                    />
-                  ))}
-                </Stack>
+                <DrawerNavList
+                  pathname={location.pathname}
+                  onClick={onClose}
+                  focusRing={focusRing}
+                />
               </DrawerBody>
             </DrawerContent>
           </Drawer>

@@ -7,7 +7,7 @@ vi.mock('../contexts/ScanContext', () => ({
   useScanContext: () => ({ scanStatus: { is_scanning: false } }),
 }));
 
-import Layout, { moreNavFooterItems, moreNavItems, primaryNavItems } from './Layout';
+import Layout, { DrawerNavList, moreNavFooterItems, moreNavItems, primaryNavItems } from './Layout';
 
 // No DOM runner is installed, so render to static markup. Each call builds its own tree.
 const render = (path = '/') =>
@@ -50,5 +50,24 @@ describe('Layout nav', () => {
     expect(primary.some((p) => more.includes(p))).toBe(false);
     const html = render();
     expect(html.indexOf('href="/timeline"')).toBeLessThan(html.indexOf('aria-label="More"'));
+  });
+});
+
+describe('Layout drawer', () => {
+  it('lists the same items in the same order, with a divider before Export', () => {
+    const html = renderToStaticMarkup(
+      <ChakraProvider>
+        <MemoryRouter>
+          <DrawerNavList pathname="/" />
+        </MemoryRouter>
+      </ChakraProvider>
+    );
+    const hrefs = [...primaryNavItems, ...moreNavItems, ...moreNavFooterItems].map((i) => i.to);
+    const pos = hrefs.map((h) => html.indexOf(`href="${h}"`));
+    expect(pos.every((p) => p >= 0)).toBe(true);
+    expect([...pos].sort((a, b) => a - b)).toEqual(pos);
+    const divider = html.indexOf('<hr');
+    expect(divider).toBeGreaterThan(html.indexOf('href="/system"'));
+    expect(divider).toBeLessThan(html.indexOf('href="/export"'));
   });
 });
