@@ -16,6 +16,8 @@ pub fn router(app_state: AppState) -> Router {
 struct ExportResponse {
     export_path: String,
     video_count: usize,
+    files: Vec<String>,
+    notes_file: Option<String>,
 }
 
 async fn export_videos(
@@ -35,11 +37,13 @@ async fn export_videos(
         video_service,
     );
 
-    let export_path = export_service.export_videos(request.clone()).await?;
+    let outcome = export_service.export_videos(request).await?;
 
     let response = ExportResponse {
-        export_path,
-        video_count: request.video_ids.len(),
+        export_path: outcome.export_path,
+        video_count: outcome.video_count,
+        files: outcome.files,
+        notes_file: outcome.notes_file,
     };
 
     Ok(Json(response))

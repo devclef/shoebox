@@ -61,7 +61,7 @@ impl Default for VideoFilters {
 /// Keeping the raw strings here lets the parser return the same kind of
 /// error for every bad value instead of relying on Axum's extractor
 /// rejection (D4.5).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VideoFilterQuery {
     pub r#box: Option<String>,
     pub event: Option<String>,
@@ -344,10 +344,50 @@ pub struct MissingVideoWithSuggestions {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExportRequest {
-    pub video_ids: Vec<String>,
+    /// Exactly one of `video_ids` or `filter` must be given.
+    #[serde(default)]
+    pub video_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub filter: Option<VideoFilterQuery>,
     pub project_name: String,
     #[serde(default)]
     pub use_original_files: bool,
+    #[serde(default)]
+    pub number_by_date: bool,
+    #[serde(default)]
+    pub notes_file: bool,
+    #[serde(default)]
+    pub best_only: bool,
+}
+
+/// Where an export gets its clips from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExportSource {
+    Ids(Vec<String>),
+    Filter(VideoFilters),
+}
+
+/// A bad export request (answered with 400).
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ExportRequestError {
+    #[error("give either video_ids or filter")]
+    NoSource,
+    #[error("give only one of video_ids or filter, not both")]
+    BothSources,
+    #[error(transparent)]
+    Filter(#[from] VideoFilterError),
+}
+
+impl ExportRequest {
+    /// Check that exactly one source is set and parse the filter.
+    pub fn source(&self) -> Result<ExportSource, ExportRequestError> {
+        match (&self.video_ids, &self.filter) {
+            (None, None) => Err(ExportRequestError::NoSource),
+            (Some(_), Some(_)) => Err(ExportRequestError::BothSources),
+            (Some(ids), None) => Ok(ExportSource::Ids(ids.clone())),
+            (None, Some(query)) => Ok(ExportSource::Filter(VideoFilters::parse(query)?)),
+        }
+    }
 }
 
 impl Video {

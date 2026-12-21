@@ -1,7 +1,10 @@
 //! Pure Event rules.
 
 use crate::models::{Event, EventRef};
-use chrono::{Datelike, NaiveDate};
+use chrono::NaiveDate;
+#[cfg(test)]
+use chrono::Datelike;
+#[cfg(test)]
 use std::collections::{BTreeMap, BTreeSet};
 
 /// R1.3: an Event's first day is after its last day.
@@ -67,6 +70,7 @@ pub fn events_for_day(events: &[Event], day: NaiveDate) -> Vec<EventRef> {
 /// than one year gets one span per year, named `<value> (<year>)`. Empty
 /// values are ignored. Grouping by the resulting name also merges a split
 /// name with an existing value such as `Fake Camp Week (2025)`.
+#[cfg(test)]
 pub fn migration_event_spans(clips: &[(String, NaiveDate)]) -> Vec<(String, NaiveDate, NaiveDate)> {
     let mut years_by_name: BTreeMap<&str, BTreeSet<i32>> = BTreeMap::new();
 

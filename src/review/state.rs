@@ -1,5 +1,6 @@
 //! Pure review-state and legacy migration rules (D5.2).
 
+#[cfg(test)]
 use chrono::{DateTime, Utc};
 
 /// R1.5: a Note holds at most 10,000 characters.
@@ -42,6 +43,7 @@ pub enum ReviewState {
 }
 
 /// R1.8: a clip is reviewed once it has a reviewed time.
+#[cfg(test)]
 pub fn is_reviewed(reviewed_at: Option<DateTime<Utc>>) -> bool {
     reviewed_at.is_some()
 }
@@ -66,6 +68,7 @@ pub fn review_state(
 /// Box membership is deliberately absent: a clip whose only decision is a
 /// Box stays unreviewed, matching today's `unreviewed` filter (D3.3, D3.4).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg(test)]
 pub struct LegacyClip {
     pub rating: Option<i32>,
     pub description: Option<String>,
@@ -76,11 +79,13 @@ pub struct LegacyClip {
 }
 
 /// D3.1: a rating of 4 or 5 becomes Best; 1-3 and NULL do not (R8.3).
+#[cfg(test)]
 pub fn rating_to_best(rating: Option<i32>) -> bool {
     matches!(rating, Some(4 | 5))
 }
 
 /// D3.3: today's `unreviewed` filter would not return the clip (R8.6).
+#[cfg(test)]
 pub fn legacy_is_reviewed(clip: &LegacyClip) -> bool {
     clip.rating.is_some()
         || clip.description.is_some()
