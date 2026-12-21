@@ -206,7 +206,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R9.2, R9.3, R9.6, R9.7, R9.9_
 
-- [ ] 16. Restructure the navigation with a More menu
+- [x] 16. Restructure the navigation with a More menu
   - Agent: `frontend-dev` · Depends on: 15
   - Scope: `frontend/src/components/Layout.tsx`
   - Design: D7.1 Routes and navigation
