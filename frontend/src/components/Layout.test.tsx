@@ -71,6 +71,14 @@ describe('Layout drawer', () => {
     expect(divider).toBeLessThan(html.indexOf('href="/export"'));
   });
 
+  it('lists the Boxes link in the primary nav', () => {
+    const box = primaryNavItems.find((i) => i.to === '/boxes');
+    expect(box?.label).toBe('Boxes');
+    const html = render();
+    expect(html).toContain('href="/boxes"');
+    expect(html).toContain('>Boxes<');
+  });
+
   it('lists the Boxes link in the drawer', () => {
     const html = renderToStaticMarkup(
       <ChakraProvider>
