@@ -29,7 +29,7 @@ import {
 } from '@chakra-ui/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
-import { FaSun, FaMoon, FaVideo, FaFileExport, FaTags, FaClipboardCheck, FaCog, FaChartLine, FaEdit, FaBars, FaExclamationTriangle, FaEllipsisH } from 'react-icons/fa';
+import { FaSun, FaMoon, FaVideo, FaFileExport, FaTags, FaClipboardCheck, FaCog, FaChartLine, FaEdit, FaBars, FaExclamationTriangle, FaEllipsisH, FaBoxOpen, FaEyeSlash, FaBan } from 'react-icons/fa';
 import { useScanContext } from '../contexts/ScanContext';
 import logo from '../assets/logo_large.png';
 
@@ -58,6 +58,7 @@ export const primaryNavItems: NavLinkData[] = [
   { to: '/', icon: <FaVideo />, label: 'Videos' },
   { to: '/unreviewed', icon: <FaClipboardCheck />, label: 'Unreviewed' },
   { to: '/timeline', icon: <FaChartLine />, label: 'Timeline' },
+  { to: '/loose', icon: <FaBoxOpen />, label: 'Loose clips' },
 ];
 
 export const moreNavItems: NavLinkData[] = [
@@ -69,6 +70,8 @@ export const moreNavItems: NavLinkData[] = [
 
 export const moreNavFooterItems: NavLinkData[] = [
   { to: '/export', icon: <FaFileExport />, label: 'Export' },
+  { to: '/hidden', icon: <FaEyeSlash />, label: 'Hidden' },
+  { to: '/thrown-out', icon: <FaBan />, label: 'Thrown out' },
 ];
 
 const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = false, onClick, focusRing }) => {
