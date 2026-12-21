@@ -1,223 +1,125 @@
-import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
-import {
-  Box,
-  Heading,
-  Button,
-  Flex,
-  Input,
-  InputGroup,
-  InputLeftElement,
-  useToast,
-  Text,
-  Spinner,
-  SimpleGrid
-} from '@chakra-ui/react';
-import { FaSearch, FaSync } from 'react-icons/fa';
-import { videoApi, scanApi, VideoWithMetadata, VideoSearchParams } from '../api/client';
-import VideoCard from '../components/VideoCard';
-import SearchFilters from '../components/SearchFilters';
-import { useScanContext } from '../contexts/ScanContext';
+import { useEffect, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
+import { Box, Button, Flex, Heading, Link, Spinner, Text } from '@chakra-ui/react';
+import { dayApi } from '../api/client';
+import type { DaysResponse } from '../api/client';
+import DayRow from '../components/home/DayRow';
+import { localToday } from '../review/format';
 
-const HomePage: React.FC = () => {
-  const [videos, setVideos] = useState<VideoWithMetadata[]>([]);
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export default function HomePage() {
+  const [data, setData] = useState<DaysResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [scanning, setScanning] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchParams, setSearchParams] = useState<VideoSearchParams>({
-    limit: 100,
-    offset: 0
-  });
-  const toast = useToast();
-  const { scanStatus, checkScanStatus } = useScanContext();
-  const location = useLocation();
+  const [error, setError] = useState<string | null>(null);
+  const [showOlder, setShowOlder] = useState(false);
 
-  // Function to fetch videos
-  const fetchVideos = async () => {
+  useEffect(() => {
+    let cancelled = false;
     setLoading(true);
-    try {
-      const results = await videoApi.searchVideos(searchParams);
-      setVideos(results);
-    } catch (error) {
-      console.error('Error fetching videos:', error);
-      toast({
-        title: 'Error fetching videos',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
+    setError(null);
+    dayApi
+      .list(localToday())
+      .then((res) => {
+        if (!cancelled) setData(res);
+      })
+      .catch(() => {
+        if (!cancelled) setError('Could not load your days.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  // Parse URL parameters and update search params
-  useEffect(() => {
-    const searchParams = new URLSearchParams(location.search);
-    const start_date = searchParams.get('start_date');
-    const end_date = searchParams.get('end_date');
+  if (loading) {
+    return (
+      <Flex justify="center" align="center" h="200px">
+        <Spinner size="xl" />
+      </Flex>
+    );
+  }
 
-    if (start_date || end_date) {
-      setSearchParams(prevParams => ({
-        ...prevParams,
-        start_date: start_date || undefined,
-        end_date: end_date || undefined
-      }));
-    }
-  }, [location]);
+  if (error || !data) {
+    return (
+      <Box role="alert" py={10} textAlign="center">
+        <Text fontSize="lg">{error ?? 'Could not load your days.'}</Text>
+      </Box>
+    );
+  }
 
-  // Load videos on component mount and when search params change
-  useEffect(() => {
-    fetchVideos();
-  }, [searchParams, toast]);
-
-  // Refresh videos when scan completes
-  useEffect(() => {
-    // If scan was in progress but is now complete, refresh the videos
-    if (!scanStatus.inProgress && scanStatus.newVideosCount > 0) {
-      fetchVideos();
-
-      // Show a toast notification about the completed scan
-      toast({
-        title: 'Scan complete',
-        description: `Found ${scanStatus.newVideosCount} new videos and updated ${scanStatus.updatedVideosCount} videos.`,
-        status: 'success',
-        duration: 5000,
-        isClosable: true,
-      });
-    }
-  }, [scanStatus.inProgress]);
-
-  // Handle search input change
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchQuery(e.target.value);
-  };
-
-  // Handle search submit
-  const handleSearch = () => {
-    // Preserve start_date and end_date from URL if they exist
-    const urlParams = new URLSearchParams(location.search);
-    const start_date = urlParams.get('start_date');
-    const end_date = urlParams.get('end_date');
-
-    setSearchParams({
-      ...searchParams,
-      query: searchQuery.trim() || undefined,
-      start_date: start_date || searchParams.start_date,
-      end_date: end_date || searchParams.end_date,
-      offset: 0, // Reset pagination when searching
-    });
-  };
-
-  // Handle search on Enter key
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleSearch();
-    }
-  };
-
-  // Handle filter changes
-  const handleFilterChange = (newFilters: Partial<VideoSearchParams>) => {
-    // Preserve start_date and end_date from URL if they exist
-    const urlParams = new URLSearchParams(location.search);
-    const start_date = urlParams.get('start_date');
-    const end_date = urlParams.get('end_date');
-
-    setSearchParams({
-      ...searchParams,
-      ...newFilters,
-      start_date: start_date || newFilters.start_date || searchParams.start_date,
-      end_date: end_date || newFilters.end_date || searchParams.end_date,
-      offset: 0, // Reset pagination when filters change
-    });
-  };
-
-  // Handle scan directories
-  const handleScan = async () => {
-    setScanning(true);
-    try {
-      await scanApi.scanDirectories();
-
-      // Check scan status immediately after starting the scan
-      await checkScanStatus();
-
-      toast({
-        title: 'Scan started',
-        description: 'The scan has been started in the background. You can continue using the application.',
-        status: 'info',
-        duration: 5000,
-        isClosable: true,
-      });
-
-      // We'll refresh the videos list automatically when the scan completes
-      // via the scan status polling mechanism
-    } catch (error) {
-      console.error('Error starting scan:', error);
-      toast({
-        title: 'Error starting scan',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    } finally {
-      setScanning(false);
-    }
-  };
+  const newDays = [...data.new].sort((a, b) => b.date.localeCompare(a.date));
+  const olderDays = [...data.older.days].sort((a, b) => b.date.localeCompare(a.date));
+  const year = new Date().getFullYear();
+  const nothing = newDays.length === 0 && data.older.day_count === 0 && olderDays.length === 0;
 
   return (
     <Box>
-      <Flex justify="space-between" align="center" mb={6}>
-        <Heading size="xl">Videos</Heading>
-        <Button
-          leftIcon={<FaSync />}
-          colorScheme="blue"
-          onClick={handleScan}
-          isLoading={scanning}
-          loadingText="Scanning"
-        >
-          Scan Directories
-        </Button>
-      </Flex>
-
-      <Flex mb={6} direction={{ base: 'column', md: 'row' }} gap={4}>
-        <InputGroup size="md" flex="1">
-          <InputLeftElement pointerEvents="none">
-            <FaSearch color="gray.300" />
-          </InputLeftElement>
-          <Input
-            placeholder="Search videos..."
-            value={searchQuery}
-            onChange={handleSearchChange}
-            onKeyDown={handleKeyDown}
-          />
-        </InputGroup>
-        <Button colorScheme="blue" onClick={handleSearch} minW="100px">
-          Search
-        </Button>
-      </Flex>
-
-      <SearchFilters onFilterChange={handleFilterChange} initialFilters={searchParams} />
-
-      {loading ? (
-        <Flex justify="center" align="center" h="200px">
-          <Spinner size="xl" />
-        </Flex>
-      ) : videos.length === 0 ? (
-        <Box textAlign="center" py={10}>
-          <Text fontSize="xl">No videos found</Text>
-          <Text mt={2} color="gray.500">
-            Try adjusting your search or scan for new videos
-          </Text>
-        </Box>
+      {nothing ? (
+        <Text fontSize="lg" mb={8}>
+          <Link as={RouterLink} to="/boxes">
+            Nothing new to watch.
+          </Link>
+        </Text>
       ) : (
-        <SimpleGrid columns={{ base: 1, sm: 2, md: 3, lg: 4 }} spacing={6} mt={6}>
-          {videos.map((video) => (
-            <VideoCard key={video.id} video={video} />
-          ))}
-        </SimpleGrid>
+        <>
+          {newDays.length > 0 && (
+            <Box as="section" mb={8}>
+              <Heading as="h2" size="lg" mb={3}>
+                New since last time
+              </Heading>
+              <Box as="ul" m={0} p={0}>
+                {newDays.map((d) => (
+                  <DayRow key={d.date} day={d} />
+                ))}
+              </Box>
+            </Box>
+          )}
+          {(olderDays.length > 0 || data.older.day_count > 0) && (
+            <Box as="section" mb={8}>
+              <Flex align="center" justify="space-between" gap={4} mb={3}>
+                <Heading as="h2" size="md">
+                  The older pile
+                  <Text as="span" fontWeight={400} color="text.muted" fontSize="md">
+                    {' · '}
+                    {plural(data.older.clip_count, 'clip')} · {plural(data.older.day_count, 'day')}
+                  </Text>
+                </Heading>
+                <Button
+                  size="sm"
+                  onClick={() => setShowOlder((v) => !v)}
+                  aria-expanded={showOlder}
+                  aria-controls="older-pile"
+                >
+                  {showOlder ? 'Hide' : 'Show'}
+                </Button>
+              </Flex>
+              {showOlder && (
+                <Box as="ul" id="older-pile" m={0} p={0}>
+                  {olderDays.map((d) => (
+                    <DayRow key={d.date} day={d} />
+                  ))}
+                </Box>
+              )}
+            </Box>
+          )}
+        </>
       )}
+
+      <Box as="nav" aria-label="Boxes and best of">
+        <Flex wrap="wrap" gap={4}>
+          {data.boxes.map((b) => (
+            <Link key={b.id} as={RouterLink} to={`/boxes/${b.id}`}>
+              {b.name} ({b.clip_count})
+            </Link>
+          ))}
+          <Link as={RouterLink} to={`/best/${year}`}>
+            Best of {year}
+          </Link>
+        </Flex>
+      </Box>
     </Box>
   );
-};
-
-export default HomePage;
+}
