@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Textarea } from '@chakra-ui/react';
 import { forwardRef } from 'react';
 
@@ -19,10 +19,18 @@ export const NoteField = forwardRef<HTMLTextAreaElement, NoteFieldProps>(
   function NoteField({ value, onSave, onEditingChange }, ref) {
     const [draft, setDraft] = useState(value);
 
-    useEffect(() => setDraft(value), [value]);
+    // Last value saved or sent; a repeated save with the same value does nothing.
+    const lastSent = useRef(value);
+
+    useEffect(() => {
+      setDraft(value);
+      lastSent.current = value;
+    }, [value]);
 
     const save = () => {
-      if (draft !== value) onSave(draft);
+      if (draft === lastSent.current) return;
+      lastSent.current = draft;
+      onSave(draft);
     };
 
     return (
@@ -44,7 +52,7 @@ export const NoteField = forwardRef<HTMLTextAreaElement, NoteFieldProps>(
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === 'Escape') {
-            save();
+            // onBlur does the single save.
             e.currentTarget.blur();
           }
         }}
