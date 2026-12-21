@@ -14,7 +14,10 @@ use std::fs;
 use std::io::Read;
 
 use crate::error::{Result, AppError};
-use crate::models::{BulkUpdateVideoDto, Clip, CreateVideoDto, UpdateVideoDto, VideoSearchParams};
+use crate::models::{
+    parse_video_filters, BulkUpdateVideoDto, Clip, CreateVideoDto, UpdateVideoDto,
+    VideoFilterError, VideoFilterQuery, VideoSearchParams,
+};
 use crate::services::AppState;
 use crate::services::{ClipStateUpdate, VideoService};
 use serde::Serialize;
@@ -28,6 +31,8 @@ pub fn router(app_state: AppState) -> Router {
         .route("/bulk-discard", post(bulk_discard_videos))
         .route("/bulk-delete", delete(bulk_delete_videos))
         .route("/missing", get(list_missing_videos))
+        // Static routes must stay ahead of `/{id}` so the id cannot take them.
+        .route("/best-years", get(list_best_years))
         .route("/{id}", get(get_video))
         .route("/{id}", put(update_video))
         .route("/{id}", delete(delete_video))
@@ -89,10 +94,15 @@ struct BulkDiscardResponse {
     discarded_count: usize,
 }
 
+fn video_filter_bad_request(error: VideoFilterError) -> AppError {
+    AppError::BadRequest(error.to_string())
+}
+
 async fn list_videos(
     State(state): State<AppState>,
-    Query(params): Query<PaginationParams>,
-) -> Result<Json<Vec<crate::models::Video>>> {
+    Query(query): Query<VideoFilterQuery>,
+) -> Result<Json<Vec<Clip>>> {
+    let filters = parse_video_filters(&query).map_err(video_filter_bad_request)?;
     let video_service = VideoService::new(
         state.db.clone(),
         crate::services::TagService::new(state.db.clone()),
@@ -101,11 +111,22 @@ async fn list_videos(
         crate::services::ShoeboxService::new(state.db.clone()),
     );
 
-    let limit = params.limit.unwrap_or(100);
-    let offset = params.offset.unwrap_or(0);
+    let clips = video_service.find_clips(&filters).await?;
+    Ok(Json(clips))
+}
 
-    let videos = video_service.find_all(limit, offset).await?;
-    Ok(Json(videos))
+/// Years with a Best, not-thrown-out clip, newest first (R6.2).
+async fn list_best_years(State(state): State<AppState>) -> Result<Json<Vec<i32>>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let years = video_service.best_years().await?;
+    Ok(Json(years))
 }
 
 async fn get_video(
@@ -177,6 +198,11 @@ async fn search_videos(
     State(state): State<AppState>,
     Json(search_params): Json<VideoSearchParams>,
 ) -> Result<Json<Vec<crate::models::VideoWithMetadata>>> {
+    // Thrown-out clips stay out of search unless the caller asks for them.
+    let search_params = VideoSearchParams {
+        discarded: Some(search_params.discarded.unwrap_or(false)),
+        ..search_params
+    };
     let video_service = VideoService::new(
         state.db.clone(),
         crate::services::TagService::new(state.db.clone()),
@@ -963,5 +989,58 @@ mod tests {
         // The missing `video_ids` field is rejected by Json<BulkDiscardDto>
         // before the handler can touch the database.
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[test]
+    fn filter_parse_errors_map_to_bad_requests() {
+        use axum::response::IntoResponse;
+
+        let response =
+            video_filter_bad_request(VideoFilterError::Year("nope".to_string())).into_response();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn invalid_video_filters_return_400_before_the_database() {
+        let response = router(test_app_state())
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/?year=nope")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["error"]["code"], json!(400));
+        assert!(value["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("invalid year"));
+    }
+
+    #[tokio::test]
+    async fn best_years_path_is_not_captured_by_the_video_id_route() {
+        let response = router(test_app_state())
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/best-years")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        // `/best-years` only has GET, so the static route answers 405.
+        // If `/{id}` captured this PUT, its JSON extractor would answer 415.
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
     }
 }

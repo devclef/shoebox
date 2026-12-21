@@ -313,28 +313,6 @@ impl VideoService {
         })
     }
 
-    pub async fn find_all(&self, limit: i64, offset: i64) -> Result<Vec<Video>> {
-        let mut videos = sqlx::query_as::<_, Video>(
-            "SELECT id, file_path, file_name, title, description, created_date, file_size,
-                    thumbnail_path, rating, duration, original_file_path, exif_data, location,
-                    event, missing, reviewed_at, is_best, discarded_at, hidden_override,
-                    local_date, created_at, updated_at
-             FROM videos ORDER BY created_date DESC LIMIT $1 OFFSET $2"
-        )
-        .bind(limit)
-        .bind(offset)
-        .fetch_all(&self.db)
-        .await
-        .map_err(AppError::Database)?;
-
-        // Transform thumbnail paths
-        for video in &mut videos {
-            video.thumbnail_path = self.transform_thumbnail_path(video.thumbnail_path.clone());
-        }
-
-        Ok(videos)
-    }
-
     /// List clips for `GET /api/videos` (D4.5).
     ///
     /// All supplied filters are ANDed. `discarded` defaults to false, so
