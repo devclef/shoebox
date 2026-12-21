@@ -110,7 +110,9 @@ mod tests {
     use crate::config::{
         Config, DatabaseConfig, MediaConfig, MediaSourcePathsConfig, ServerConfig,
     };
-    use crate::services::day::{BoxSummary, OlderPile, DAYS_WINDOW_DAYS};
+    use crate::review::day::{DaySummary, DaySummaryCounts};
+    use crate::review::state::ReviewState;
+    use crate::services::day::{BoxSummary, DayDetail, OlderPile, DAYS_WINDOW_DAYS};
 
     fn date(year: i32, month: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(year, month, day).expect("valid fake date")
@@ -164,6 +166,38 @@ mod tests {
                 clip_count: 0,
             }],
             best_years: vec![2026],
+        }
+    }
+
+    fn sample_day_detail() -> DayDetail {
+        DayDetail {
+            day: DaySummary {
+                date: date(2026, 12, 20),
+                clip_count: 0,
+                unreviewed_count: 0,
+                reviewed_count: 0,
+                best_count: 0,
+                short_count: 0,
+                thrown_out_count: 0,
+                total_duration_ms: 0,
+                events: Vec::new(),
+                has_note: false,
+                review_state: ReviewState::NotStarted,
+            },
+            note: None,
+            clips: Vec::new(),
+            short_clips: Vec::new(),
+            thrown_out: Vec::new(),
+            summary: DaySummaryCounts {
+                reviewed: 0,
+                boxed: Vec::new(),
+                best: 0,
+                with_note: 0,
+                thrown_out: 0,
+                still_unreviewed: 0,
+            },
+            next_day: None,
+            previous_day: None,
         }
     }
 
@@ -265,5 +299,131 @@ mod tests {
             }])
         );
         assert_eq!(value["best_years"], json!([2026]));
+    }
+
+    #[test]
+    fn day_path_accepts_real_yyyy_mm_dd_dates() {
+        assert_eq!(parse_day("2026-12-20").unwrap(), date(2026, 12, 20));
+        assert_eq!(parse_day("2024-02-29").unwrap(), date(2024, 2, 29));
+        assert_eq!(parse_day("1999-01-01").unwrap(), date(1999, 1, 1));
+    }
+
+    #[test]
+    fn day_path_rejects_malformed_and_impossible_dates() {
+        for value in [
+            "2026-2-03",
+            "2026-02-3",
+            "2026/02/03",
+            "2026-02-30",
+            "2025-02-29",
+            "2026-13-01",
+            "2026-00-01",
+            "2026-01-00",
+            "not-a-date",
+            "",
+            " 2026-01-01",
+            "2026-01-01 ",
+            "2026-01-01T00:00:00",
+            "20260101",
+        ] {
+            assert!(
+                matches!(parse_day(value), Err(AppError::BadRequest(_))),
+                "{value:?} must be rejected as a bad request"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn malformed_day_path_is_an_http_400_on_the_day_route() {
+        let app = axum::Router::new().nest("/api", crate::routes::api_router(test_app_state()));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/days/2026-02-30")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["error"]["code"], json!(400));
+        assert!(
+            value["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("date"),
+            "the error must name the path date"
+        );
+    }
+
+    #[tokio::test]
+    async fn malformed_today_is_an_http_400_on_the_day_route() {
+        let app = axum::Router::new().nest("/api", crate::routes::api_router(test_app_state()));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/days/2026-12-20?today=2026-02-30")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["error"]["code"], json!(400));
+    }
+
+    #[tokio::test]
+    async fn final_day_detail_has_the_d422_keys_and_serializes_as_200() {
+        let response = Json(sample_day_detail()).into_response();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+
+        assert_eq!(
+            keys,
+            [
+                "clips",
+                "day",
+                "next_day",
+                "note",
+                "previous_day",
+                "short_clips",
+                "summary",
+                "thrown_out"
+            ]
+        );
+        assert_eq!(value["day"]["date"], json!("2026-12-20"));
+        assert_eq!(value["day"]["review_state"], json!("not_started"));
+        assert_eq!(value["note"], serde_json::Value::Null);
+        assert_eq!(value["clips"], json!([]));
+        assert_eq!(value["short_clips"], json!([]));
+        assert_eq!(value["thrown_out"], json!([]));
+        assert_eq!(value["next_day"], serde_json::Value::Null);
+        assert_eq!(value["previous_day"], serde_json::Value::Null);
+        assert_eq!(
+            value["summary"],
+            json!({
+                "reviewed": 0,
+                "boxed": [],
+                "best": 0,
+                "with_note": 0,
+                "thrown_out": 0,
+                "still_unreviewed": 0
+            })
+        );
     }
 }

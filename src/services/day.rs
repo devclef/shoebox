@@ -609,4 +609,282 @@ mod tests {
         );
         assert_eq!(value["best_years"], json!([2026, 2025]));
     }
+
+    fn clip(id: &str) -> Clip {
+        Clip {
+            id: id.to_string(),
+            file_name: format!("{id}.MP4"),
+            title: None,
+            description: None,
+            created_date: Some("2026-07-04T18:22:05.000000Z".to_string()),
+            duration: Some(12_400),
+            thumbnail_path: None,
+            original_file_path: None,
+            rating: None,
+            local_date: day("2026-07-04"),
+            time_of_day: Some("18:22".to_string()),
+            is_best: false,
+            reviewed_at: None,
+            discarded_at: None,
+            hidden_override: false,
+            is_short: false,
+            boxes: Vec::new(),
+            events: Vec::new(),
+        }
+    }
+
+    fn decision_time() -> Option<DateTime<Utc>> {
+        Some(
+            "2026-12-20T15:10:00Z"
+                .parse::<DateTime<Utc>>()
+                .expect("valid fake timestamp"),
+        )
+    }
+
+    fn box_ref(id: &str, name: &str) -> BoxRef {
+        BoxRef {
+            id: id.to_string(),
+            name: name.to_string(),
+        }
+    }
+
+    fn event_ref(id: &str, name: &str) -> EventRef {
+        EventRef {
+            id: id.to_string(),
+            name: name.to_string(),
+        }
+    }
+
+    fn clip_ids(clips: &[Clip]) -> Vec<&str> {
+        clips.iter().map(|clip| clip.id.as_str()).collect()
+    }
+
+    #[test]
+    fn day_detail_assembles_clips_summary_and_navigation() {
+        let current = DaySummary {
+            date: day("2026-07-04"),
+            clip_count: 3,
+            unreviewed_count: 1,
+            reviewed_count: 2,
+            best_count: 1,
+            short_count: 1,
+            thrown_out_count: 1,
+            total_duration_ms: 40_000,
+            events: vec![event_ref("event-1", "Fake Camp Week")],
+            has_note: true,
+            review_state: ReviewState::InProgress,
+        };
+        let days = vec![
+            current.clone(),
+            summary("2026-07-05", 4, 2),
+            summary("2026-07-03", 4, 1),
+            summary("2026-07-02", 0, 0),
+        ];
+        let clips = vec![
+            // Reviewed, Best, noted and in Sample Lake Trip.
+            Clip {
+                description: Some("Jumped off the fake dock".to_string()),
+                is_best: true,
+                reviewed_at: decision_time(),
+                boxes: vec![box_ref("box-1", "Sample Lake Trip")],
+                ..clip("long")
+            },
+            // Reviewed short clip in Test Birthday.
+            Clip {
+                is_short: true,
+                reviewed_at: decision_time(),
+                boxes: vec![box_ref("box-2", "Test Birthday")],
+                ..clip("short")
+            },
+            // Thrown out: its Best, Note and Box do not count.
+            Clip {
+                description: Some("Bad fake take".to_string()),
+                is_best: true,
+                reviewed_at: decision_time(),
+                discarded_at: decision_time(),
+                boxes: vec![box_ref("box-1", "Sample Lake Trip")],
+                ..clip("thrown")
+            },
+            // Still unreviewed.
+            clip("unreviewed"),
+        ];
+
+        let detail = build_day_detail(
+            current.clone(),
+            Some("Rainy morning at Sample Lake".to_string()),
+            clips,
+            &days,
+            day("2026-07-05"),
+        );
+
+        assert_eq!(detail.day.date, current.date);
+        assert_eq!(detail.day.clip_count, 3);
+        assert_eq!(detail.day.events.len(), 1);
+        assert_eq!(detail.day.events[0].id, "event-1");
+        assert!(detail.day.has_note);
+        assert_eq!(detail.day.review_state, ReviewState::InProgress);
+        assert_eq!(
+            detail.note.as_deref(),
+            Some("Rainy morning at Sample Lake")
+        );
+        assert_eq!(clip_ids(&detail.clips), ["long", "unreviewed"]);
+        assert_eq!(clip_ids(&detail.short_clips), ["short"]);
+        assert_eq!(clip_ids(&detail.thrown_out), ["thrown"]);
+        assert_eq!(
+            detail.summary,
+            DaySummaryCounts {
+                reviewed: 2,
+                boxed: vec![
+                    crate::review::day::BoxClipCount {
+                        id: "box-1".to_string(),
+                        name: "Sample Lake Trip".to_string(),
+                        count: 1,
+                    },
+                    crate::review::day::BoxClipCount {
+                        id: "box-2".to_string(),
+                        name: "Test Birthday".to_string(),
+                        count: 1,
+                    },
+                ],
+                best: 1,
+                with_note: 1,
+                thrown_out: 1,
+                still_unreviewed: 1,
+            }
+        );
+        assert_eq!(detail.next_day, Some(day("2026-07-03")));
+        assert_eq!(detail.previous_day, Some(day("2026-07-05")));
+    }
+
+    #[test]
+    fn empty_day_detail_has_a_zero_summary_and_empty_lists() {
+        let empty_day = DaySummary {
+            date: day("2026-07-04"),
+            clip_count: 0,
+            unreviewed_count: 0,
+            reviewed_count: 0,
+            best_count: 0,
+            short_count: 0,
+            thrown_out_count: 0,
+            total_duration_ms: 0,
+            events: Vec::new(),
+            has_note: false,
+            review_state: ReviewState::NotStarted,
+        };
+
+        let detail = build_day_detail(empty_day, None, Vec::new(), &[], day("2026-07-05"));
+
+        assert!(detail.clips.is_empty());
+        assert!(detail.short_clips.is_empty());
+        assert!(detail.thrown_out.is_empty());
+        assert_eq!(
+            detail.summary,
+            DaySummaryCounts {
+                reviewed: 0,
+                boxed: Vec::new(),
+                best: 0,
+                with_note: 0,
+                thrown_out: 0,
+                still_unreviewed: 0,
+            }
+        );
+        assert_eq!(detail.next_day, None);
+        assert_eq!(detail.previous_day, None);
+
+        let value = serde_json::to_value(&detail).unwrap();
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "clips",
+                "day",
+                "next_day",
+                "note",
+                "previous_day",
+                "short_clips",
+                "summary",
+                "thrown_out"
+            ]
+        );
+        assert_eq!(value["day"]["date"], json!("2026-07-04"));
+        assert_eq!(value["day"]["clip_count"], json!(0));
+        assert_eq!(value["day"]["review_state"], json!("not_started"));
+        assert_eq!(value["note"], serde_json::Value::Null);
+        assert_eq!(value["clips"], json!([]));
+        assert_eq!(value["short_clips"], json!([]));
+        assert_eq!(value["thrown_out"], json!([]));
+        assert_eq!(value["next_day"], serde_json::Value::Null);
+        assert_eq!(value["previous_day"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn missing_day_summary_is_zero_with_its_events_and_note_flag() {
+        let events = vec![event(
+            "event-1",
+            "Fake Camp Week",
+            "2026-07-01",
+            "2026-07-07",
+        )];
+        let note_days = HashSet::from([day("2026-07-04")]);
+
+        let summary = empty_day(day("2026-07-04"), &events, &note_days);
+
+        assert_eq!(summary.date, day("2026-07-04"));
+        assert_eq!(summary.clip_count, 0);
+        assert_eq!(summary.unreviewed_count, 0);
+        assert_eq!(summary.reviewed_count, 0);
+        assert_eq!(summary.best_count, 0);
+        assert_eq!(summary.short_count, 0);
+        assert_eq!(summary.thrown_out_count, 0);
+        assert_eq!(summary.total_duration_ms, 0);
+        assert_eq!(summary.events.len(), 1);
+        assert_eq!(summary.events[0].id, "event-1");
+        assert!(summary.has_note);
+        assert_eq!(summary.review_state, ReviewState::NotStarted);
+    }
+
+    #[test]
+    fn clip_row_marks_short_clips_with_the_current_setting() {
+        let row = DayClipRow {
+            id: "clip-1".to_string(),
+            file_name: "CLIP_0001.MP4".to_string(),
+            title: None,
+            description: None,
+            created_date: Some("2026-07-04T18:22:05.000000Z".to_string()),
+            duration: Some(2_999),
+            thumbnail_path: None,
+            original_file_path: None,
+            rating: None,
+            local_date: day("2026-07-04"),
+            is_best: true,
+            reviewed_at: decision_time(),
+            discarded_at: None,
+            hidden_override: false,
+            created_at: timestamp("2026-01-01T00:00:00"),
+        };
+
+        let clip = row.clone().into_clip(
+            3,
+            vec![box_ref("box-1", "Sample Lake Trip")],
+            &[event_ref("event-1", "Fake Camp Week")],
+        );
+
+        assert!(clip.is_short);
+        assert_eq!(clip.time_of_day.as_deref(), Some("18:22"));
+        assert_eq!(clip.boxes[0].name, "Sample Lake Trip");
+        assert_eq!(clip.events[0].name, "Fake Camp Week");
+
+        let hidden = DayClipRow {
+            hidden_override: true,
+            duration: Some(1),
+            ..row
+        };
+        assert!(!hidden.into_clip(3, Vec::new(), &[]).is_short);
+    }
 }
