@@ -1,11 +1,12 @@
 //! Pure clip-day and day-pile rules (D2.2, D5.1).
 
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 
 use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use serde::Serialize;
 
-use crate::models::EventRef;
+use crate::models::{Clip, EventRef};
 
 use super::state::ReviewState;
 
@@ -30,6 +31,77 @@ pub struct DaySummary {
 pub struct Piles {
     pub new: Vec<DaySummary>,
     pub older: Vec<DaySummary>,
+}
+
+/// One Box total in the end-of-day summary (D4.2.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BoxClipCount {
+    pub id: String,
+    pub name: String,
+    pub count: i64,
+}
+
+/// The end-of-day counts of `GET /api/days/{date}` (D4.2.2). Every count
+/// except `thrown_out` leaves thrown-out clips out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DaySummaryCounts {
+    pub reviewed: i64,
+    pub boxed: Vec<BoxClipCount>,
+    pub best: i64,
+    pub with_note: i64,
+    pub thrown_out: i64,
+    pub still_unreviewed: i64,
+}
+
+/// R4.2/D4.2.2: count the day's clips for the end-of-day screen. Thrown-out
+/// clips count only in `thrown_out`; short clips count everywhere they have
+/// a review state. Boxed rows are ordered by Box name, then id.
+pub fn day_summary(clips: &[Clip]) -> DaySummaryCounts {
+    let mut summary = DaySummaryCounts {
+        reviewed: 0,
+        boxed: Vec::new(),
+        best: 0,
+        with_note: 0,
+        thrown_out: 0,
+        still_unreviewed: 0,
+    };
+    let mut boxes: BTreeMap<String, BoxClipCount> = BTreeMap::new();
+
+    for clip in clips {
+        if clip.discarded_at.is_some() {
+            summary.thrown_out += 1;
+            continue;
+        }
+
+        if clip.reviewed_at.is_some() {
+            summary.reviewed += 1;
+        } else {
+            summary.still_unreviewed += 1;
+        }
+        if clip.is_best {
+            summary.best += 1;
+        }
+        if clip.description.is_some() {
+            summary.with_note += 1;
+        }
+
+        for box_ref in &clip.boxes {
+            let entry = boxes
+                .entry(box_ref.id.clone())
+                .or_insert_with(|| BoxClipCount {
+                    id: box_ref.id.clone(),
+                    name: box_ref.name.clone(),
+                    count: 0,
+                });
+            entry.count += 1;
+        }
+    }
+
+    let mut boxed: Vec<BoxClipCount> = boxes.into_values().collect();
+    boxed.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+    summary.boxed = boxed;
+
+    summary
 }
 
 /// D2.2's oldest-first clip order: `created_date` as written, then
@@ -569,6 +641,133 @@ mod tests {
         assert_eq!(
             previous_day_in_pile(&days, day("2026-12-18"), today, 14),
             None
+        );
+    }
+
+    fn box_ref(id: &str, name: &str) -> crate::models::BoxRef {
+        crate::models::BoxRef {
+            id: id.to_string(),
+            name: name.to_string(),
+        }
+    }
+
+    fn fake_clip(id: &str) -> Clip {
+        Clip {
+            id: id.to_string(),
+            file_name: format!("{id}.MP4"),
+            title: None,
+            description: None,
+            created_date: Some("2026-07-04T18:22:05.000000Z".to_string()),
+            duration: Some(12_400),
+            thumbnail_path: None,
+            original_file_path: None,
+            rating: None,
+            local_date: day("2026-07-04"),
+            time_of_day: Some("18:22".to_string()),
+            is_best: false,
+            reviewed_at: None,
+            discarded_at: None,
+            hidden_override: false,
+            is_short: false,
+            boxes: Vec::new(),
+            events: Vec::new(),
+        }
+    }
+
+    fn fake_decision_time() -> Option<chrono::DateTime<chrono::Utc>> {
+        Some(
+            "2026-12-20T15:10:00Z"
+                .parse::<chrono::DateTime<chrono::Utc>>()
+                .expect("valid fake timestamp"),
+        )
+    }
+
+    #[test]
+    fn day_summary_counts_review_boxes_best_notes_and_thrown_out() {
+        let clips = vec![
+            // Reviewed, Best, noted, in Sample Lake Trip.
+            Clip {
+                description: Some("Jumped off the fake dock".to_string()),
+                is_best: true,
+                reviewed_at: fake_decision_time(),
+                boxes: vec![box_ref("box-1", "Sample Lake Trip")],
+                ..fake_clip("clip-1")
+            },
+            // Reviewed and in two Boxes.
+            Clip {
+                reviewed_at: fake_decision_time(),
+                boxes: vec![
+                    box_ref("box-1", "Sample Lake Trip"),
+                    box_ref("box-2", "Test Birthday"),
+                ],
+                ..fake_clip("clip-2")
+            },
+            // Still unreviewed, with no decision at all.
+            fake_clip("clip-3"),
+            // A short clip counts like any other clip once reviewed.
+            Clip {
+                is_best: true,
+                reviewed_at: fake_decision_time(),
+                is_short: true,
+                boxes: vec![box_ref("box-2", "Test Birthday")],
+                ..fake_clip("clip-4")
+            },
+            // Thrown out: its Best, Note, Box and reviewed time do not count.
+            Clip {
+                description: Some("Bad fake take".to_string()),
+                is_best: true,
+                reviewed_at: fake_decision_time(),
+                discarded_at: fake_decision_time(),
+                boxes: vec![box_ref("box-1", "Sample Lake Trip")],
+                ..fake_clip("clip-5")
+            },
+            // Thrown out before any decision.
+            Clip {
+                discarded_at: fake_decision_time(),
+                ..fake_clip("clip-6")
+            },
+        ];
+
+        let summary = day_summary(&clips);
+
+        assert_eq!(
+            summary,
+            DaySummaryCounts {
+                reviewed: 3,
+                boxed: vec![
+                    BoxClipCount {
+                        id: "box-1".to_string(),
+                        name: "Sample Lake Trip".to_string(),
+                        count: 2,
+                    },
+                    BoxClipCount {
+                        id: "box-2".to_string(),
+                        name: "Test Birthday".to_string(),
+                        count: 2,
+                    },
+                ],
+                best: 2,
+                with_note: 1,
+                thrown_out: 2,
+                still_unreviewed: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn day_summary_of_no_clips_is_all_zero() {
+        let summary = day_summary(&[]);
+
+        assert_eq!(
+            summary,
+            DaySummaryCounts {
+                reviewed: 0,
+                boxed: Vec::new(),
+                best: 0,
+                with_note: 0,
+                thrown_out: 0,
+                still_unreviewed: 0,
+            }
         );
     }
 }
