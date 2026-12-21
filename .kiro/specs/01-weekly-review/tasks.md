@@ -270,7 +270,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R4.1, R9.1, R9.4, R9.5, R9.8_
 
-- [ ] 21. Add the AroundThisDay strip to the watch page
+- [x] 21. Add the AroundThisDay strip to the watch page
   - Agent: `frontend-dev` · Depends on: 9, 20
   - Scope: `frontend/src/components/watch/AroundThisDay.tsx`, `frontend/src/pages/WatchDayPage.tsx`
   - Design: D7.3.4 `AroundThisDay`, D4.2.3 `GET /api/days/strip?around=YYYY-MM-DD&days=14`
