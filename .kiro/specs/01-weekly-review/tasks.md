@@ -126,7 +126,7 @@ API it calls.
     - A pure `day_summary` builds `summary` (reviewed, boxed per Box, best, with note, thrown out, still unreviewed) from a list of clips; unit test with fake clips.
   - _Requirements: R3.1, R3.2, R4.2, R4.4, R4.5, R7.2_
 
-- [ ] 9. Add the day strip and the Event summary
+- [x] 9. Add the day strip and the Event summary
   - Agent: `backend-dev` · Depends on: 7
   - Scope: `src/review/strip.rs`, `src/review/events.rs`, `src/review/mod.rs`, `src/services/day.rs`, `src/routes/day.rs`, `src/services/event.rs`, `src/routes/event.rs`
   - Design: D4.2.3 `GET /api/days/strip?around=YYYY-MM-DD&days=14`, D4.4 Events routes (replace `src/routes/event.rs` and `src/services/event.rs`), D5.3 `src/review/events.rs`, D5.5 `src/review/strip.rs`
