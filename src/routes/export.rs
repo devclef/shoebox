@@ -35,11 +35,11 @@ async fn export_videos(
         video_service,
     );
 
-    let export_path = export_service.export_videos(request.clone()).await?;
+    let (export_path, video_count) = export_service.export_videos(request).await?;
 
     let response = ExportResponse {
         export_path,
-        video_count: request.video_ids.len(),
+        video_count,
     };
 
     Ok(Json(response))

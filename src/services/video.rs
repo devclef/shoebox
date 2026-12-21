@@ -348,6 +348,20 @@ impl VideoService {
             .collect())
     }
 
+    /// Saved day notes for the given days (used by the export notes file).
+    pub async fn day_notes(&self, days: &[NaiveDate]) -> Result<Vec<(NaiveDate, String)>> {
+        if days.is_empty() {
+            return Ok(Vec::new());
+        }
+        sqlx::query_as::<_, (NaiveDate, String)>(
+            "SELECT local_date, note FROM day_notes WHERE local_date = ANY($1)",
+        )
+        .bind(days)
+        .fetch_all(&self.db)
+        .await
+        .map_err(AppError::Database)
+    }
+
     /// Years with a Best, not-thrown-out clip, newest first (R6.2).
     pub async fn best_years(&self) -> Result<Vec<i32>> {
         sqlx::query_scalar::<_, i32>(BEST_YEARS_SQL)
