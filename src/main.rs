@@ -5,7 +5,6 @@ mod routes;
 mod services;
 mod utils;
 mod db;
-#[allow(dead_code)] // removed in task 14
 mod review;
 
 use axum::Router;

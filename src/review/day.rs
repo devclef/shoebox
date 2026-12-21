@@ -135,12 +135,14 @@ pub fn sort_clips_oldest_first<T>(clips: &mut [T], key: impl Fn(&T) -> ClipSortK
 /// D2.2/R1.9: read the date as written in `created_date`, with no zone
 /// conversion. Fall back to `created_at`'s date when the prefix is absent or
 /// is not a real calendar date.
+#[cfg(test)]
 pub fn clip_day(created_date: Option<&str>, created_at: NaiveDateTime) -> NaiveDate {
     created_date
         .and_then(written_day)
         .unwrap_or_else(|| created_at.date())
 }
 
+#[cfg(test)]
 fn written_day(value: &str) -> Option<NaiveDate> {
     let bytes = value.as_bytes();
     let has_date_prefix = bytes.len() >= 10
