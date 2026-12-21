@@ -291,7 +291,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R3.3, R9.1, R9.4, R9.5_
 
-- [ ] 23. Add the short clips tray to the watch page
+- [x] 23. Add the short clips tray to the watch page
   - Agent: `frontend-dev` · Depends on: 20
   - Scope: `frontend/src/components/watch/ShortClipsTray.tsx`, `frontend/src/pages/WatchDayPage.tsx`
   - Design: D7.3 WatchDayPage, D7.3.5 `ShortClipsTray`
