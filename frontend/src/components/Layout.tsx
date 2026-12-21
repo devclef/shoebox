@@ -29,7 +29,7 @@ import {
 } from '@chakra-ui/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
-import { FaSun, FaMoon, FaVideo, FaFileExport, FaTags, FaClipboardCheck, FaCog, FaChartLine, FaEdit, FaBars, FaExclamationTriangle, FaEllipsisH, FaBoxOpen, FaEyeSlash, FaBan } from 'react-icons/fa';
+import { FaSun, FaMoon, FaVideo, FaFileExport, FaTags, FaCog, FaChartLine, FaEdit, FaBars, FaExclamationTriangle, FaEllipsisH, FaBoxOpen, FaEyeSlash, FaBan } from 'react-icons/fa';
 import { useScanContext } from '../contexts/ScanContext';
 import logo from '../assets/logo_large.png';
 
@@ -56,7 +56,6 @@ interface NavLinkData {
 // Shared nav data: the desktop bar and the mobile drawer both use these.
 export const primaryNavItems: NavLinkData[] = [
   { to: '/', icon: <FaVideo />, label: 'Videos' },
-  { to: '/unreviewed', icon: <FaClipboardCheck />, label: 'Unreviewed' },
   { to: '/timeline', icon: <FaChartLine />, label: 'Timeline' },
   { to: '/loose', icon: <FaBoxOpen />, label: 'Loose clips' },
 ];

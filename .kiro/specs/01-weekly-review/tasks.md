@@ -171,7 +171,7 @@ API it calls.
     - All filter values reach SQL as bound parameters, never by string formatting (reviewer checks).
   - _Requirements: R1.6, R5.2, R6.1, R6.2_
 
-- [ ] 13. Stop writing rating, people and event, and remove the people routes
+- [x] 13. Stop writing rating, people and event, and remove the people routes
   - Agent: `backend-dev` · Depends on: 12
   - Scope: `src/models/video.rs`, `src/services/video.rs`, `src/routes/video.rs`, `src/routes/mod.rs`, `src/routes/person.rs`
   - Design: D2.6 Rust models, D4.5 Settings, shoeboxes and video list, D9. What is removed
@@ -230,7 +230,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R1.4, R1.6, R1.8, R2.1, R3.4, R5.4, R6.1, R7.4_
 
-- [ ] 18. Rewrite HomePage around New since last time
+- [x] 18. Rewrite HomePage around New since last time
   - Agent: `frontend-dev` · Depends on: 16, 17
   - Scope: `frontend/src/pages/HomePage.tsx`, `frontend/src/components/home/DayRow.tsx`, `frontend/src/review/format.ts`
   - Design: D7.2 HomePage, D7.9 Pure frontend helpers (`frontend/src/review/`), D8.1 Color tokens
@@ -255,7 +255,7 @@ API it calls.
     - `tsc --noEmit` passes.
   - _Requirements: R3.8, R3.10, R3.11_
 
-- [ ] 20. Build WatchDayPage with the player and control column
+- [x] 20. Build WatchDayPage with the player and control column
   - Agent: `frontend-dev` · Depends on: 16, 17, 19
   - Scope: `frontend/src/pages/WatchDayPage.tsx`, `frontend/src/components/watch/VideoPlayer.tsx`, `frontend/src/components/watch/ControlColumn.tsx`, `frontend/src/components/watch/BoxPicker.tsx`, `frontend/src/components/watch/NoteField.tsx`, `frontend/src/App.tsx`
   - Design: D7.3 WatchDayPage, D7.3.1 `VideoPlayer`, D7.3.2 `ControlColumn`, D7.4 Keyboard map, D7.9 Pure frontend helpers (`frontend/src/review/`), D8.3 Size, focus and motion
@@ -270,7 +270,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R4.1, R9.1, R9.4, R9.5, R9.8_
 
-- [ ] 21. Add the AroundThisDay strip to the watch page
+- [x] 21. Add the AroundThisDay strip to the watch page
   - Agent: `frontend-dev` · Depends on: 9, 20
   - Scope: `frontend/src/components/watch/AroundThisDay.tsx`, `frontend/src/pages/WatchDayPage.tsx`
   - Design: D7.3.4 `AroundThisDay`, D4.2.3 `GET /api/days/strip?around=YYYY-MM-DD&days=14`
@@ -383,7 +383,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R1.11, R9.1_
 
-- [ ] 31. Remove the Unreviewed page
+- [x] 31. Remove the Unreviewed page
   - Agent: `frontend-dev` · Depends on: 18
   - Scope: `frontend/src/pages/UnreviewedPage.tsx`, `frontend/src/App.tsx`, `frontend/src/components/Layout.tsx`, `frontend/src/config.ts`
   - Design: D9. What is removed, D7.1 Routes and navigation

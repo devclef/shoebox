@@ -24,7 +24,8 @@ use crate::services::shoebox::ShoeboxService;
 pub struct VideoService {
     db: Pool<Postgres>,
     tag_service: TagService,
-    person_service: PersonService,
+    // Kept so `VideoService::new` keeps its shape; people writes are gone.
+    _person_service: PersonService,
     thumbnail_service: ThumbnailService,
     shoebox_service: ShoeboxService,
 }
@@ -283,7 +284,7 @@ impl VideoService {
         Self {
             db,
             tag_service,
-            person_service,
+            _person_service: person_service,
             thumbnail_service,
             shoebox_service,
         }
@@ -503,10 +504,10 @@ impl VideoService {
         let id = Uuid::new_v4().to_string();
         let now = chrono::Utc::now().naive_utc();
 
-        // Insert video
+        // Insert video. Legacy rating/event columns are no longer written.
         sqlx::query(
-            "INSERT INTO videos (id, file_path, file_name, title, description, created_date, file_size, thumbnail_path, rating, duration, original_file_path, location, event, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::timestamp, $15::timestamp)"
+            "INSERT INTO videos (id, file_path, file_name, title, description, created_date, file_size, thumbnail_path, duration, original_file_path, location, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::timestamp, $13::timestamp)"
         )
         .bind(&id)
         .bind(&dto.file_path)
@@ -516,11 +517,9 @@ impl VideoService {
         .bind(&dto.created_date)
         .bind(dto.file_size)
         .bind(&dto.thumbnail_path)
-        .bind(dto.rating)
         .bind(dto.duration)
         .bind(&dto.original_file_path)
         .bind(&dto.location)
-        .bind(&dto.event)
         .bind(now)
         .bind(now)
         .execute(&mut *tx)
@@ -534,19 +533,6 @@ impl VideoService {
             sqlx::query("INSERT INTO video_tags (video_id, tag_id, created_at) VALUES ($1, $2, $3::timestamp)")
                 .bind(&id)
                 .bind(&tag_id)
-                .bind(now)
-                .execute(&mut *tx)
-                .await
-                .map_err(AppError::Database)?;
-        }
-
-        // Add people
-        for person_name in &dto.people {
-            let person_id = self.person_service.find_or_create_by_name(person_name, &mut tx).await?;
-
-            sqlx::query("INSERT INTO video_people (video_id, person_id, created_at) VALUES ($1, $2, $3::timestamp)")
-                .bind(&id)
-                .bind(&person_id)
                 .bind(now)
                 .execute(&mut *tx)
                 .await
@@ -599,22 +585,10 @@ impl VideoService {
             params.push(description.clone());
         }
 
-        if let Some(rating) = dto.rating {
-            param_count += 1;
-            query.push_str(&format!(", rating = ${}::integer", param_count));
-            params.push(rating.to_string());
-        }
-
         if let Some(location) = &dto.location {
             param_count += 1;
             query.push_str(&format!(", location = ${}", param_count));
             params.push(location.clone());
-        }
-
-        if let Some(event) = &dto.event {
-            param_count += 1;
-            query.push_str(&format!(", event = ${}", param_count));
-            params.push(event.clone());
         }
 
         param_count += 1;
@@ -647,29 +621,6 @@ impl VideoService {
                 sqlx::query("INSERT INTO video_tags (video_id, tag_id, created_at) VALUES ($1, $2, $3::timestamp)")
                     .bind(id)
                     .bind(&tag_id)
-                    .bind(now)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(AppError::Database)?;
-            }
-        }
-
-        // Update people if provided
-        if let Some(people) = &dto.people {
-            // Remove existing people
-            sqlx::query("DELETE FROM video_people WHERE video_id = $1")
-                .bind(id)
-                .execute(&mut *tx)
-                .await
-                .map_err(AppError::Database)?;
-
-            // Add new people
-            for person_name in people {
-                let person_id = self.person_service.find_or_create_by_name(person_name, &mut tx).await?;
-
-                sqlx::query("INSERT INTO video_people (video_id, person_id, created_at) VALUES ($1, $2, $3::timestamp)")
-                    .bind(id)
-                    .bind(&person_id)
                     .bind(now)
                     .execute(&mut *tx)
                     .await
@@ -1205,22 +1156,6 @@ impl VideoService {
             }
         }
 
-        if let Some(people) = &params.people {
-            if !people.is_empty() {
-                // For each person, we need a separate subquery to ensure ALL people are present
-                for person in people {
-                    param_count += 1;
-                    let condition = format!("v.id IN (
-                        SELECT video_id FROM video_people
-                        JOIN people ON video_people.person_id = people.id
-                        WHERE people.name = ${}
-                    )", param_count);
-                    conditions.push(condition);
-                    query_params.push(person.clone());
-                }
-            }
-        }
-
         if let Some(shoeboxes) = &params.shoeboxes {
             if !shoeboxes.is_empty() {
                 // For each shoebox, we need a separate subquery to ensure ALL shoeboxes are present
@@ -1237,12 +1172,6 @@ impl VideoService {
             }
         }
 
-        if let Some(rating) = params.rating {
-            param_count += 1;
-            conditions.push(format!("v.rating >= ${}::integer", param_count));
-            query_params.push(rating.to_string());
-        }
-
         if let Some(location) = &params.location {
             param_count += 1;
             conditions.push(format!("v.location LIKE ${}", param_count));
@@ -1253,10 +1182,6 @@ impl VideoService {
             param_count += 1;
             conditions.push(format!("v.event LIKE ${}", param_count));
             query_params.push(format!("%{}%", event));
-        }
-
-        if let Some(true) = params.unreviewed {
-            conditions.push("(v.rating IS NULL AND v.description IS NULL AND v.location IS NULL AND v.event IS NULL AND NOT EXISTS (SELECT 1 FROM video_tags WHERE video_id = v.id) AND NOT EXISTS (SELECT 1 FROM video_people WHERE video_id = v.id))".to_string());
         }
 
         if let Some(missing) = params.missing {
@@ -1310,7 +1235,6 @@ impl VideoService {
             match sort_by.as_str() {
                 "duration" => query.push_str(&format!(" ORDER BY v.duration {order}")),
                 "title" => query.push_str(&format!(" ORDER BY v.title {order}")),
-                "rating" => query.push_str(&format!(" ORDER BY v.rating {order}")),
                 "file_size" => query.push_str(&format!(" ORDER BY v.file_size {order}")),
                 "created_date" => query.push_str(&format!(" ORDER BY to_timestamp(v.created_date, 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') {order}")),
                 _ => query.push_str(" ORDER BY v.created_date DESC"),
