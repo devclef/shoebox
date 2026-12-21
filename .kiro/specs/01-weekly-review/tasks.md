@@ -104,7 +104,7 @@ API it calls.
     - `DELETE` removes only the `events` row; no `videos` row is touched (reviewer checks the SQL).
   - _Requirements: R1.3, R1.10, R1.11_
 
-- [ ] 7. Add the days list with the new and older piles
+- [x] 7. Add the days list with the new and older piles
   - Agent: `backend-dev` · Depends on: 4, 5, 6
   - Scope: `src/review/day.rs`, `src/review/mod.rs`, `src/services/day.rs`, `src/services/mod.rs`, `src/routes/day.rs`, `src/routes/mod.rs`
   - Design: D2.2 The clip day and time zone, D4.2.1 `GET /api/days?today=YYYY-MM-DD`, D5.1 `src/review/day.rs`
