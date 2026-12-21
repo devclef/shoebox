@@ -218,7 +218,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R9.1, R9.2, R9.5, R9.6, R10.9_
 
-- [ ] 17. Add the API client types and calls for the review flow
+- [x] 17. Add the API client types and calls for the review flow
   - Agent: `frontend-dev` · Depends on: 4, 5, 6, 7, 8, 9, 10, 11, 12, 14
   - Scope: `frontend/src/api/client.ts`
   - Design: D4.1 The clip shape, D4.2 Day routes (new `src/routes/day.rs`, nested at `/days`), D4.3 Clip decision routes (in `src/routes/video.rs`), D4.4 Events routes (replace `src/routes/event.rs` and `src/services/event.rs`), D4.5 Settings, shoeboxes and video list, D4.6 Export: `POST /api/export`, D7. Frontend
