@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Box, Heading, SimpleGrid, Spinner, Text, useToast } from '@chakra-ui/react';
+import { Box, Button, Heading, SimpleGrid, Spinner, Text, useToast } from '@chakra-ui/react';
 import {
   shoeboxApi,
   videoApi,
   type Clip,
-  type ClipState,
   type Shoebox,
 } from '../api/client';
 import { ControlColumn } from '../components/watch/ControlColumn';
 import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPlayer';
 import { nextSlots } from '../review/boxSlots';
 import {
-  dayListParams,
+  canRun,
+  durationLabel,
+  fetchAllClips,
   moveTo,
+  nextAnnouncement,
+  noteFor,
+  seedNotes,
+  snapshotOf,
+  type Announcement,
   runDecision,
   slotsOnClipChange,
-  undoRequest,
   type UndoEntry,
   type WatchPhase as Phase,
 } from '../review/watchFlow';
@@ -34,24 +39,6 @@ const visuallyHidden = {
   border: 0,
 } as const;
 
-function formatDuration(seconds?: number): string {
-  if (seconds === undefined || seconds === null) return 'unknown';
-  const total = Math.round(seconds);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function stateOf(clip: Clip, note: string | null): ClipState {
-  return {
-    box_ids: clip.boxes.map((b) => b.id),
-    is_best: clip.is_best,
-    note,
-    discarded: clip.discarded_at !== null,
-    reviewed_at: clip.reviewed_at,
-  };
-}
-
 const WatchDayPage: React.FC = () => {
   const { day = '' } = useParams<{ day: string }>();
   const toast = useToast();
@@ -67,23 +54,52 @@ const WatchDayPage: React.FC = () => {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [editingNote, setEditingNote] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState<Announcement>({ text: '', seq: 0 });
+  const say = useCallback(
+    (text: string) => setAnnouncement((a) => nextAnnouncement(a, text)),
+    [],
+  );
 
   const playerRef = useRef<VideoPlayerHandle>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const usedBoxes = useRef<string[]>([]);
   const busy = useRef(false);
+  const pending = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const clipsRef = useRef<Clip[]>([]);
+  clipsRef.current = clips;
+  const notesRef = useRef<Record<string, string>>({});
+  notesRef.current = notes;
+
+  /** Run work after all earlier work finished; nothing is dropped. */
+  const enqueue = <T,>(work: () => Promise<T>): Promise<T> => {
+    pending.current += 1;
+    busy.current = true;
+    setSaving(true);
+    const result = queue.current.then(work);
+    queue.current = result
+      .catch(() => undefined)
+      .finally(() => {
+        pending.current -= 1;
+        if (pending.current === 0) {
+          busy.current = false;
+          setSaving(false);
+        }
+      });
+    return result;
+  };
 
   useEffect(() => {
     let cancelled = false;
     setPhase('loading');
     Promise.all([
-      videoApi.list(dayListParams(day)),
+      fetchAllClips((p) => videoApi.list(p), day),
       shoeboxApi.getShoeboxes(),
     ])
       .then(([list, boxes]) => {
         if (cancelled) return;
         setClips(list);
+        setNotes(seedNotes(list));
         setAllBoxes(boxes);
         setSlotIds(nextSlots(boxes.map((b) => b.id), []));
         setIndex(0);
@@ -104,10 +120,10 @@ const WatchDayPage: React.FC = () => {
   const fail = useCallback(
     (what: string) => {
       const message = `Could not ${what}. The clip is still here.`;
-      setAnnouncement(message);
+      say(message);
       toast({ title: message, status: 'error', duration: 5000, isClosable: true });
     },
-    [toast],
+    [toast, say],
   );
 
   /** Move to another clip; Box slots change only here. */
@@ -125,36 +141,36 @@ const WatchDayPage: React.FC = () => {
 
   /** Run one decision; it counts as done only after the request succeeds. */
   const decide = useCallback(
-    async (
+    (
       what: string,
       done: string,
       request: (c: Clip) => Promise<Clip>,
       after?: () => void,
     ) => {
-      if (!clip || busy.current) return false;
-      busy.current = true;
-      setSaving(true);
-      const before: UndoEntry = {
-        videoId: clip.id,
-        index,
-        state: stateOf(clip, notes[clip.id] ?? null),
-      };
-      try {
-        return await runDecision(before, () => request(clip), {
+      if (!clip) return Promise.resolve(false);
+      const startIndex = index;
+      const startId = clip.id;
+      return enqueue(async () => {
+        // The clip as it is now, after any earlier queued save.
+        const current = clipsRef.current.find((c) => c.id === startId) ?? clip;
+        const before: UndoEntry = {
+          videoId: startId,
+          index: startIndex,
+          state: snapshotOf(current, notesRef.current),
+        };
+        return runDecision(before, () => request(current), {
           onSuccess: (updated, undoEntry) => {
             replaceClip(updated);
             setUndoStack((s) => [...s, undoEntry]);
-            setAnnouncement(done);
+            say(done);
             after?.();
           },
           onFailure: () => fail(what),
         });
-      } finally {
-        busy.current = false;
-        setSaving(false);
-      }
+      });
     },
-    [clip, index, notes, fail],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clip, index, fail, say],
   );
 
   const toggleBest = () =>
@@ -167,10 +183,8 @@ const WatchDayPage: React.FC = () => {
       } else {
         await shoeboxApi.addVideoToShoebox(box.id, c.id);
       }
-      const [fresh] = await videoApi.list(dayListParams(day)).then((l) =>
-        l.filter((x) => x.id === c.id),
-      );
-      return fresh ?? c;
+      const all = await fetchAllClips((p) => videoApi.list(p), day);
+      return all.find((x) => x.id === c.id) ?? c;
     }).then((ok) => {
       if (ok) usedBoxes.current = [box.id, ...usedBoxes.current];
     });
@@ -184,9 +198,12 @@ const WatchDayPage: React.FC = () => {
     if (!clip) return;
     const id = clip.id;
     void decide('save the note', 'Saved', (c) =>
-      videoApi.setState(c.id, stateOf(c, value)),
+      videoApi.setState(c.id, { ...snapshotOf(c, notesRef.current), note: value }),
     ).then((ok) => {
-      if (ok) setNotes((n) => ({ ...n, [id]: value }));
+      if (ok) {
+        notesRef.current = { ...notesRef.current, [id]: value };
+        setNotes((n) => ({ ...n, [id]: value }));
+      }
     });
   };
 
@@ -206,28 +223,25 @@ const WatchDayPage: React.FC = () => {
       goTo(index + 1),
     );
 
-  const undo = async () => {
-    const req = undoRequest(undoStack);
-    if (!req || busy.current) return;
-    const entry = undoStack[undoStack.length - 1];
-    busy.current = true;
-    setSaving(true);
-    try {
-      const restored = await videoApi.setState(entry.videoId, entry.state);
-      setClips((prev) => prev.map((c) => (c.id === restored.id ? restored : c)));
-      setNotes((n) => ({ ...n, [restored.id]: entry.state.note ?? '' }));
-      setUndoStack((s) => s.slice(0, -1));
-      setAnnouncement('Undone');
-      if (entry.index !== index || phase === 'end') {
-        setPhase('watching');
-        goTo(entry.index);
+  const undo = () => {
+    if (undoStack.length === 0) return;
+    void enqueue(async () => {
+      const entry = undoStack[undoStack.length - 1];
+      try {
+        const restored = await videoApi.setState(entry.videoId, entry.state);
+        setClips((prev) => prev.map((c) => (c.id === restored.id ? restored : c)));
+        notesRef.current = { ...notesRef.current, [restored.id]: entry.state.note ?? '' };
+        setNotes((n) => ({ ...n, [restored.id]: entry.state.note ?? '' }));
+        setUndoStack((s) => s.slice(0, -1));
+        say('Undone');
+        if (entry.index !== index || phase === 'end') {
+          setPhase('watching');
+          goTo(entry.index);
+        }
+      } catch {
+        fail('undo');
       }
-    } catch {
-      fail('undo');
-    } finally {
-      busy.current = false;
-      setSaving(false);
-    }
+    });
   };
 
   const createBox = async (name: string) => {
@@ -242,6 +256,11 @@ const WatchDayPage: React.FC = () => {
   };
 
   const run = (action: WatchAction) => {
+    if (!canRun(busy.current, saving)) return;
+    if (phase === 'end') {
+      if (action === 'undo') undo();
+      return;
+    }
     if (phase !== 'watching') return;
     if (typeof action === 'object') {
       const box = boxForSlot(action.slot);
@@ -275,7 +294,7 @@ const WatchDayPage: React.FC = () => {
         setPickerOpen(true);
         break;
       case 'undo':
-        void undo();
+        undo();
         break;
       case 'toggleHelp':
         setHelpOpen((o) => !o);
@@ -305,7 +324,7 @@ const WatchDayPage: React.FC = () => {
 
   const status = (
     <Box role="status" aria-live="polite" sx={visuallyHidden}>
-      {announcement}
+      <span key={announcement.seq}>{announcement.text}</span>
     </Box>
   );
 
@@ -331,6 +350,14 @@ const WatchDayPage: React.FC = () => {
         {status}
         <Heading size="md">End of {day}</Heading>
         <Text>Summary comes next.</Text>
+        <Button
+          mt={3}
+          onClick={undo}
+          isDisabled={undoStack.length === 0 || saving}
+          aria-keyshortcuts="U"
+        >
+          Undo
+        </Button>
       </Box>
     );
   }
@@ -358,7 +385,7 @@ const WatchDayPage: React.FC = () => {
           total={clips.length}
           fileName={clip.file_name}
           timeOfDay={clip.time_of_day}
-          duration={formatDuration(clip.duration)}
+          duration={durationLabel(clip.duration)}
           events={clip.events.map((e) => e.name)}
           boxes={clip.boxes.map(
             (b) => allBoxes.find((x) => x.id === b.id) ?? ({ ...b } as Shoebox),
@@ -366,7 +393,7 @@ const WatchDayPage: React.FC = () => {
           slots={slots}
           allBoxes={allBoxes}
           best={clip.is_best}
-          note={notes[clip.id] ?? ''}
+          note={noteFor(clip, notes)}
           saving={saving}
           canUndo={undoStack.length > 0}
           canPrevious={index > 0}
@@ -387,7 +414,7 @@ const WatchDayPage: React.FC = () => {
           onThrowOut={throwOut}
           onNext={keepAndNext}
           onPrevious={() => index > 0 && goTo(index - 1)}
-          onUndo={() => void undo()}
+          onUndo={undo}
           onToggleHelp={() => setHelpOpen((o) => !o)}
         />
       </SimpleGrid>

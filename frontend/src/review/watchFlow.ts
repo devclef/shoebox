@@ -1,4 +1,4 @@
-import type { ClipListParams, ClipState } from '../api/client';
+import type { Clip, ClipListParams, ClipState } from '../api/client';
 import { nextSlots } from './boxSlots';
 
 export type WatchPhase = 'loading' | 'watching' | 'end' | 'error';
@@ -68,4 +68,75 @@ export function undoRequest(
   const entry = stack[stack.length - 1];
   if (!entry) return null;
   return { videoId: entry.videoId, state: entry.state, rest: stack.slice(0, -1) };
+}
+
+/** Clip.duration is in milliseconds; show m:ss. */
+export function durationLabel(ms?: number | null): string {
+  if (ms === undefined || ms === null) return 'unknown';
+  const total = Math.round(ms / 1000);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+interface NoteSource {
+  id: string;
+  description?: string;
+}
+
+/** The Note to show: an edited one, else the saved one (description). */
+export function noteFor(clip: NoteSource, notes: Record<string, string>): string {
+  return notes[clip.id] ?? clip.description ?? '';
+}
+
+/** Notes map seeded from the saved Notes of freshly loaded clips. */
+export function seedNotes(clips: NoteSource[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const c of clips) out[c.id] = c.description ?? '';
+  return out;
+}
+
+/** The state Undo restores: never a null Note over a saved one. */
+export function snapshotOf(
+  clip: Clip,
+  notes: Record<string, string>,
+): ClipState {
+  return {
+    box_ids: clip.boxes.map((b) => b.id),
+    is_best: clip.is_best,
+    note: noteFor(clip, notes),
+    discarded: clip.discarded_at !== null,
+    reviewed_at: clip.reviewed_at,
+  };
+}
+
+export interface Announcement {
+  text: string;
+  seq: number;
+}
+
+/** Every announcement gets a new sequence number, so repeats are read again. */
+export function nextAnnouncement(prev: Announcement, text: string): Announcement {
+  return { text, seq: prev.seq + 1 };
+}
+
+/** Keyboard actions are ignored while a request is running. */
+export function canRun(busy: boolean, saving: boolean): boolean {
+  return !busy && !saving;
+}
+
+export const DAY_PAGE_SIZE = 100;
+
+/** Fetch every page of the day's clips until a short page comes back. */
+export async function fetchAllClips(
+  fetchPage: (params: ClipListParams) => Promise<Clip[]>,
+  day: string,
+  pageSize: number = DAY_PAGE_SIZE,
+): Promise<Clip[]> {
+  const all: Clip[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await fetchPage({ ...dayListParams(day), limit: pageSize, offset });
+    all.push(...page);
+    if (page.length < pageSize) return all;
+  }
 }
