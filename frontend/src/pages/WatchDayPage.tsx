@@ -11,6 +11,7 @@ import {
 } from '../api/client';
 import { AroundThisDay } from '../components/watch/AroundThisDay';
 import { ControlColumn } from '../components/watch/ControlColumn';
+import { ShortClipsTray } from '../components/watch/ShortClipsTray';
 import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPlayer';
 import { nextSlots } from '../review/boxSlots';
 import {
@@ -56,6 +57,7 @@ const WatchDayPage: React.FC = () => {
 
   const [phase, setPhase] = useState<Phase>('loading');
   const [clips, setClips] = useState<Clip[]>([]);
+  const [shortClips, setShortClips] = useState<Clip[]>([]);
   const [index, setIndex] = useState(0);
   const [allBoxes, setAllBoxes] = useState<Shoebox[]>([]);
   const [slotIds, setSlotIds] = useState<string[]>([]);
@@ -91,17 +93,22 @@ const WatchDayPage: React.FC = () => {
     Promise.all([
       fetchAllClips((p) => videoApi.list(p), day),
       shoeboxApi.getShoeboxes(),
+      dayApi.get(day),
     ])
-      .then(([list, boxes]) => {
+      .then(([list, boxes, detail]) => {
         if (cancelled) return;
+        const shorts = detail.short_clips;
         setClips(list);
+        setShortClips(shorts);
         setNotes(seedNotes(list));
         setAllBoxes(boxes);
         setSlotIds(nextSlots(boxes.map((b) => b.id), []));
         setIndex(0);
         setUndoStack([]);
         usedBoxes.current = [];
-        setPhase(list.length > 0 ? 'watching' : 'end');
+        setPhase(
+          list.length > 0 ? 'watching' : shorts.length > 0 ? 'short' : 'end',
+        );
       })
       .catch(() => {
         if (!cancelled) setPhase('error');
@@ -151,9 +158,9 @@ const WatchDayPage: React.FC = () => {
     setSlotIds((prev) => slotsOnClipChange(prev, usedBoxes.current, index, landing.index));
     if (landing.index !== index) usedBoxes.current = [];
     setPickerOpen(false);
-    setPhase(landing.phase);
+    setPhase(landing.phase === 'end' && shortClips.length > 0 ? 'short' : landing.phase);
     setIndex(landing.index);
-  }, [clips.length, index]);
+  }, [clips.length, index, shortClips.length]);
 
   const replaceClip = (updated: Clip) =>
     setClips((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
@@ -253,7 +260,7 @@ const WatchDayPage: React.FC = () => {
         setNotes((n) => ({ ...n, [restored.id]: entry.state.note ?? '' }));
         setUndoStack((s) => s.slice(0, -1));
         say('Undone');
-        if (entry.index !== index || phase === 'end') {
+        if (entry.index !== index || phase === 'end' || phase === 'short') {
           setPhase('watching');
           goTo(entry.index);
         }
@@ -276,7 +283,7 @@ const WatchDayPage: React.FC = () => {
 
   const run = (action: WatchAction) => {
     if (!canRun(busy.current, saving)) return;
-    if (phase === 'end') {
+    if (phase === 'end' || phase === 'short') {
       if (action === 'undo') undo();
       return;
     }
@@ -364,6 +371,31 @@ const WatchDayPage: React.FC = () => {
         {status}
         {strip}
         <Text>Could not load the clips for {day}.</Text>
+      </Box>
+    );
+  }
+  if (phase === 'short') {
+    return (
+      <Box p={6}>
+        {status}
+        {strip}
+        <ShortClipsTray
+          clips={shortClips}
+          onKept={(kept) => setShortClips((prev) => prev.filter((c) => c.id !== kept.id))}
+          onDiscarded={(gone) => {
+            const ids = new Set(gone.map((c) => c.id));
+            setShortClips((prev) => prev.filter((c) => !ids.has(c.id)));
+          }}
+          onDone={() => setPhase('end')}
+        />
+        <Button
+          mt={3}
+          onClick={undo}
+          isDisabled={undoStack.length === 0 || saving}
+          aria-keyshortcuts="U"
+        >
+          Undo
+        </Button>
       </Box>
     );
   }
