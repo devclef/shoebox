@@ -824,6 +824,93 @@ mod tests {
     }
 
     #[test]
+    fn day_detail_serializes_the_complete_d422_shape() {
+        let day_summary = DaySummary {
+            date: day("2026-07-04"),
+            clip_count: 2,
+            unreviewed_count: 1,
+            reviewed_count: 1,
+            best_count: 1,
+            short_count: 1,
+            thrown_out_count: 1,
+            total_duration_ms: 20_000,
+            events: vec![event_ref("event-1", "Fake Camp Week")],
+            has_note: true,
+            review_state: ReviewState::InProgress,
+        };
+        let clips = vec![
+            Clip {
+                is_best: true,
+                reviewed_at: decision_time(),
+                ..clip("kept")
+            },
+            Clip {
+                is_short: true,
+                ..clip("short")
+            },
+            Clip {
+                discarded_at: decision_time(),
+                ..clip("thrown")
+            },
+        ];
+
+        let detail = build_day_detail(
+            day_summary,
+            Some("Rainy morning at Sample Lake".to_string()),
+            clips,
+            &[],
+            day("2026-07-05"),
+        );
+
+        let value = serde_json::to_value(&detail).unwrap();
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "clips",
+                "day",
+                "next_day",
+                "note",
+                "previous_day",
+                "short_clips",
+                "summary",
+                "thrown_out"
+            ]
+        );
+        assert_eq!(value["day"]["date"], json!("2026-07-04"));
+        assert_eq!(value["day"]["review_state"], json!("in_progress"));
+        assert_eq!(value["note"], json!("Rainy morning at Sample Lake"));
+        assert_eq!(value["clips"][0]["id"], json!("kept"));
+        assert_eq!(value["clips"][0]["is_short"], json!(false));
+        assert_eq!(value["short_clips"][0]["id"], json!("short"));
+        assert_eq!(value["short_clips"][0]["is_short"], json!(true));
+        assert_eq!(value["thrown_out"][0]["id"], json!("thrown"));
+        assert_eq!(
+            value["thrown_out"][0]["discarded_at"],
+            json!("2026-12-20T15:10:00Z")
+        );
+        assert_eq!(
+            value["summary"],
+            json!({
+                "reviewed": 1,
+                "boxed": [],
+                "best": 1,
+                "with_note": 0,
+                "thrown_out": 1,
+                "still_unreviewed": 1
+            })
+        );
+        assert_eq!(value["next_day"], serde_json::Value::Null);
+        assert_eq!(value["previous_day"], serde_json::Value::Null);
+    }
+
+    #[test]
     fn missing_day_summary_is_zero_with_its_events_and_note_flag() {
         let events = vec![event(
             "event-1",

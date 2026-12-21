@@ -101,7 +101,7 @@ mod tests {
     use super::*;
     use axum::{
         body::{to_bytes, Body},
-        http::{Request, StatusCode},
+        http::{Method, Request, StatusCode},
         response::IntoResponse,
     };
     use serde_json::{json, Value};
@@ -334,29 +334,55 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn malformed_day_path_is_an_http_400_on_the_day_route() {
+    async fn malformed_and_impossible_day_paths_are_http_400_on_the_day_route() {
+        for path_date in ["2026-2-03", "2026-02-30"] {
+            let app =
+                axum::Router::new().nest("/api", crate::routes::api_router(test_app_state()));
+            let response = app
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/days/{path_date}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+
+            assert_eq!(
+                response.status(),
+                StatusCode::BAD_REQUEST,
+                "{path_date:?} must be rejected"
+            );
+            let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+            let value: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(value["error"]["code"], json!(400));
+            assert!(
+                value["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("date"),
+                "the error must name the path date"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn day_date_route_is_registered_with_get() {
         let app = axum::Router::new().nest("/api", crate::routes::api_router(test_app_state()));
         let response = app
             .oneshot(
                 Request::builder()
-                    .uri("/api/days/2026-02-30")
+                    .method(Method::POST)
+                    .uri("/api/days/2026-12-20")
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
 
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
-        let value: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(value["error"]["code"], json!(400));
-        assert!(
-            value["error"]["message"]
-                .as_str()
-                .unwrap()
-                .contains("date"),
-            "the error must name the path date"
-        );
+        // The date route has GET only. POST reaches its method router without
+        // touching the database, so 405 proves `/{date}` is registered.
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
     }
 
     #[tokio::test]
