@@ -11,15 +11,16 @@ import {
 import { ControlColumn } from '../components/watch/ControlColumn';
 import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPlayer';
 import { nextSlots } from '../review/boxSlots';
+import {
+  dayListParams,
+  moveTo,
+  runDecision,
+  slotsOnClipChange,
+  undoRequest,
+  type UndoEntry,
+  type WatchPhase as Phase,
+} from '../review/watchFlow';
 import { isEditableTarget, keyToAction, type WatchAction } from '../review/keymap';
-
-type Phase = 'loading' | 'watching' | 'end' | 'error';
-
-interface UndoEntry {
-  videoId: string;
-  index: number;
-  state: ClipState;
-}
 
 const visuallyHidden = {
   position: 'absolute',
@@ -77,7 +78,7 @@ const WatchDayPage: React.FC = () => {
     let cancelled = false;
     setPhase('loading');
     Promise.all([
-      videoApi.list({ day, order: 'oldest' }),
+      videoApi.list(dayListParams(day)),
       shoeboxApi.getShoeboxes(),
     ])
       .then(([list, boxes]) => {
@@ -111,16 +112,13 @@ const WatchDayPage: React.FC = () => {
 
   /** Move to another clip; Box slots change only here. */
   const goTo = useCallback((target: number) => {
-    setSlotIds((prev) => nextSlots(prev, usedBoxes.current));
-    usedBoxes.current = [];
+    const landing = moveTo(target, clips.length);
+    setSlotIds((prev) => slotsOnClipChange(prev, usedBoxes.current, index, landing.index));
+    if (landing.index !== index) usedBoxes.current = [];
     setPickerOpen(false);
-    if (target >= clips.length) {
-      setPhase('end');
-      setIndex(clips.length);
-    } else {
-      setIndex(Math.max(0, target));
-    }
-  }, [clips.length]);
+    setPhase(landing.phase);
+    setIndex(landing.index);
+  }, [clips.length, index]);
 
   const replaceClip = (updated: Clip) =>
     setClips((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
@@ -142,15 +140,15 @@ const WatchDayPage: React.FC = () => {
         state: stateOf(clip, notes[clip.id] ?? null),
       };
       try {
-        const updated = await request(clip);
-        replaceClip(updated);
-        setUndoStack((s) => [...s, before]);
-        setAnnouncement(done);
-        after?.();
-        return true;
-      } catch {
-        fail(what);
-        return false;
+        return await runDecision(before, () => request(clip), {
+          onSuccess: (updated, undoEntry) => {
+            replaceClip(updated);
+            setUndoStack((s) => [...s, undoEntry]);
+            setAnnouncement(done);
+            after?.();
+          },
+          onFailure: () => fail(what),
+        });
       } finally {
         busy.current = false;
         setSaving(false);
@@ -169,7 +167,7 @@ const WatchDayPage: React.FC = () => {
       } else {
         await shoeboxApi.addVideoToShoebox(box.id, c.id);
       }
-      const [fresh] = await videoApi.list({ day, order: 'oldest' }).then((l) =>
+      const [fresh] = await videoApi.list(dayListParams(day)).then((l) =>
         l.filter((x) => x.id === c.id),
       );
       return fresh ?? c;
@@ -209,8 +207,9 @@ const WatchDayPage: React.FC = () => {
     );
 
   const undo = async () => {
+    const req = undoRequest(undoStack);
+    if (!req || busy.current) return;
     const entry = undoStack[undoStack.length - 1];
-    if (!entry || busy.current) return;
     busy.current = true;
     setSaving(true);
     try {
