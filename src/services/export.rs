@@ -143,8 +143,8 @@ impl ExportService {
         Ok(clips)
     }
 
-    /// Returns the export folder and the number of clips copied.
-    pub async fn export_videos(&self, request: ExportRequest) -> Result<(String, usize)> {
+    /// Returns the export folder, the planned file names and the notes file name.
+    pub async fn export_videos(&self, request: ExportRequest) -> Result<ExportOutcome> {
         let project = safe_project_name(&request.project_name)
             .map_err(|e| AppError::BadRequest(e.to_string()))?;
         let clips = self.resolve_clips(&request).await?;
@@ -221,8 +221,27 @@ impl ExportService {
             write_new(&project_dir.join("notes.txt"), text.as_bytes()).await?;
         }
 
-        Ok((project_dir.to_string_lossy().to_string(), items.len()))
+        Ok(ExportOutcome {
+            export_path: project_dir.to_string_lossy().to_string(),
+            video_count: items.len(),
+            files: names,
+            notes_file: notes_file_name(request.notes_file),
+        })
     }
+}
+
+/// Result of an export.
+#[derive(Debug)]
+pub struct ExportOutcome {
+    pub export_path: String,
+    pub video_count: usize,
+    pub files: Vec<String>,
+    pub notes_file: Option<String>,
+}
+
+/// Name of the notes file, or None when notes were not asked for.
+fn notes_file_name(notes_file: bool) -> Option<String> {
+    notes_file.then(|| "notes.txt".to_string())
 }
 
 /// Pure notes.txt builder. `project` is the original (trimmed) project name,
@@ -410,5 +429,11 @@ mod tests {
         );
         let expected = "Sample Lake Trip\nExported 2026-12-20, 2 clips\n\n== 2026-07-04 · Fake Camp Week ==\nDay note: Rainy morning at Sample Lake\n\n001_2026-07-04_CLIP_0001.MP4  [Best]\n    Jumped off the fake dock\n\n002_2026-07-04_CLIP_0002.MP4\n";
         assert_eq!(text, expected);
+    }
+
+    #[test]
+    fn notes_file_name_follows_flag() {
+        assert_eq!(notes_file_name(true).as_deref(), Some("notes.txt"));
+        assert_eq!(notes_file_name(false), None);
     }
 }
