@@ -4,8 +4,12 @@ use crate::models::{Event, EventRef};
 use chrono::NaiveDate;
 #[cfg(test)]
 use chrono::Datelike;
+use serde::Serialize;
+use std::collections::BTreeMap;
 #[cfg(test)]
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+
+use super::day::BoxClipCount;
 
 /// R1.3: an Event's first day is after its last day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +44,79 @@ pub fn validate_span(first_day: NaiveDate, last_day: NaiveDate) -> Result<(), Sp
 /// R1.3: membership is inclusive at both ends.
 pub fn event_contains(event: &Event, day: NaiveDate) -> bool {
     event.first_day <= day && day <= event.last_day
+}
+
+/// One day's clip counts and per-Box totals for an Event summary (D4.4).
+/// Counts other than `thrown_out_count` leave thrown-out clips out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DayStats {
+    pub date: NaiveDate,
+    pub clip_count: i64,
+    pub unreviewed_count: i64,
+    pub best_count: i64,
+    pub thrown_out_count: i64,
+    pub total_duration_ms: i64,
+    pub boxes: Vec<BoxClipCount>,
+}
+
+/// The bracket totals over an Event's inclusive span (D4.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EventTotals {
+    pub day_count: i64,
+    pub days_with_clips: i64,
+    pub clip_count: i64,
+    pub unreviewed_count: i64,
+    pub best_count: i64,
+    pub thrown_out_count: i64,
+    pub total_duration_ms: i64,
+    pub boxes: Vec<BoxClipCount>,
+}
+
+/// D4.4/R1.3: total only the days inside the Event's inclusive span.
+/// `day_count` covers every calendar day in the span, including days with
+/// no clips. A thrown-out-only day adds its thrown-out count but is not a
+/// day with clips. Box counts are merged by id and ordered by name, then id.
+pub fn bracket_totals(event: &Event, stats: &[DayStats]) -> EventTotals {
+    let mut totals = EventTotals {
+        day_count: (event.last_day - event.first_day).num_days() + 1,
+        days_with_clips: 0,
+        clip_count: 0,
+        unreviewed_count: 0,
+        best_count: 0,
+        thrown_out_count: 0,
+        total_duration_ms: 0,
+        boxes: Vec::new(),
+    };
+    let mut boxes: BTreeMap<String, BoxClipCount> = BTreeMap::new();
+
+    for day in stats.iter().filter(|day| event_contains(event, day.date)) {
+        if day.clip_count > 0 {
+            totals.days_with_clips += 1;
+        }
+        totals.clip_count += day.clip_count;
+        totals.unreviewed_count += day.unreviewed_count;
+        totals.best_count += day.best_count;
+        totals.thrown_out_count += day.thrown_out_count;
+        totals.total_duration_ms += day.total_duration_ms;
+
+        for box_count in &day.boxes {
+            let entry = boxes
+                .entry(box_count.id.clone())
+                .or_insert_with(|| BoxClipCount {
+                    id: box_count.id.clone(),
+                    name: box_count.name.clone(),
+                    count: 0,
+                });
+            entry.count += box_count.count;
+        }
+    }
+
+    totals.boxes = boxes.into_values().collect();
+    totals
+        .boxes
+        .sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+
+    totals
 }
 
 /// R1.3: Events that contain `day`, by `first_day`, then name (D2.3).
@@ -223,6 +300,34 @@ mod tests {
             .collect()
     }
 
+    fn box_count(id: &str, name: &str, count: i64) -> BoxClipCount {
+        BoxClipCount {
+            id: id.to_string(),
+            name: name.to_string(),
+            count,
+        }
+    }
+
+    fn day_stats(
+        date: &str,
+        clip_count: i64,
+        unreviewed_count: i64,
+        best_count: i64,
+        thrown_out_count: i64,
+        total_duration_ms: i64,
+        boxes: Vec<BoxClipCount>,
+    ) -> DayStats {
+        DayStats {
+            date: day(date),
+            clip_count,
+            unreviewed_count,
+            best_count,
+            thrown_out_count,
+            total_duration_ms,
+            boxes,
+        }
+    }
+
     #[test]
     fn validate_span_accepts_equal_days_and_forward_spans() {
         assert_eq!(
@@ -272,6 +377,109 @@ mod tests {
 
         assert!(!event_contains(&event, day("2025-06-30")));
         assert!(!event_contains(&event, day("2025-07-04")));
+    }
+
+    #[test]
+    fn bracket_totals_sums_only_days_inside_the_inclusive_span() {
+        let event = event("event-1", "Fake Camp Week", "2025-07-01", "2025-07-03");
+        let stats = [
+            day_stats(
+                "2025-06-30",
+                100,
+                100,
+                100,
+                100,
+                9_000_000,
+                vec![box_count("box-before", "Before Box", 100)],
+            ),
+            day_stats(
+                "2025-07-01",
+                2,
+                1,
+                1,
+                0,
+                20_000,
+                vec![box_count("box-1", "Sample Lake Trip", 2)],
+            ),
+            day_stats(
+                "2025-07-02",
+                3,
+                2,
+                0,
+                1,
+                30_000,
+                vec![box_count("box-1", "Sample Lake Trip", 1)],
+            ),
+            day_stats(
+                "2025-07-03",
+                4,
+                0,
+                1,
+                0,
+                40_000,
+                vec![box_count("box-2", "Test Birthday", 4)],
+            ),
+            day_stats(
+                "2025-07-04",
+                100,
+                100,
+                100,
+                100,
+                9_000_000,
+                vec![box_count("box-after", "After Box", 100)],
+            ),
+        ];
+
+        let totals = bracket_totals(&event, &stats);
+
+        assert_eq!(
+            totals,
+            EventTotals {
+                day_count: 3,
+                days_with_clips: 3,
+                clip_count: 9,
+                unreviewed_count: 3,
+                best_count: 2,
+                thrown_out_count: 1,
+                total_duration_ms: 90_000,
+                boxes: vec![
+                    box_count("box-1", "Sample Lake Trip", 3),
+                    box_count("box-2", "Test Birthday", 4),
+                ],
+            }
+        );
+    }
+
+    #[test]
+    fn bracket_totals_does_not_count_thrown_out_only_days_as_days_with_clips() {
+        let event = event("event-1", "Fake Camp Week", "2025-07-01", "2025-07-04");
+        let stats = [
+            day_stats("2025-07-01", 0, 0, 0, 2, 0, Vec::new()),
+            day_stats("2025-07-02", 0, 0, 0, 1, 0, Vec::new()),
+            day_stats(
+                "2025-07-03",
+                2,
+                1,
+                1,
+                0,
+                25_000,
+                vec![box_count("box-1", "Sample Lake Trip", 2)],
+            ),
+        ];
+
+        let totals = bracket_totals(&event, &stats);
+
+        assert_eq!(totals.day_count, 4);
+        assert_eq!(totals.days_with_clips, 1);
+        assert_eq!(totals.clip_count, 2);
+        assert_eq!(totals.unreviewed_count, 1);
+        assert_eq!(totals.best_count, 1);
+        assert_eq!(totals.thrown_out_count, 3);
+        assert_eq!(totals.total_duration_ms, 25_000);
+        assert_eq!(
+            totals.boxes,
+            vec![box_count("box-1", "Sample Lake Trip", 2)]
+        );
     }
 
     #[test]
