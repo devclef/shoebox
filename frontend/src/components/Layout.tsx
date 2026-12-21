@@ -20,10 +20,16 @@ import {
   DrawerOverlay,
   useDisclosure,
   Image,
+  Menu,
+  MenuButton,
+  MenuList,
+  MenuItem,
+  MenuDivider,
+  Divider,
 } from '@chakra-ui/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
-import { FaSun, FaMoon, FaVideo, FaFileExport, FaTags, FaClipboardCheck, FaCog, FaChartLine, FaEdit, FaBars, FaExclamationTriangle } from 'react-icons/fa';
+import { FaSun, FaMoon, FaVideo, FaFileExport, FaTags, FaClipboardCheck, FaCog, FaChartLine, FaEdit, FaBars, FaExclamationTriangle, FaEllipsisH } from 'react-icons/fa';
 import { useScanContext } from '../contexts/ScanContext';
 import logo from '../assets/logo_large.png';
 
@@ -37,9 +43,35 @@ interface NavItemProps {
   label: string;
   isActive: boolean;
   mobile?: boolean;
+  onClick?: () => void;
+  focusRing?: Record<string, string>;
 }
 
-const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = false }) => {
+interface NavLinkData {
+  to: string;
+  icon: React.ReactNode;
+  label: string;
+}
+
+// Shared nav data: the desktop bar and the mobile drawer both use these.
+export const primaryNavItems: NavLinkData[] = [
+  { to: '/', icon: <FaVideo />, label: 'Videos' },
+  { to: '/unreviewed', icon: <FaClipboardCheck />, label: 'Unreviewed' },
+  { to: '/timeline', icon: <FaChartLine />, label: 'Timeline' },
+];
+
+export const moreNavItems: NavLinkData[] = [
+  { to: '/bulk-edit', icon: <FaEdit />, label: 'Bulk Edit' },
+  { to: '/missing', icon: <FaExclamationTriangle />, label: 'Missing' },
+  { to: '/manage', icon: <FaTags />, label: 'Manage' },
+  { to: '/system', icon: <FaCog />, label: 'System' },
+];
+
+export const moreNavFooterItems: NavLinkData[] = [
+  { to: '/export', icon: <FaFileExport />, label: 'Export' },
+];
+
+const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = false, onClick, focusRing }) => {
   const bgColor = useColorModeValue('brand.50', 'brand.900');
   const textColor = useColorModeValue('brand.600', 'brand.400');
 
@@ -47,6 +79,8 @@ const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = f
     <Link
       as={RouterLink}
       to={to}
+      onClick={onClick}
+      _focusVisible={focusRing}
       display="flex"
       alignItems="center"
       px={mobile ? 4 : 3}
@@ -70,7 +104,38 @@ const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = f
   );
 };
 
+interface DrawerNavListProps {
+  pathname: string;
+  onClick?: () => void;
+  focusRing?: Record<string, string>;
+}
+
+// Mobile drawer list: primary items, the More items, a divider, then the footer items.
+export const DrawerNavList: React.FC<DrawerNavListProps> = ({ pathname, onClick, focusRing }) => {
+  const renderItem = (item: NavLinkData) => (
+    <NavItem
+      key={item.to}
+      to={item.to}
+      icon={item.icon}
+      label={item.label}
+      isActive={pathname === item.to}
+      mobile
+      onClick={onClick}
+      focusRing={focusRing}
+    />
+  );
+  return (
+    <Stack spacing={2}>
+      {primaryNavItems.map(renderItem)}
+      {moreNavItems.map(renderItem)}
+      <Divider />
+      {moreNavFooterItems.map(renderItem)}
+    </Stack>
+  );
+};
+
 const Layout: React.FC<LayoutProps> = ({ children }) => {
+  const focusRing = { boxShadow: 'outline', outline: 'none' };
   const { colorMode, toggleColorMode } = useColorMode();
   const location = useLocation();
   const bgColor = useColorModeValue('white', 'gray.800');
@@ -78,16 +143,6 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const { scanStatus } = useScanContext();
   const { isOpen, onOpen, onClose } = useDisclosure();
 
-  const navItems = [
-    { to: '/', icon: <FaVideo />, label: 'Videos' },
-    { to: '/timeline', icon: <FaChartLine />, label: 'Timeline' },
-    { to: '/unreviewed', icon: <FaClipboardCheck />, label: 'Unreviewed' },
-    { to: '/export', icon: <FaFileExport />, label: 'Export' },
-    { to: '/bulk-edit', icon: <FaEdit />, label: 'Bulk Edit' },
-    { to: '/missing', icon: <FaExclamationTriangle />, label: 'Missing' },
-    { to: '/manage', icon: <FaTags />, label: 'Manage' },
-    { to: '/system', icon: <FaCog />, label: 'System' },
-  ];
 
   return (
     <Flex direction="column" minHeight="100vh">
@@ -150,7 +205,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
             <Flex align="center" display={{ base: 'none', lg: 'flex' }}>
               <Stack direction="row" spacing={1} align="center">
-                {navItems.map((item) => (
+                {primaryNavItems.map((item) => (
                   <NavItem
                     key={item.to}
                     to={item.to}
@@ -159,6 +214,40 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     isActive={location.pathname === item.to}
                   />
                 ))}
+                <Menu>
+                  <MenuButton
+                    as={IconButton}
+                    icon={<FaEllipsisH />}
+                    aria-label="More"
+                    variant="ghost"
+                    borderRadius="xl"
+                  />
+                  <MenuList>
+                    {moreNavItems.map((item) => (
+                      <MenuItem
+                        key={item.to}
+                        as={RouterLink}
+                        to={item.to}
+                        icon={<>{item.icon}</>}
+                        _focusVisible={focusRing}
+                      >
+                        {item.label}
+                      </MenuItem>
+                    ))}
+                    <MenuDivider />
+                    {moreNavFooterItems.map((item) => (
+                      <MenuItem
+                        key={item.to}
+                        as={RouterLink}
+                        to={item.to}
+                        icon={<>{item.icon}</>}
+                        _focusVisible={focusRing}
+                      >
+                        {item.label}
+                      </MenuItem>
+                    ))}
+                  </MenuList>
+                </Menu>
               </Stack>
 
               <IconButton
@@ -217,18 +306,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     Shoebox
                   </Heading>
                 </Flex>
-                <Stack spacing={2}>
-                  {navItems.map((item) => (
-                    <NavItem
-                      key={item.to}
-                      to={item.to}
-                      icon={item.icon}
-                      label={item.label}
-                      isActive={location.pathname === item.to}
-                      mobile
-                    />
-                  ))}
-                </Stack>
+                <DrawerNavList
+                  pathname={location.pathname}
+                  onClick={onClose}
+                  focusRing={focusRing}
+                />
               </DrawerBody>
             </DrawerContent>
           </Drawer>
