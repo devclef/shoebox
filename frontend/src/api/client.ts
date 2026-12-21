@@ -132,17 +132,129 @@ export interface ShoeboxUsage {
   name: string;
   description?: string;
   video_count: number;
+  clip_count?: number;
+  best_count?: number;
+  total_duration_ms?: number;
+  newest_day?: string | null;
+}
+
+export interface ExportFilter {
+  box?: string | null;
+  event?: string | null;
+  year?: number | null;
 }
 
 export interface ExportRequest {
-  video_ids: string[];
+  // Exactly one of video_ids or filter is given.
+  video_ids?: string[] | null;
+  filter?: ExportFilter | null;
   project_name: string;
   use_original_files?: boolean;
+  number_by_date?: boolean;
+  notes_file?: boolean;
+  best_only?: boolean;
 }
 
 export interface ExportResponse {
   export_path: string;
   video_count: number;
+  files?: string[];
+  notes_file?: string | null;
+}
+
+export interface NamedRef {
+  id: string;
+  name: string;
+}
+
+export interface CountedRef extends NamedRef {
+  count: number;
+}
+
+export interface Clip extends Video {
+  local_date: string;
+  time_of_day: string;
+  is_best: boolean;
+  reviewed_at: string | null;
+  discarded_at: string | null;
+  hidden_override: boolean;
+  is_short: boolean;
+  boxes: NamedRef[];
+  events: NamedRef[];
+}
+
+export type ReviewState = 'not_started' | 'in_progress' | 'done';
+
+export interface DaySummary {
+  date: string;
+  clip_count: number;
+  unreviewed_count: number;
+  reviewed_count: number;
+  best_count: number;
+  short_count: number;
+  thrown_out_count: number;
+  total_duration_ms: number;
+  events: NamedRef[];
+  has_note: boolean;
+  review_state: ReviewState;
+}
+
+export interface DaysResponse {
+  today: string;
+  window_days: number;
+  new: DaySummary[];
+  older: { day_count: number; clip_count: number; days: DaySummary[] };
+  boxes: (NamedRef & { clip_count: number })[];
+  best_years: number[];
+}
+
+export interface DayDetail {
+  day: DaySummary;
+  note: string | null;
+  clips: Clip[];
+  short_clips: Clip[];
+  thrown_out: Clip[];
+  summary: {
+    reviewed: number;
+    boxed: CountedRef[];
+    best: number;
+    with_note: number;
+    thrown_out: number;
+    still_unreviewed: number;
+  };
+  next_day: string | null;
+  previous_day: string | null;
+}
+
+export interface StripDay {
+  date: string;
+  clip_count: number;
+  unreviewed_count: number;
+  best_count: number;
+  events: NamedRef[];
+  is_around: boolean;
+}
+
+export interface EventSpan extends NamedRef {
+  first_day: string;
+  last_day: string;
+  clip_count?: number;
+}
+
+export interface EventSummary {
+  event: EventSpan;
+  day_count: number;
+  days_with_clips: number;
+  clip_count: number;
+  unreviewed_count: number;
+  best_count: number;
+  thrown_out_count: number;
+  total_duration_ms: number;
+  boxes: CountedRef[];
+}
+
+export interface Settings {
+  short_clip_seconds: number;
 }
 
 export interface ScanResponse {
@@ -172,6 +284,27 @@ export interface MissingVideoWithSuggestions extends VideoWithMetadata {
 }
 
 // API functions
+export interface ClipListParams {
+  box?: string; // box id, or 'none' for Loose clips
+  event?: string;
+  year?: number;
+  day?: string;
+  best?: boolean;
+  hidden?: boolean;
+  discarded?: boolean;
+  order?: 'oldest' | 'newest';
+  limit?: number;
+  offset?: number;
+}
+
+export interface ClipState {
+  box_ids: string[];
+  is_best: boolean;
+  note: string | null;
+  discarded: boolean;
+  reviewed_at: string | null;
+}
+
 export const videoApi = {
   // Get all videos with pagination
   getVideos: async (limit = 100, offset = 0): Promise<Video[]> => {
@@ -205,6 +338,70 @@ export const videoApi = {
   // Search videos
   searchVideos: async (params: VideoSearchParams): Promise<VideoWithMetadata[]> => {
     const response = await apiClient.post('/videos/search', params);
+    return response.data;
+  },
+
+  // GET /videos with the review filters
+  list: async (params: ClipListParams = {}): Promise<Clip[]> => {
+    const response = await apiClient.get('/videos', { params });
+    return response.data;
+  },
+
+  // GET /videos/best-years
+  bestYears: async (): Promise<number[]> => {
+    const response = await apiClient.get('/videos/best-years');
+    return response.data;
+  },
+
+  // PUT /videos/{id}/best
+  setBest: async (id: string, isBest: boolean): Promise<Clip> => {
+    const response = isBest
+      ? await apiClient.put(`/videos/${id}/best`)
+      : await apiClient.delete(`/videos/${id}/best`);
+    return response.data;
+  },
+
+  // POST /videos/{id}/discard
+  discard: async (id: string): Promise<Clip> => {
+    const response = await apiClient.post(`/videos/${id}/discard`);
+    return response.data;
+  },
+
+  // POST /videos/{id}/restore
+  restore: async (id: string): Promise<Clip> => {
+    const response = await apiClient.post(`/videos/${id}/restore`);
+    return response.data;
+  },
+
+  // POST /videos/{id}/reviewed
+  markReviewed: async (id: string): Promise<Clip> => {
+    const response = await apiClient.post(`/videos/${id}/reviewed`);
+    return response.data;
+  },
+
+  // DELETE /videos/{id}/reviewed
+  unmarkReviewed: async (id: string): Promise<Clip> => {
+    const response = await apiClient.delete(`/videos/${id}/reviewed`);
+    return response.data;
+  },
+
+  // PUT /videos/{id}/hidden-override
+  setHiddenOverride: async (id: string, hiddenOverride: boolean): Promise<Clip> => {
+    const response = await apiClient.put(`/videos/${id}/hidden-override`, {
+      hidden_override: hiddenOverride,
+    });
+    return response.data;
+  },
+
+  // PUT /videos/{id}/state (undo)
+  setState: async (id: string, state: ClipState): Promise<Clip> => {
+    const response = await apiClient.put(`/videos/${id}/state`, state);
+    return response.data;
+  },
+
+  // POST /videos/bulk-discard
+  bulkDiscard: async (videoIds: string[]): Promise<{ discarded_count: number }> => {
+    const response = await apiClient.post('/videos/bulk-discard', { video_ids: videoIds });
     return response.data;
   },
 };
@@ -323,6 +520,96 @@ export const eventApi = {
   // Delete an event
   deleteEvent: async (event: string): Promise<number> => {
     const response = await apiClient.delete(`/events/${encodeURIComponent(event)}`);
+    return response.data;
+  },
+};
+
+export interface EventInput {
+  name: string;
+  first_day: string;
+  last_day: string;
+}
+
+export const dayApi = {
+  // GET /days?today=YYYY-MM-DD
+  list: async (today?: string): Promise<DaysResponse> => {
+    const response = await apiClient.get('/days', { params: today ? { today } : {} });
+    return response.data;
+  },
+
+  // GET /days/{date}?today=YYYY-MM-DD
+  get: async (date: string, today?: string): Promise<DayDetail> => {
+    const response = await apiClient.get(`/days/${encodeURIComponent(date)}`, {
+      params: today ? { today } : {},
+    });
+    return response.data;
+  },
+
+  // GET /days/strip?around=YYYY-MM-DD&days=14
+  strip: async (around: string, days?: number): Promise<{ around: string; days: StripDay[] }> => {
+    const response = await apiClient.get('/days/strip', { params: { around, days } });
+    return response.data;
+  },
+
+  // PUT /days/{date}/events
+  setEvents: async (
+    date: string,
+    eventIds: string[]
+  ): Promise<(NamedRef & { first_day: string; last_day: string })[]> => {
+    const response = await apiClient.put(`/days/${encodeURIComponent(date)}/events`, {
+      event_ids: eventIds,
+    });
+    return response.data;
+  },
+
+  // PUT /days/{date}/note
+  setNote: async (date: string, note: string): Promise<{ date: string; note: string | null }> => {
+    const response = await apiClient.put(`/days/${encodeURIComponent(date)}/note`, { note });
+    return response.data;
+  },
+};
+
+export const settingsApi = {
+  // GET /settings
+  get: async (): Promise<Settings> => {
+    const response = await apiClient.get('/settings');
+    return response.data;
+  },
+
+  // PUT /settings
+  update: async (settings: Settings): Promise<Settings> => {
+    const response = await apiClient.put('/settings', settings);
+    return response.data;
+  },
+};
+
+export const eventSpanApi = {
+  // GET /events
+  list: async (): Promise<EventSpan[]> => {
+    const response = await apiClient.get('/events');
+    return response.data;
+  },
+
+  // POST /events
+  create: async (input: EventInput): Promise<EventSpan> => {
+    const response = await apiClient.post('/events', input);
+    return response.data;
+  },
+
+  // PUT /events/{id}
+  update: async (id: string, input: EventInput): Promise<EventSpan> => {
+    const response = await apiClient.put(`/events/${encodeURIComponent(id)}`, input);
+    return response.data;
+  },
+
+  // DELETE /events/{id}
+  delete: async (id: string): Promise<void> => {
+    await apiClient.delete(`/events/${encodeURIComponent(id)}`);
+  },
+
+  // GET /events/{id}/summary
+  summary: async (id: string): Promise<EventSummary> => {
+    const response = await apiClient.get(`/events/${encodeURIComponent(id)}/summary`);
     return response.data;
   },
 };
