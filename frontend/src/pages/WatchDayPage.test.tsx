@@ -14,8 +14,9 @@ vi.mock('../api/client', () => ({
     bulkDiscard: vi.fn(),
     setBest: vi.fn(),
     setState: vi.fn(),
+    restore: vi.fn(),
   },
-  dayApi: { get: vi.fn(), strip: vi.fn() },
+  dayApi: { get: vi.fn(), strip: vi.fn(), setNote: vi.fn() },
   shoeboxApi: {
     getShoeboxes: vi.fn(),
     addVideoToShoebox: vi.fn(),
@@ -39,6 +40,7 @@ vi.mock('../components/watch/ControlColumn', () => ({
 }));
 
 import { dayApi, shoeboxApi, videoApi } from '../api/client';
+import { localToday } from '../review/format';
 import WatchDayPage from './WatchDayPage';
 
 const mk = (id: string, short = false): Clip =>
@@ -151,5 +153,61 @@ describe('WatchDayPage short clips phase', () => {
     await screen.findByRole('heading', { name: 'Short clips' });
     expect(screen.queryByTestId('player')).toBeNull();
     await waitFor(() => expect(screen.getByAltText('tinyA.mp4')).toBeTruthy());
+  });
+
+  it('refetches the day when the last long clip reaches the end', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('only')], []));
+    const user = renderPage();
+
+    await screen.findByText('only.mp4');
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+
+    expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
+    expect(dayApi.get).toHaveBeenCalledWith('2026-01-02', localToday());
+  });
+
+  it('refetches the day after the short clips tray completes', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('long1')], [mk('tiny1', true)]));
+    const user = renderPage();
+
+    await screen.findByText('long1.mp4');
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    expect(await screen.findByRole('heading', { name: 'Short clips' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Keep' }));
+
+    expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
+    expect(dayApi.get).toHaveBeenCalledWith('2026-01-02', localToday());
+  });
+
+  it('Watch them restarts the flow with only unreviewed clips', async () => {
+    const done = { ...mk('done'), reviewed_at: '2026-01-02T10:00:00Z' };
+    const left = mk('left');
+    const shortDone = { ...mk('tinyDone', true), reviewed_at: '2026-01-02T10:00:00Z' };
+    const shortLeft = mk('tinyLeft', true);
+    const end = detail([done, left], [shortDone, shortLeft]);
+    end.summary.still_unreviewed = 2;
+    vi.mocked(dayApi.get)
+      .mockResolvedValueOnce(detail([done, left], []))
+      .mockResolvedValueOnce(end);
+    const user = renderPage();
+
+    await screen.findByText('done.mp4');
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await screen.findByText('left.mp4');
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Watch them' }));
+
+    expect(await screen.findByText('Clip 1 of 1')).toBeTruthy();
+    expect(screen.getByTestId('player').textContent).toBe('left.mp4');
+    expect(screen.queryByRole('button', { name: /done\.mp4/ })).toBeNull();
+    expect(videoApi.markReviewed).toHaveBeenCalledWith('left');
+    expect(videoApi.markReviewed).not.toHaveBeenCalledWith('done');
+
+    // The restarted queue then reaches the tray with only its unreviewed clip.
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    expect(await screen.findByRole('heading', { name: 'Short clips' })).toBeTruthy();
+    expect(screen.getByAltText('tinyLeft.mp4')).toBeTruthy();
+    expect(screen.queryByAltText('tinyDone.mp4')).toBeNull();
   });
 });
