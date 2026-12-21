@@ -159,7 +159,7 @@ API it calls.
     - People are not copied into Boxes (D1.1); no route exposes a people-to-box merge.
   - _Requirements: R1.1, R1.2, R2.6, R5.1_
 
-- [ ] 12. Add Box, Event, year, Best and thrown out filters to the video list
+- [x] 12. Add Box, Event, year, Best and thrown out filters to the video list
   - Agent: `backend-dev` · Depends on: 5, 6
   - Scope: `src/services/video.rs`, `src/routes/video.rs`, `src/models/video.rs`
   - Design: D4.1 The clip shape, D4.5 Settings, shoeboxes and video list
