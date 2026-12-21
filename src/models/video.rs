@@ -151,10 +151,6 @@ pub fn parse_video_filters(query: &VideoFilterQuery) -> Result<VideoFilters, Vid
     VideoFilters::parse(query)
 }
 
-// The route wiring in the next step calls this parser. Keep it reachable from
-// non-test code now, so clippy checks the new API in this step too.
-const _: fn(&VideoFilterQuery) -> Result<VideoFilters, VideoFilterError> = parse_video_filters;
-
 fn parse_box(value: &str) -> Result<BoxFilter, VideoFilterError> {
     match value {
         "none" => Ok(BoxFilter::None),
@@ -442,6 +438,41 @@ mod tests {
 
         assert_eq!(query.r#box.as_deref(), Some("none"));
         assert_eq!(query.best.as_deref(), Some("true"));
+    }
+
+    #[test]
+    fn query_deserializes_every_d45_parameter() {
+        let query: VideoFilterQuery = serde_json::from_str(
+            r#"{
+                "box": "none",
+                "event": "00000000-0000-4000-8000-0000000000e1",
+                "year": "2026",
+                "day": "2026-07-04",
+                "best": "true",
+                "hidden": "false",
+                "discarded": "true",
+                "order": "oldest",
+                "limit": "25",
+                "offset": "50"
+            }"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            VideoFilters::parse(&query).unwrap(),
+            VideoFilters {
+                r#box: Some(BoxFilter::None),
+                event: Some("00000000-0000-4000-8000-0000000000e1".to_string()),
+                year: Some(2026),
+                day: Some(day("2026-07-04")),
+                best: Some(true),
+                hidden: Some(false),
+                discarded: true,
+                order: VideoOrder::Oldest,
+                limit: 25,
+                offset: 50,
+            }
+        );
     }
 
     #[test]

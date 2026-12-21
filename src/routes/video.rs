@@ -98,6 +98,14 @@ fn video_filter_bad_request(error: VideoFilterError) -> AppError {
     AppError::BadRequest(error.to_string())
 }
 
+/// Apply the D4.5 search defaults before the service builds its SQL.
+fn with_search_defaults(params: VideoSearchParams) -> VideoSearchParams {
+    VideoSearchParams {
+        discarded: Some(params.discarded.unwrap_or(false)),
+        ..params
+    }
+}
+
 async fn list_videos(
     State(state): State<AppState>,
     Query(query): Query<VideoFilterQuery>,
@@ -199,10 +207,7 @@ async fn search_videos(
     Json(search_params): Json<VideoSearchParams>,
 ) -> Result<Json<Vec<crate::models::VideoWithMetadata>>> {
     // Thrown-out clips stay out of search unless the caller asks for them.
-    let search_params = VideoSearchParams {
-        discarded: Some(search_params.discarded.unwrap_or(false)),
-        ..search_params
-    };
+    let search_params = with_search_defaults(search_params);
     let video_service = VideoService::new(
         state.db.clone(),
         crate::services::TagService::new(state.db.clone()),
@@ -1001,6 +1006,29 @@ mod tests {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 
+    fn empty_search_params() -> VideoSearchParams {
+        serde_json::from_value(json!({})).expect("all search fields are optional")
+    }
+
+    #[test]
+    fn search_defaults_to_clips_that_are_not_thrown_out() {
+        let params = with_search_defaults(empty_search_params());
+
+        assert_eq!(params.discarded, Some(false));
+    }
+
+    #[test]
+    fn search_keeps_an_explicit_discarded_choice() {
+        for discarded in [true, false] {
+            let params = VideoSearchParams {
+                discarded: Some(discarded),
+                ..empty_search_params()
+            };
+
+            assert_eq!(with_search_defaults(params).discarded, Some(discarded));
+        }
+    }
+
     #[tokio::test]
     async fn invalid_video_filters_return_400_before_the_database() {
         let response = router(test_app_state())
@@ -1027,20 +1055,59 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn best_years_path_is_not_captured_by_the_video_id_route() {
-        let response = router(test_app_state())
-            .oneshot(
-                Request::builder()
-                    .method(Method::PUT)
-                    .uri("/best-years")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+    async fn invalid_day_order_and_flag_filters_return_400_before_the_database() {
+        for (uri, expected) in [
+            ("/?day=2026-02-30", "invalid day"),
+            ("/?order=descending", "invalid order"),
+            ("/?best=yes", "invalid best"),
+            ("/?hidden=maybe", "invalid hidden"),
+            ("/?discarded=0", "invalid discarded"),
+        ] {
+            let response = router(test_app_state())
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
 
-        // `/best-years` only has GET, so the static route answers 405.
-        // If `/{id}` captured this PUT, its JSON extractor would answer 415.
-        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(value["error"]["code"], json!(400), "{uri}");
+            let message = value["error"]["message"].as_str().unwrap();
+            assert!(message.contains(expected), "{uri}: {message}");
+        }
+    }
+
+    #[tokio::test]
+    async fn best_years_path_is_not_captured_by_the_video_id_route() {
+        // `/{id}` has PUT and DELETE handlers. The static `/best-years` route
+        // has only GET, so a wrong-method request must answer 405. If `/{id}`
+        // captured the path, PUT would answer 415 and DELETE would reach the
+        // database and answer 500.
+        for method in [Method::PUT, Method::DELETE] {
+            let response = router(test_app_state())
+                .oneshot(
+                    Request::builder()
+                        .method(method.clone())
+                        .uri("/best-years")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+
+            assert_eq!(
+                response.status(),
+                StatusCode::METHOD_NOT_ALLOWED,
+                "{method} /best-years"
+            );
+        }
     }
 }

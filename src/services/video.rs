@@ -207,16 +207,6 @@ fn build_clip_list_sql(filters: &VideoFilters, short_clip_seconds: u32) -> ClipL
     query
 }
 
-// The route step calls `find_clips` and `best_years`. Referencing them here
-// keeps the new service API reachable so clippy checks it before the route
-// wiring lands.
-fn _video_list_api(service: &VideoService, filters: &VideoFilters) {
-    let _clips = service.find_clips(filters);
-    let _years = service.best_years();
-}
-
-const _: fn(&VideoService, &VideoFilters) = _video_list_api;
-
 #[derive(Debug, Clone, FromRow)]
 struct ClipRow {
     id: String,
@@ -1850,6 +1840,15 @@ mod tests {
                 ClipListBind::BigInt(100),
                 ClipListBind::BigInt(0),
             ]
+        );
+    }
+
+    #[test]
+    fn best_years_query_selects_best_kept_clips_newest_first() {
+        assert_eq!(
+            normalized_sql(BEST_YEARS_SQL),
+            "SELECT DISTINCT EXTRACT(YEAR FROM local_date)::INTEGER AS year \
+             FROM videos WHERE is_best AND discarded_at IS NULL ORDER BY year DESC"
         );
     }
 
