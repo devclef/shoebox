@@ -1,3 +1,6 @@
+// Removed when the /api/days route calls get_days in the next step.
+#[allow(dead_code)]
+pub mod day;
 mod scanner;
 pub mod settings;
 mod thumbnail;
