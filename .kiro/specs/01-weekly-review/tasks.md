@@ -230,7 +230,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R1.4, R1.6, R1.8, R2.1, R3.4, R5.4, R6.1, R7.4_
 
-- [ ] 18. Rewrite HomePage around New since last time
+- [x] 18. Rewrite HomePage around New since last time
   - Agent: `frontend-dev` · Depends on: 16, 17
   - Scope: `frontend/src/pages/HomePage.tsx`, `frontend/src/components/home/DayRow.tsx`, `frontend/src/review/format.ts`
   - Design: D7.2 HomePage, D7.9 Pure frontend helpers (`frontend/src/review/`), D8.1 Color tokens
