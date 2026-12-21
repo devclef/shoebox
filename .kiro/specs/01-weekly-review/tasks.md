@@ -255,7 +255,7 @@ API it calls.
     - `tsc --noEmit` passes.
   - _Requirements: R3.8, R3.10, R3.11_
 
-- [ ] 20. Build WatchDayPage with the player and control column
+- [x] 20. Build WatchDayPage with the player and control column
   - Agent: `frontend-dev` · Depends on: 16, 17, 19
   - Scope: `frontend/src/pages/WatchDayPage.tsx`, `frontend/src/components/watch/VideoPlayer.tsx`, `frontend/src/components/watch/ControlColumn.tsx`, `frontend/src/components/watch/BoxPicker.tsx`, `frontend/src/components/watch/NoteField.tsx`, `frontend/src/App.tsx`
   - Design: D7.3 WatchDayPage, D7.3.1 `VideoPlayer`, D7.3.2 `ControlColumn`, D7.4 Keyboard map, D7.9 Pure frontend helpers (`frontend/src/review/`), D8.3 Size, focus and motion
