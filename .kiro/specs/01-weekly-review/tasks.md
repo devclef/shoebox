@@ -360,7 +360,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R7.1, R7.3, R7.4, R7.5_
 
-- [ ] 29. Add the Loose clips, Hidden and Thrown out views
+- [x] 29. Add the Loose clips, Hidden and Thrown out views
   - Agent: `frontend-dev` · Depends on: 16, 17
   - Scope: `frontend/src/components/ClipList.tsx`, `frontend/src/pages/LooseClipsPage.tsx`, `frontend/src/pages/HiddenClipsPage.tsx`, `frontend/src/pages/ThrownOutPage.tsx`, `frontend/src/App.tsx`, `frontend/src/components/Layout.tsx`
   - Design: D7.8 Loose clips, Hidden and Thrown out views, D7.1 Routes and navigation
