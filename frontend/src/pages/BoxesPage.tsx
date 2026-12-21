@@ -28,6 +28,7 @@ import {
 import axios from 'axios';
 import { FaEdit, FaPlus, FaTrash } from 'react-icons/fa';
 import { shoeboxApi, Shoebox } from '../api/client';
+import { renameBox } from './renameBox';
 
 function errorMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {
@@ -119,7 +120,7 @@ const BoxesPage: React.FC = () => {
     if (!name) return;
     setSavingId(box.id);
     try {
-      await shoeboxApi.updateShoebox(box.id, name, box.description);
+      await renameBox(box, name);
       setEditingId(null);
       setEditName('');
       await load();
