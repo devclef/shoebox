@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Box, Button, Heading, SimpleGrid, Spinner, Text, useToast } from '@chakra-ui/react';
+import { Box, Button, SimpleGrid, Spinner, Text, useToast } from '@chakra-ui/react';
 import {
   dayApi,
   shoeboxApi,
   videoApi,
   type Clip,
+  type DayDetail,
   type Shoebox,
   type StripDay,
 } from '../api/client';
 import { AroundThisDay } from '../components/watch/AroundThisDay';
 import { ControlColumn } from '../components/watch/ControlColumn';
+import { EndOfDay } from '../components/watch/EndOfDay';
 import { ShortClipsTray } from '../components/watch/ShortClipsTray';
 import { ThisDay } from '../components/watch/ThisDay';
 import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPlayer';
@@ -141,6 +143,24 @@ const WatchDayPage: React.FC = () => {
   }, [day]);
 
   const clip: Clip | undefined = clips[index];
+
+  /**
+   * "Watch them" from the end-of-day summary: restart the queue with the
+   * clips that are still unreviewed. Long clips play first; the short clips
+   * tray follows when there are any.
+   */
+  const watchUnreviewed = (detail: DayDetail) => {
+    const list = detail.clips.filter((c) => c.reviewed_at === null);
+    const shorts = detail.short_clips.filter((c) => c.reviewed_at === null);
+    setClips(list);
+    setShortClips(shorts);
+    setNotes(seedNotes(list));
+    setIndex(0);
+    setUndoStack([]);
+    usedBoxes.current = [];
+    setSlotIds(nextSlots(allBoxes.map((b) => b.id), []));
+    setPhase(list.length > 0 ? 'watching' : 'short');
+  };
 
   const fail = useCallback(
     (what: string) => {
@@ -398,13 +418,12 @@ const WatchDayPage: React.FC = () => {
       </Box>
     );
   }
-  if (phase === 'end' || !clip) {
+  if (phase === 'end') {
     return (
       <Box p={6}>
         {status}
         {strip}
-        <Heading size="md">End of {day}</Heading>
-        <Text>Summary comes next.</Text>
+        <EndOfDay day={day} onWatchThem={watchUnreviewed} />
         <Button
           mt={3}
           onClick={undo}
@@ -413,6 +432,14 @@ const WatchDayPage: React.FC = () => {
         >
           Undo
         </Button>
+      </Box>
+    );
+  }
+  if (!clip) {
+    return (
+      <Box p={6}>
+        {status}
+        {strip}
       </Box>
     );
   }

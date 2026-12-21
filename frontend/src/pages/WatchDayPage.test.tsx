@@ -57,8 +57,35 @@ const mk = (id: string, short = false): Clip =>
     events: [],
   }) as unknown as Clip;
 
-const detail = (clips: Clip[], short_clips: Clip[]): DayDetail =>
-  ({ day: {}, note: null, clips, short_clips, thrown_out: [], summary: {} }) as unknown as DayDetail;
+const detail = (clips: Clip[], short_clips: Clip[]): DayDetail => ({
+  day: {
+    date: '2026-01-02',
+    clip_count: clips.length,
+    unreviewed_count: clips.filter((c) => c.reviewed_at === null).length,
+    reviewed_count: clips.filter((c) => c.reviewed_at !== null).length,
+    best_count: clips.filter((c) => c.is_best).length,
+    short_count: short_clips.length,
+    thrown_out_count: 0,
+    total_duration_ms: 0,
+    events: [],
+    has_note: false,
+    review_state: 'not_started',
+  },
+  note: null,
+  clips,
+  short_clips,
+  thrown_out: [],
+  summary: {
+    reviewed: clips.filter((c) => c.reviewed_at !== null).length,
+    boxed: [],
+    best: clips.filter((c) => c.is_best).length,
+    with_note: 0,
+    thrown_out: 0,
+    still_unreviewed: clips.filter((c) => c.reviewed_at === null).length,
+  },
+  next_day: null,
+  previous_day: null,
+});
 
 const renderPage = () => {
   render(
