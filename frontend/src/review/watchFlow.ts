@@ -1,7 +1,7 @@
 import type { Clip, ClipListParams, ClipState } from '../api/client';
 import { nextSlots } from './boxSlots';
 
-export type WatchPhase = 'loading' | 'watching' | 'end' | 'error';
+export type WatchPhase = 'loading' | 'watching' | 'short' | 'end' | 'error';
 
 export interface UndoEntry {
   videoId: string;

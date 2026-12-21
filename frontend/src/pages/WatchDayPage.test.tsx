@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChakraProvider } from '@chakra-ui/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Clip, DayDetail } from '../api/client';
+
+vi.mock('../api/client', () => ({
+  videoApi: {
+    list: vi.fn(),
+    markReviewed: vi.fn(),
+    discard: vi.fn(),
+    bulkDiscard: vi.fn(),
+    setBest: vi.fn(),
+    setState: vi.fn(),
+  },
+  dayApi: { get: vi.fn(), strip: vi.fn() },
+  shoeboxApi: {
+    getShoeboxes: vi.fn(),
+    addVideoToShoebox: vi.fn(),
+    removeVideoFromShoebox: vi.fn(),
+    createShoebox: vi.fn(),
+  },
+}));
+
+// Heavy children are replaced with small markers.
+vi.mock('../components/watch/VideoPlayer', () => ({
+  VideoPlayer: ({ fileName }: { fileName: string }) => <p data-testid="player">{fileName}</p>,
+}));
+vi.mock('../components/watch/AroundThisDay', () => ({ AroundThisDay: () => null }));
+vi.mock('../components/watch/ControlColumn', () => ({
+  ControlColumn: ({ onNext, position, total }: { onNext: () => void; position: number; total: number }) => (
+    <div>
+      <span>{`Clip ${position} of ${total}`}</span>
+      <button onClick={onNext}>Next clip</button>
+    </div>
+  ),
+}));
+
+import { dayApi, shoeboxApi, videoApi } from '../api/client';
+import WatchDayPage from './WatchDayPage';
+
+const mk = (id: string, short = false): Clip =>
+  ({
+    id,
+    file_name: `${id}.mp4`,
+    file_path: `/v/${id}.mp4`,
+    thumbnail_path: `/t/${id}.jpg`,
+    time_of_day: '10:00',
+    duration: 60000,
+    is_short: short,
+    is_best: false,
+    reviewed_at: null,
+    discarded_at: null,
+    boxes: [],
+    events: [],
+  }) as unknown as Clip;
+
+const detail = (clips: Clip[], short_clips: Clip[]): DayDetail =>
+  ({ day: {}, note: null, clips, short_clips, thrown_out: [], summary: {} }) as unknown as DayDetail;
+
+const renderPage = () => {
+  render(
+    <ChakraProvider>
+      <MemoryRouter initialEntries={['/watch/2026-01-02']}>
+        <Routes>
+          <Route path="/watch/:day" element={<WatchDayPage />} />
+        </Routes>
+      </MemoryRouter>
+    </ChakraProvider>,
+  );
+  return userEvent.setup();
+};
+
+describe('WatchDayPage short clips phase', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
+    vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
+    vi.mocked(videoApi.markReviewed).mockImplementation(async (id: string) => ({
+      ...mk(id),
+      reviewed_at: '2026-01-02T10:00:00Z',
+    }));
+  });
+  afterEach(() => cleanup());
+
+  it('goes straight to the end phase when there are no short clips', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('only')], []));
+    const user = renderPage();
+    await screen.findByText('only.mp4');
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
+    expect(screen.queryByText('Short clips')).toBeNull();
+  });
+
+  it('shows the Short clips phase after the last long clip', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('long1')], [mk('tiny1')]));
+    const user = renderPage();
+    await screen.findByText('long1.mp4');
+    expect(screen.queryByText('Short clips')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    expect(await screen.findByRole('heading', { name: 'Short clips' })).toBeTruthy();
+    expect(screen.queryByText(/^End of/)).toBeNull();
+  });
+
+  it('never queues a short clip one by one; it appears only in the tray', async () => {
+    const longs = [mk('longA'), mk('longB')];
+    const shorts = [mk('tinyA')];
+    vi.mocked(dayApi.get).mockResolvedValue(detail(longs, shorts));
+    // An unfiltered list would hold both kinds; the page must not use it for the queue.
+    vi.mocked(videoApi.list).mockResolvedValue({ videos: [...longs, ...shorts] } as never);
+    const user = renderPage();
+
+    await screen.findByText('longA.mp4');
+    expect(screen.getByText('Clip 1 of 2')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await screen.findByText('longB.mp4');
+    expect(screen.getByText('Clip 2 of 2')).toBeTruthy();
+    expect(screen.queryByText('tinyA.mp4')).toBeNull();
+    expect(videoApi.list).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await screen.findByRole('heading', { name: 'Short clips' });
+    expect(screen.queryByTestId('player')).toBeNull();
+    await waitFor(() => expect(screen.getByAltText('tinyA.mp4')).toBeTruthy());
+  });
+});
