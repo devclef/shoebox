@@ -90,13 +90,11 @@ const WatchDayPage: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     setPhase('loading');
-    Promise.all([
-      fetchAllClips((p) => videoApi.list(p), day),
-      shoeboxApi.getShoeboxes(),
-      dayApi.get(day),
-    ])
-      .then(([list, boxes, detail]) => {
+    Promise.all([shoeboxApi.getShoeboxes(), dayApi.get(day)])
+      .then(([boxes, detail]) => {
         if (cancelled) return;
+        // The queue is the day's long clips only; short clips go to the tray.
+        const list = detail.clips;
         const shorts = detail.short_clips;
         setClips(list);
         setShortClips(shorts);
