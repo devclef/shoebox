@@ -74,21 +74,44 @@ export function keyToAction(
   }
 }
 
-export function isEditableTarget(t: EventTarget | null): boolean {
-  if (!(t instanceof Element)) return false;
-  if (t.closest('input, textarea, select') !== null) return true;
+type EditableElement = {
+  tagName?: string;
+  parentElement?: EventTarget | null;
+  isContentEditable?: boolean;
+  contentEditable?: string | boolean;
+  getAttribute?: (name: string) => string | null;
+};
 
-  let element: Element | null = t;
-  while (element !== null) {
-    const editable = element.getAttribute('contenteditable');
-    if (editable !== null) {
+export function isEditableTarget(t: EventTarget | null): boolean {
+  let element = t as EditableElement | null;
+
+  while (element !== null && typeof element === 'object') {
+    const tagName = element.tagName?.toUpperCase();
+    if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') {
+      return true;
+    }
+    if (element.isContentEditable === true) return true;
+
+    const contentEditable = element.contentEditable;
+    if (contentEditable === false || contentEditable === 'false') return false;
+    if (
+      contentEditable === true ||
+      contentEditable === 'true' ||
+      contentEditable === 'plaintext-only'
+    ) {
+      return true;
+    }
+
+    const editable = element.getAttribute?.('contenteditable');
+    if (editable !== null && editable !== undefined) {
       const value = editable.trim().toLowerCase();
       if (value === 'false') return false;
       if (value === '' || value === 'true' || value === 'plaintext-only') {
         return true;
       }
     }
-    element = element.parentElement;
+
+    element = (element.parentElement as EditableElement | null) ?? null;
   }
 
   return false;
