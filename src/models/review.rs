@@ -26,11 +26,37 @@ pub struct BoxRef {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+/// Response of `PUT /api/days/{date}/note` (D4.2.5). `note` is `None` when
+/// the saved note was empty and the row was deleted.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DayNote {
-    pub local_date: NaiveDate,
+    pub date: NaiveDate,
+    pub note: Option<String>,
+}
+
+/// Body of `PUT /api/days/{date}/note` (D4.2.5).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PutDayNoteRequest {
     pub note: String,
 }
+
+/// Body of `PUT /api/days/{date}/events` (D4.2.4).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PutDayEventsRequest {
+    pub event_ids: Vec<String>,
+}
+
+/// One item of the `PUT /api/days/{date}/events` response (D4.2.4).
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct DayEvent {
+    pub id: String,
+    pub name: String,
+    pub first_day: NaiveDate,
+    pub last_day: NaiveDate,
+}
+
+/// Response of `PUT /api/days/{date}/events`: the new events list for the day.
+pub type PutDayEventsResponse = Vec<DayEvent>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
@@ -119,6 +145,32 @@ mod tests {
 
     fn serialized_fake_clip() -> serde_json::Value {
         serde_json::to_value(fake_clip()).unwrap()
+    }
+
+    #[test]
+    fn day_note_models_match_d42() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 19).unwrap();
+        let note = DayNote { date, note: None };
+        assert_eq!(
+            serde_json::to_value(note).unwrap(),
+            json!({ "date": "2026-12-19", "note": null })
+        );
+        let req: PutDayNoteRequest =
+            serde_json::from_value(json!({ "note": "Fake rain" })).unwrap();
+        assert_eq!(req.note, "Fake rain");
+        let req: PutDayEventsRequest =
+            serde_json::from_value(json!({ "event_ids": ["e1"] })).unwrap();
+        assert_eq!(req.event_ids, vec!["e1".to_string()]);
+        let ev = DayEvent {
+            id: "e1".into(),
+            name: "Fake Camp".into(),
+            first_day: date,
+            last_day: date,
+        };
+        assert_eq!(
+            serde_json::to_value(ev).unwrap(),
+            json!({ "id": "e1", "name": "Fake Camp", "first_day": "2026-12-19", "last_day": "2026-12-19" })
+        );
     }
 
     #[test]
