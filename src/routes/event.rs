@@ -8,7 +8,9 @@ use axum::{
 use serde::Serialize;
 
 use crate::models::Event;
-use crate::services::{AppState, EventError, EventInput, EventListItem, EventService};
+use crate::services::{
+    AppState, EventError, EventInput, EventListItem, EventService, EventSummary,
+};
 
 type EventRouteResult<T> = std::result::Result<T, EventRouteError>;
 
@@ -16,6 +18,7 @@ pub fn router(app_state: AppState) -> Router {
     Router::new()
         .route("/", get(list_events))
         .route("/", post(create_event))
+        .route("/{id}/summary", get(event_summary))
         .route("/{id}", put(update_event))
         .route("/{id}", delete(delete_event))
         .with_state(app_state)
@@ -25,6 +28,7 @@ pub fn router(app_state: AppState) -> Router {
 enum EventResponse {
     List(Vec<EventListItem>),
     Event(Event),
+    Summary(EventSummary),
     Created(Event),
     NoContent,
 }
@@ -34,6 +38,7 @@ impl IntoResponse for EventResponse {
         match self {
             Self::List(events) => Json(events).into_response(),
             Self::Event(event) => Json(event).into_response(),
+            Self::Summary(summary) => Json(summary).into_response(),
             Self::Created(event) => (StatusCode::CREATED, Json(event)).into_response(),
             Self::NoContent => StatusCode::NO_CONTENT.into_response(),
         }
@@ -102,6 +107,15 @@ async fn list_events(State(state): State<AppState>) -> EventRouteResult<EventRes
     Ok(EventResponse::List(events))
 }
 
+async fn event_summary(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> EventRouteResult<EventResponse> {
+    let event_service = EventService::new(state.db.clone());
+    let summary = event_service.event_summary(&id).await?;
+    Ok(EventResponse::Summary(summary))
+}
+
 async fn create_event(
     State(state): State<AppState>,
     Json(input): Json<EventInput>,
@@ -133,11 +147,79 @@ async fn delete_event(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::review::events::SpanError;
+    use axum::{
+        body::{to_bytes, Body},
+        http::{Method, Request, StatusCode},
+        response::IntoResponse,
+    };
     use chrono::NaiveDate;
+    use serde_json::{json, Value};
+    use tower::ServiceExt;
+
+    use crate::config::{
+        Config, DatabaseConfig, MediaConfig, MediaSourcePathsConfig, ServerConfig,
+    };
+    use crate::review::day::BoxClipCount;
+    use crate::review::events::SpanError;
+    use crate::services::EventSummaryEvent;
 
     fn day(value: &str) -> NaiveDate {
         NaiveDate::parse_from_str(value, "%Y-%m-%d").expect("valid fake date")
+    }
+
+    fn test_app_state() -> AppState {
+        let database_url = "postgres://fake:fake@127.0.0.1:5432/fake";
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy(database_url)
+            .expect("valid fake database URL");
+
+        AppState {
+            db,
+            config: Config {
+                server: ServerConfig {
+                    host: "127.0.0.1".to_string(),
+                    port: 0,
+                },
+                database: DatabaseConfig {
+                    url: database_url.to_string(),
+                    max_connections: 1,
+                },
+                media: MediaConfig {
+                    media_source_paths_config: MediaSourcePathsConfig {
+                        sources: None,
+                        legacy_string: None,
+                    },
+                    source_paths: Vec::new(),
+                    export_base_path: "./fake-exports".to_string(),
+                    thumbnail_path: "./fake-thumbnails".to_string(),
+                    max_concurrent_tasks: 1,
+                },
+            },
+            scan_status: Default::default(),
+        }
+    }
+
+    fn sample_summary() -> EventSummary {
+        EventSummary {
+            event: EventSummaryEvent {
+                id: "event-1".to_string(),
+                name: "Fake Camp Week".to_string(),
+                first_day: day("2026-07-01"),
+                last_day: day("2026-07-03"),
+            },
+            day_count: 3,
+            days_with_clips: 2,
+            clip_count: 14,
+            unreviewed_count: 3,
+            best_count: 2,
+            thrown_out_count: 1,
+            total_duration_ms: 301_000,
+            boxes: vec![BoxClipCount {
+                id: "box-1".to_string(),
+                name: "Sample Lake Trip".to_string(),
+                count: 9,
+            }],
+        }
     }
 
     #[test]
@@ -199,12 +281,110 @@ mod tests {
             StatusCode::OK
         );
         assert_eq!(
+            EventResponse::Summary(sample_summary())
+                .into_response()
+                .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
             EventResponse::Created(event).into_response().status(),
             StatusCode::CREATED
         );
         assert_eq!(
             EventResponse::NoContent.into_response().status(),
             StatusCode::NO_CONTENT
+        );
+    }
+
+    #[tokio::test]
+    async fn summary_route_is_registered_with_get() {
+        let app = axum::Router::new().nest("/api", crate::routes::api_router(test_app_state()));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/events/event-1/summary")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        // The summary path has GET only. POST reaches its method router
+        // without touching the database, so 405 proves it is registered.
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    }
+
+    #[tokio::test]
+    async fn final_summary_response_has_the_exact_d44_json_shape() {
+        let response = EventResponse::Summary(sample_summary()).into_response();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+
+        assert_eq!(
+            keys,
+            [
+                "best_count",
+                "boxes",
+                "clip_count",
+                "day_count",
+                "days_with_clips",
+                "event",
+                "thrown_out_count",
+                "total_duration_ms",
+                "unreviewed_count",
+            ]
+        );
+        assert_eq!(
+            value,
+            json!({
+                "event": {
+                    "id": "event-1",
+                    "name": "Fake Camp Week",
+                    "first_day": "2026-07-01",
+                    "last_day": "2026-07-03"
+                },
+                "day_count": 3,
+                "days_with_clips": 2,
+                "clip_count": 14,
+                "unreviewed_count": 3,
+                "best_count": 2,
+                "thrown_out_count": 1,
+                "total_duration_ms": 301000,
+                "boxes": [{
+                    "id": "box-1",
+                    "name": "Sample Lake Trip",
+                    "count": 9
+                }]
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn unknown_event_summary_is_http_404() {
+        let response =
+            EventRouteError::from(EventError::NotFound("missing-id".to_string())).into_response();
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(
+            value,
+            json!({
+                "error": {
+                    "message": "Event not found: missing-id",
+                    "code": 404
+                }
+            })
         );
     }
 }
