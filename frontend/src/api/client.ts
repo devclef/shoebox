@@ -132,17 +132,129 @@ export interface ShoeboxUsage {
   name: string;
   description?: string;
   video_count: number;
+  clip_count?: number;
+  best_count?: number;
+  total_duration_ms?: number;
+  newest_day?: string | null;
+}
+
+export interface ExportFilter {
+  box?: string | null;
+  event?: string | null;
+  year?: number | null;
 }
 
 export interface ExportRequest {
-  video_ids: string[];
+  // Exactly one of video_ids or filter is given.
+  video_ids?: string[] | null;
+  filter?: ExportFilter | null;
   project_name: string;
   use_original_files?: boolean;
+  number_by_date?: boolean;
+  notes_file?: boolean;
+  best_only?: boolean;
 }
 
 export interface ExportResponse {
   export_path: string;
   video_count: number;
+  files?: string[];
+  notes_file?: string | null;
+}
+
+export interface NamedRef {
+  id: string;
+  name: string;
+}
+
+export interface CountedRef extends NamedRef {
+  count: number;
+}
+
+export interface Clip extends Video {
+  local_date: string;
+  time_of_day: string;
+  is_best: boolean;
+  reviewed_at: string | null;
+  discarded_at: string | null;
+  hidden_override: boolean;
+  is_short: boolean;
+  boxes: NamedRef[];
+  events: NamedRef[];
+}
+
+export type ReviewState = 'not_started' | 'in_progress' | 'done';
+
+export interface DaySummary {
+  date: string;
+  clip_count: number;
+  unreviewed_count: number;
+  reviewed_count: number;
+  best_count: number;
+  short_count: number;
+  thrown_out_count: number;
+  total_duration_ms: number;
+  events: NamedRef[];
+  has_note: boolean;
+  review_state: ReviewState;
+}
+
+export interface DaysResponse {
+  today: string;
+  window_days: number;
+  new: DaySummary[];
+  older: { day_count: number; clip_count: number; days: DaySummary[] };
+  boxes: (NamedRef & { clip_count: number })[];
+  best_years: number[];
+}
+
+export interface DayDetail {
+  day: DaySummary;
+  note: string | null;
+  clips: Clip[];
+  short_clips: Clip[];
+  thrown_out: Clip[];
+  summary: {
+    reviewed: number;
+    boxed: CountedRef[];
+    best: number;
+    with_note: number;
+    thrown_out: number;
+    still_unreviewed: number;
+  };
+  next_day: string | null;
+  previous_day: string | null;
+}
+
+export interface StripDay {
+  date: string;
+  clip_count: number;
+  unreviewed_count: number;
+  best_count: number;
+  events: NamedRef[];
+  is_around: boolean;
+}
+
+export interface EventSpan extends NamedRef {
+  first_day: string;
+  last_day: string;
+  clip_count?: number;
+}
+
+export interface EventSummary {
+  event: EventSpan;
+  day_count: number;
+  days_with_clips: number;
+  clip_count: number;
+  unreviewed_count: number;
+  best_count: number;
+  thrown_out_count: number;
+  total_duration_ms: number;
+  boxes: CountedRef[];
+}
+
+export interface Settings {
+  short_clip_seconds: number;
 }
 
 export interface ScanResponse {
