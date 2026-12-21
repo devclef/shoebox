@@ -19,6 +19,7 @@ import {
   useToast,
 } from '@chakra-ui/react';
 import { FaSync } from 'react-icons/fa';
+import SettingsPanel from '../components/SettingsPanel';
 
 interface MediaPathConfig {
   path: string;
@@ -217,6 +218,10 @@ const SystemInfoPage: React.FC = () => {
         <Text mt={2} fontSize="sm" color="gray.600">
           Rescans existing library to capture any new metadata or fields that have been added
         </Text>
+      </Box>
+
+      <Box mt={10}>
+        <SettingsPanel />
       </Box>
     </Box>
   );
