@@ -13,6 +13,31 @@ export interface ThisDayProps {
   onSelect: (clipId: string) => void;
 }
 
+export interface TileState {
+  isCurrent: boolean;
+  isReviewed: boolean;
+  label: string;
+}
+
+/** What one thumbnail shows: current marker, check icon and aria-label. */
+export function tileState(
+  clip: Pick<Clip, 'id' | 'file_name'>,
+  currentClipId: string | undefined,
+  reviewedIds: ReadonlySet<string>,
+): TileState {
+  const isReviewed = reviewedIds.has(clip.id);
+  return {
+    isCurrent: clip.id === currentClipId,
+    isReviewed,
+    label: isReviewed ? `${clip.file_name}, reviewed` : clip.file_name,
+  };
+}
+
+/** Clip id to select for a click or key press; only click and Enter select. */
+export function selectionFor(clipId: string, key?: string): string | undefined {
+  return key === undefined || key === 'Enter' ? clipId : undefined;
+}
+
 /** Horizontal, scrollable strip of the day's clip thumbnails (R3.3). */
 export function ThisDay({ clips, currentClipId, reviewedIds, onSelect }: ThisDayProps) {
   return (
@@ -27,8 +52,7 @@ export function ThisDay({ clips, currentClipId, reviewedIds, onSelect }: ThisDay
       aria-label="Clips this day"
     >
       {clips.map((clip) => {
-        const isCurrent = clip.id === currentClipId;
-        const isReviewed = reviewedIds.has(clip.id);
+        const { isCurrent, isReviewed, label } = tileState(clip, currentClipId, reviewedIds);
         return (
           <Box as="li" key={clip.id} flexShrink={0}>
             <Box
@@ -49,11 +73,16 @@ export function ThisDay({ clips, currentClipId, reviewedIds, onSelect }: ThisDay
               outlineColor={isCurrent ? 'accent.500' : undefined}
               outlineOffset="1px"
               _focusVisible={{ boxShadow: 'outline' }}
-              aria-label={
-                isReviewed ? `${clip.file_name}, reviewed` : clip.file_name
-              }
+              aria-label={label}
               aria-current={isCurrent ? 'true' : undefined}
               onClick={() => onSelect(clip.id)}
+              onKeyDown={(e: React.KeyboardEvent) => {
+                const id = selectionFor(clip.id, e.key);
+                if (id !== undefined) {
+                  e.preventDefault();
+                  onSelect(id);
+                }
+              }}
             >
               {clip.thumbnail_path && (
                 <Image src={clip.thumbnail_path} alt="" w="100%" h="100%" objectFit="cover" />
