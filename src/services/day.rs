@@ -118,6 +118,8 @@ impl DayAggregate {
 /// Load Home's days list using the generated `videos.local_date` column
 /// (D2.2, D4.2.1). `today` is supplied by the route so tests and the browser's
 /// local date agree.
+// Removed when the /api/days route calls get_days in the next step.
+#[allow(dead_code)]
 pub async fn get_days(db: &Pool<Postgres>, today: NaiveDate) -> Result<DaysResponse> {
     let settings = get_settings(db).await?;
     let short_clip_seconds = i64::from(settings.short_clip_seconds);
