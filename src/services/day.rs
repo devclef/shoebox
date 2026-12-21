@@ -1,21 +1,28 @@
 //! Days-list queries and the D4.2.1 response shape.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, Pool, Postgres};
 
 use crate::error::Result;
-use crate::models::Event;
-use crate::review::day::{split_piles, DaySummary, Piles};
+use crate::models::{BoxRef, Clip, Event, EventRef};
+use crate::review::day::{
+    day_summary, next_day_in_pile, previous_day_in_pile, sort_clips_oldest_first, split_piles,
+    time_of_day, ClipSortKey, DaySummary, DaySummaryCounts, Piles,
+};
 use crate::review::events::events_for_day;
+use crate::review::short::{is_short, split_short};
 use crate::review::state::review_state;
 use crate::services::settings::get_settings;
 
 /// R2.7: the Home window is fixed at fourteen days, including today.
 pub const DAYS_WINDOW_DAYS: u32 = 14;
 
+// D4.2.2 also needs days whose clips are all thrown out, so there is no
+// HAVING filter here. Home's `split_piles` still leaves those days out
+// because they have no unreviewed clips.
 const DAY_AGGREGATES_SQL: &str = "SELECT local_date,
         COUNT(*) FILTER (WHERE discarded_at IS NULL) AS clip_count,
         COUNT(*) FILTER (WHERE discarded_at IS NULL AND reviewed_at IS NULL)
@@ -35,8 +42,22 @@ const DAY_AGGREGATES_SQL: &str = "SELECT local_date,
             AS total_duration_ms
      FROM videos
      GROUP BY local_date
-     HAVING COUNT(*) FILTER (WHERE discarded_at IS NULL) > 0
      ORDER BY local_date DESC";
+
+const DAY_CLIPS_SQL: &str = "SELECT id, file_name, title, description, created_date, duration,
+        thumbnail_path, original_file_path, rating, local_date, is_best, reviewed_at,
+        discarded_at, hidden_override, created_at
+     FROM videos
+     WHERE local_date = $1";
+
+const DAY_CLIP_BOXES_SQL: &str = "SELECT vs.video_id, s.id, s.name
+     FROM video_shoeboxes vs
+     JOIN shoeboxes s ON s.id = vs.shoebox_id
+     JOIN videos v ON v.id = vs.video_id
+     WHERE v.local_date = $1
+     ORDER BY s.name, s.id";
+
+const DAY_NOTE_SQL: &str = "SELECT note FROM day_notes WHERE local_date = $1";
 
 const EVENTS_SQL: &str = "SELECT id, name, first_day, last_day, created_at, updated_at FROM events";
 
@@ -82,6 +103,19 @@ pub struct DaysResponse {
     pub best_years: Vec<i32>,
 }
 
+/// The response of `GET /api/days/{date}` (D4.2.2).
+#[derive(Debug, Clone, Serialize)]
+pub struct DayDetail {
+    pub day: DaySummary,
+    pub note: Option<String>,
+    pub clips: Vec<Clip>,
+    pub short_clips: Vec<Clip>,
+    pub thrown_out: Vec<Clip>,
+    pub summary: DaySummaryCounts,
+    pub next_day: Option<NaiveDate>,
+    pub previous_day: Option<NaiveDate>,
+}
+
 /// One grouped row from `videos`. All counts except `thrown_out_count` leave
 /// thrown-out clips out; short clips stay in `unreviewed_count` (R2.1, R7.2).
 #[derive(Debug, Clone, FromRow)]
@@ -115,23 +149,75 @@ impl DayAggregate {
     }
 }
 
+/// A `videos` row of one day. `created_at` is not in the D4.1 clip shape, but
+/// it is the second D2.2 sort key.
+#[derive(Debug, Clone, FromRow)]
+struct DayClipRow {
+    id: String,
+    file_name: String,
+    title: Option<String>,
+    description: Option<String>,
+    created_date: Option<String>,
+    duration: Option<i64>,
+    thumbnail_path: Option<String>,
+    original_file_path: Option<String>,
+    rating: Option<i32>,
+    local_date: NaiveDate,
+    is_best: bool,
+    reviewed_at: Option<DateTime<Utc>>,
+    discarded_at: Option<DateTime<Utc>>,
+    hidden_override: bool,
+    created_at: NaiveDateTime,
+}
+
+impl DayClipRow {
+    fn into_clip(
+        self,
+        short_clip_seconds: u32,
+        boxes: Vec<BoxRef>,
+        events: &[EventRef],
+    ) -> Clip {
+        let time_of_day = time_of_day(self.created_date.as_deref());
+        let is_short = is_short(self.duration, short_clip_seconds, self.hidden_override);
+
+        Clip {
+            id: self.id,
+            file_name: self.file_name,
+            title: self.title,
+            description: self.description,
+            created_date: self.created_date,
+            duration: self.duration,
+            thumbnail_path: self.thumbnail_path,
+            original_file_path: self.original_file_path,
+            rating: self.rating,
+            local_date: self.local_date,
+            time_of_day,
+            is_best: self.is_best,
+            reviewed_at: self.reviewed_at,
+            discarded_at: self.discarded_at,
+            hidden_override: self.hidden_override,
+            is_short,
+            boxes,
+            events: events.to_vec(),
+        }
+    }
+}
+
+#[derive(Debug, FromRow)]
+struct DayClipBoxRow {
+    video_id: String,
+    id: String,
+    name: String,
+}
+
 /// Load Home's days list using the generated `videos.local_date` column
 /// (D2.2, D4.2.1). `today` is supplied by the route so tests and the browser's
 /// local date agree.
 pub async fn get_days(db: &Pool<Postgres>, today: NaiveDate) -> Result<DaysResponse> {
     let settings = get_settings(db).await?;
-    let short_clip_seconds = i64::from(settings.short_clip_seconds);
-
-    let aggregates = sqlx::query_as::<_, DayAggregate>(DAY_AGGREGATES_SQL)
-        .bind(short_clip_seconds)
-        .fetch_all(db)
-        .await?;
-    let events = sqlx::query_as::<_, Event>(EVENTS_SQL).fetch_all(db).await?;
-    let note_days: HashSet<NaiveDate> = sqlx::query_scalar::<_, NaiveDate>(NOTE_DAYS_SQL)
-        .fetch_all(db)
-        .await?
-        .into_iter()
-        .collect();
+    let events = load_events(db).await?;
+    let note_days = load_note_days(db).await?;
+    let days = load_day_summaries(db, settings.short_clip_seconds, &events, &note_days).await?;
     let boxes = sqlx::query_as::<_, BoxSummary>(BOX_COUNTS_SQL)
         .fetch_all(db)
         .await?;
@@ -139,12 +225,159 @@ pub async fn get_days(db: &Pool<Postgres>, today: NaiveDate) -> Result<DaysRespo
         .fetch_all(db)
         .await?;
 
-    let days: Vec<DaySummary> = aggregates
-        .into_iter()
-        .map(|aggregate| aggregate.into_summary(&events, &note_days))
-        .collect();
-
     Ok(build_response(today, days, boxes, best_years))
+}
+
+/// Load one day's watch flow and end-of-day data (D4.2.2). A date with no
+/// clips at all returns a zero day summary and empty lists. A date whose clips
+/// are all thrown out still returns them in `thrown_out`.
+pub async fn get_day(
+    db: &Pool<Postgres>,
+    date: NaiveDate,
+    today: NaiveDate,
+) -> Result<DayDetail> {
+    let settings = get_settings(db).await?;
+    let events = load_events(db).await?;
+    let note_days = load_note_days(db).await?;
+    let days = load_day_summaries(db, settings.short_clip_seconds, &events, &note_days).await?;
+    let note = sqlx::query_scalar::<_, String>(DAY_NOTE_SQL)
+        .bind(date)
+        .fetch_optional(db)
+        .await?;
+    let day = days
+        .iter()
+        .find(|day| day.date == date)
+        .cloned()
+        .unwrap_or_else(|| empty_day(date, &events, &note_days));
+    let clips = load_day_clips(db, date, settings.short_clip_seconds, &events).await?;
+
+    Ok(build_day_detail(day, note, clips, &days, today))
+}
+
+/// D4.2.2: assemble the response from already-loaded values, so the shape can
+/// be tested without a database. `clips` must be oldest first; `split_short`
+/// keeps that order in both lists.
+pub fn build_day_detail(
+    day: DaySummary,
+    note: Option<String>,
+    clips: Vec<Clip>,
+    days: &[DaySummary],
+    today: NaiveDate,
+) -> DayDetail {
+    let summary = day_summary(&clips);
+    let (thrown_out, kept): (Vec<Clip>, Vec<Clip>) = clips
+        .into_iter()
+        .partition(|clip| clip.discarded_at.is_some());
+    let (clips, short_clips) = split_short(kept);
+    let next_day = next_day_in_pile(days, day.date, today, DAYS_WINDOW_DAYS);
+    let previous_day = previous_day_in_pile(days, day.date, today, DAYS_WINDOW_DAYS);
+
+    DayDetail {
+        day,
+        note,
+        clips,
+        short_clips,
+        thrown_out,
+        summary,
+        next_day,
+        previous_day,
+    }
+}
+
+async fn load_events(db: &Pool<Postgres>) -> Result<Vec<Event>> {
+    Ok(sqlx::query_as::<_, Event>(EVENTS_SQL).fetch_all(db).await?)
+}
+
+async fn load_note_days(db: &Pool<Postgres>) -> Result<HashSet<NaiveDate>> {
+    Ok(sqlx::query_scalar::<_, NaiveDate>(NOTE_DAYS_SQL)
+        .fetch_all(db)
+        .await?
+        .into_iter()
+        .collect())
+}
+
+async fn load_day_summaries(
+    db: &Pool<Postgres>,
+    short_clip_seconds: u32,
+    events: &[Event],
+    note_days: &HashSet<NaiveDate>,
+) -> Result<Vec<DaySummary>> {
+    let aggregates = sqlx::query_as::<_, DayAggregate>(DAY_AGGREGATES_SQL)
+        .bind(i64::from(short_clip_seconds))
+        .fetch_all(db)
+        .await?;
+
+    Ok(aggregates
+        .into_iter()
+        .map(|aggregate| aggregate.into_summary(events, note_days))
+        .collect())
+}
+
+/// Load one day's clips with their Boxes and Events, oldest first. The
+/// `is_short` flag uses the current setting (D4.1, D5.4).
+async fn load_day_clips(
+    db: &Pool<Postgres>,
+    date: NaiveDate,
+    short_clip_seconds: u32,
+    events: &[Event],
+) -> Result<Vec<Clip>> {
+    let mut rows = sqlx::query_as::<_, DayClipRow>(DAY_CLIPS_SQL)
+        .bind(date)
+        .fetch_all(db)
+        .await?;
+    sort_clips_oldest_first(&mut rows, |row| {
+        ClipSortKey::new(
+            row.created_date.clone(),
+            row.created_at,
+            row.file_name.clone(),
+        )
+    });
+
+    let mut boxes_by_clip: HashMap<String, Vec<BoxRef>> = HashMap::new();
+    let box_rows = sqlx::query_as::<_, DayClipBoxRow>(DAY_CLIP_BOXES_SQL)
+        .bind(date)
+        .fetch_all(db)
+        .await?;
+    for row in box_rows {
+        boxes_by_clip
+            .entry(row.video_id)
+            .or_default()
+            .push(BoxRef {
+                id: row.id,
+                name: row.name,
+            });
+    }
+
+    let day_events = events_for_day(events, date);
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let boxes = boxes_by_clip.remove(&row.id).unwrap_or_default();
+            row.into_clip(short_clip_seconds, boxes, &day_events)
+        })
+        .collect())
+}
+
+/// A day with no clips at all still has a date, any Events spanning it and
+/// whether a Note exists (D4.2.2).
+fn empty_day(
+    date: NaiveDate,
+    events: &[Event],
+    note_days: &HashSet<NaiveDate>,
+) -> DaySummary {
+    DaySummary {
+        date,
+        clip_count: 0,
+        unreviewed_count: 0,
+        reviewed_count: 0,
+        best_count: 0,
+        short_count: 0,
+        thrown_out_count: 0,
+        total_duration_ms: 0,
+        events: events_for_day(events, date),
+        has_note: note_days.contains(&date),
+        review_state: review_state(0, 0, 0),
+    }
 }
 
 /// Split mapped days into the two piles and add the older totals (D4.2.1).

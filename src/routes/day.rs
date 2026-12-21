@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Query, State},
+    extract::{Path, Query, State},
     routing::get,
     Json, Router,
 };
@@ -7,12 +7,13 @@ use chrono::{Local, NaiveDate};
 use serde::Deserialize;
 
 use crate::error::{AppError, Result};
-use crate::services::day::{get_days, DaysResponse};
+use crate::services::day::{get_day as get_day_detail, get_days, DayDetail, DaysResponse};
 use crate::services::AppState;
 
 pub fn router(app_state: AppState) -> Router {
     Router::new()
         .route("/", get(list_days))
+        .route("/{date}", get(day_detail))
         .with_state(app_state)
 }
 
@@ -29,6 +30,18 @@ async fn list_days(
     Ok(Json(get_days(&state.db, today).await?))
 }
 
+/// D4.2.2: one day's watch flow and end-of-day data. Both the path date and
+/// the optional `today` are strict `YYYY-MM-DD` dates.
+async fn day_detail(
+    State(state): State<AppState>,
+    Path(date): Path<String>,
+    Query(query): Query<DaysQuery>,
+) -> Result<Json<DayDetail>> {
+    let date = parse_day(&date)?;
+    let today = resolve_today(query.today.as_deref())?;
+    Ok(Json(get_day_detail(&state.db, date, today).await?))
+}
+
 /// Resolve the optional `today` query parameter. Without it, Home uses the
 /// server's local date (D4.2.1).
 fn resolve_today(value: Option<&str>) -> Result<NaiveDate> {
@@ -41,6 +54,14 @@ fn resolve_today(value: Option<&str>) -> Result<NaiveDate> {
 /// Parse exactly `YYYY-MM-DD`. `NaiveDate`'s parser alone accepts non-padded
 /// month and day values, so the shape is checked before the calendar date.
 fn parse_today(value: &str) -> Result<NaiveDate> {
+    parse_date(value).ok_or_else(invalid_today)
+}
+
+fn parse_day(value: &str) -> Result<NaiveDate> {
+    parse_date(value).ok_or_else(invalid_day)
+}
+
+fn parse_date(value: &str) -> Option<NaiveDate> {
     let bytes = value.as_bytes();
     let has_exact_shape = bytes.len() == 10
         && bytes[..4].iter().all(u8::is_ascii_digit)
@@ -50,19 +71,29 @@ fn parse_today(value: &str) -> Result<NaiveDate> {
         && bytes[8..10].iter().all(u8::is_ascii_digit);
 
     if !has_exact_shape {
-        return Err(invalid_today());
+        return None;
     }
 
-    let date = NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| invalid_today())?;
+    let date = NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()?;
     if date.format("%Y-%m-%d").to_string() != value {
-        return Err(invalid_today());
+        return None;
     }
 
-    Ok(date)
+    Some(date)
 }
 
 fn invalid_today() -> AppError {
-    AppError::BadRequest("today must be a real date in YYYY-MM-DD format".to_string())
+    invalid_date("today")
+}
+
+fn invalid_day() -> AppError {
+    invalid_date("date")
+}
+
+fn invalid_date(field: &str) -> AppError {
+    AppError::BadRequest(format!(
+        "{field} must be a real date in YYYY-MM-DD format"
+    ))
 }
 
 #[cfg(test)]
