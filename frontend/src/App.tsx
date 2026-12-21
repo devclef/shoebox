@@ -12,6 +12,8 @@ import SystemInfoPage from './pages/SystemInfoPage';
 import RatedVideosTimelinePage from './pages/RatedVideosTimelinePage';
 import BulkEditPage from './pages/BulkEditPage';
 import MissingVideosPage from './pages/MissingVideosPage';
+import BoxesPage from './pages/BoxesPage';
+import BoxPage from './pages/BoxPage';
 
 /*
  * Global CSS for native form controls (<select>, <option>, <datalist>) in dark mode.
@@ -46,6 +48,8 @@ const App: React.FC = () => {
           <Route path="/missing" element={<MissingVideosPage />} />
           <Route path="/system" element={<SystemInfoPage />} />
           <Route path="/timeline" element={<RatedVideosTimelinePage />} />
+          <Route path="/boxes" element={<BoxesPage />} />
+          <Route path="/boxes/:id" element={<BoxPage />} />
         </Routes>
       </Layout>
     </Box>

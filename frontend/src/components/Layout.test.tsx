@@ -46,7 +46,7 @@ describe('Layout nav', () => {
   it('keeps the primary links top-level, not in the More items', () => {
     const more = [...moreNavItems, ...moreNavFooterItems].map((i) => i.to);
     const primary = primaryNavItems.map((i) => i.to);
-    expect(primary).toEqual(['/', '/unreviewed', '/timeline']);
+    expect(primary).toEqual(['/', '/boxes', '/unreviewed', '/timeline']);
     expect(primary.some((p) => more.includes(p))).toBe(false);
     const html = render();
     expect(html.indexOf('href="/timeline"')).toBeLessThan(html.indexOf('aria-label="More"'));
@@ -69,5 +69,16 @@ describe('Layout drawer', () => {
     const divider = html.indexOf('<hr');
     expect(divider).toBeGreaterThan(html.indexOf('href="/system"'));
     expect(divider).toBeLessThan(html.indexOf('href="/export"'));
+  });
+
+  it('lists the Boxes link in the drawer', () => {
+    const html = renderToStaticMarkup(
+      <ChakraProvider>
+        <MemoryRouter>
+          <DrawerNavList pathname="/" />
+        </MemoryRouter>
+      </ChakraProvider>
+    );
+    expect(html).toContain('href="/boxes"');
   });
 });
