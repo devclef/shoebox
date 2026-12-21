@@ -114,11 +114,6 @@ export interface LocationUsage {
   video_count: number;
 }
 
-export interface EventUsage {
-  name: string;
-  video_count: number;
-}
-
 export interface Shoebox {
   id: string;
   name: string;
@@ -491,35 +486,6 @@ export const locationApi = {
   // Delete a location
   deleteLocation: async (location: string): Promise<number> => {
     const response = await apiClient.delete(`/locations/${encodeURIComponent(location)}`);
-    return response.data;
-  },
-};
-
-export const eventApi = {
-  // Get all events
-  getEvents: async (): Promise<string[]> => {
-    const response = await apiClient.get('/events');
-    return response.data;
-  },
-
-  // Get event usage statistics
-  getEventUsage: async (): Promise<EventUsage[]> => {
-    const response = await apiClient.get('/events/usage');
-    return response.data;
-  },
-
-  // Update an event
-  updateEvent: async (oldEvent: string, newEvent: string): Promise<number> => {
-    const response = await apiClient.post('/events/update', {
-      old_event: oldEvent,
-      new_event: newEvent
-    });
-    return response.data;
-  },
-
-  // Delete an event
-  deleteEvent: async (event: string): Promise<number> => {
-    const response = await apiClient.delete(`/events/${encodeURIComponent(event)}`);
     return response.data;
   },
 };
