@@ -9,11 +9,13 @@ pub struct Person {
     pub created_at: chrono::NaiveDateTime,
 }
 
+#[allow(dead_code)] // people routes removed; person service API kept
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreatePersonDto {
     pub name: String,
 }
 
+#[allow(dead_code)] // people routes removed; person service API kept
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersonUsage {
     pub id: String,
@@ -22,6 +24,7 @@ pub struct PersonUsage {
 }
 
 impl Person {
+    #[allow(dead_code)] // people routes removed; person service API kept
     pub fn new(name: String) -> Self {
         Self {
             id: Uuid::new_v4().to_string(),
