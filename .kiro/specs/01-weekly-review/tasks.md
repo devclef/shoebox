@@ -171,7 +171,7 @@ API it calls.
     - All filter values reach SQL as bound parameters, never by string formatting (reviewer checks).
   - _Requirements: R1.6, R5.2, R6.1, R6.2_
 
-- [ ] 13. Stop writing rating, people and event, and remove the people routes
+- [x] 13. Stop writing rating, people and event, and remove the people routes
   - Agent: `backend-dev` · Depends on: 12
   - Scope: `src/models/video.rs`, `src/services/video.rs`, `src/routes/video.rs`, `src/routes/mod.rs`, `src/routes/person.rs`
   - Design: D2.6 Rust models, D4.5 Settings, shoeboxes and video list, D9. What is removed
