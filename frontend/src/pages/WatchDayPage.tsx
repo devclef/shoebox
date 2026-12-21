@@ -11,6 +11,7 @@ import {
 } from '../api/client';
 import { AroundThisDay } from '../components/watch/AroundThisDay';
 import { ControlColumn } from '../components/watch/ControlColumn';
+import { ThisDay } from '../components/watch/ThisDay';
 import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPlayer';
 import { nextSlots } from '../review/boxSlots';
 import {
@@ -390,10 +391,23 @@ const WatchDayPage: React.FC = () => {
     .map((id) => allBoxes.find((b) => b.id === id))
     .filter((b): b is Shoebox => b !== undefined);
 
+  const reviewedIds = new Set(clips.filter((c) => c.reviewed_at).map((c) => c.id));
+  const selectClip = (clipId: string) => {
+    if (!canRun(busy.current, saving)) return;
+    const target = clips.findIndex((c) => c.id === clipId);
+    if (target >= 0 && target !== index) goTo(target);
+  };
+
   return (
     <Box p={4}>
       {status}
       {strip}
+      <ThisDay
+        clips={clips}
+        currentClipId={clip.id}
+        reviewedIds={reviewedIds}
+        onSelect={selectClip}
+      />
       <SimpleGrid columns={{ base: 1, lg: 3 }} spacing={4}>
         <Box gridColumn={{ lg: 'span 2' }}>
           <VideoPlayer
