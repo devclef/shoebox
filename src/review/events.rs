@@ -182,6 +182,93 @@ pub fn migration_event_spans(clips: &[(String, NaiveDate)]) -> Vec<(String, Naiv
         .collect()
 }
 
+/// One span change that `apply_day_events` wants made. Nothing is applied here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpanChange<'a> {
+    pub event_id: &'a str,
+    pub first_day: NaiveDate,
+    pub last_day: NaiveDate,
+}
+
+/// Why a day's Event list cannot be applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DayEventsError {
+    /// Listed ids that match no Event (maps to a 4xx not-found/bad request).
+    UnknownIds(Vec<String>),
+    /// 409: dropping the Event would split its span or empty it.
+    Conflict { event_id: String, reason: String },
+}
+
+impl std::fmt::Display for DayEventsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DayEventsError::UnknownIds(ids) => write!(f, "unknown event ids: {}", ids.join(", ")),
+            DayEventsError::Conflict { event_id, reason } => {
+                write!(f, "event {event_id} cannot leave the day: {reason}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for DayEventsError {}
+
+/// D4.2.4: plan the span changes that make `day` belong to exactly the
+/// listed Events. A listed Event is widened to cover the day. An unlisted
+/// Event that holds the day is narrowed when the day is its first or last
+/// day. A day strictly inside an unlisted span, or a one-day unlisted Event,
+/// is a conflict. Unknown ids are an error. The plan has only changed spans.
+pub fn apply_day_events<'a>(
+    day: NaiveDate,
+    events: &'a [Event],
+    listed_ids: &[String],
+) -> Result<Vec<SpanChange<'a>>, DayEventsError> {
+    let unknown: Vec<String> = listed_ids
+        .iter()
+        .filter(|id| !events.iter().any(|event| &event.id == *id))
+        .cloned()
+        .collect();
+    if !unknown.is_empty() {
+        return Err(DayEventsError::UnknownIds(unknown));
+    }
+
+    let mut plan = Vec::new();
+    for event in events {
+        let listed = listed_ids.contains(&event.id);
+        let conflict = |reason: &str| DayEventsError::Conflict {
+            event_id: event.id.clone(),
+            reason: reason.to_string(),
+        };
+
+        if listed {
+            if event_contains(event, day) {
+                continue;
+            }
+            plan.push(SpanChange {
+                event_id: &event.id,
+                first_day: event.first_day.min(day),
+                last_day: event.last_day.max(day),
+            });
+        } else if event_contains(event, day) {
+            if event.first_day == event.last_day {
+                return Err(conflict("it is a one-day Event"));
+            }
+            let (first_day, last_day) = if day == event.first_day {
+                (day.succ_opt().expect("date in range"), event.last_day)
+            } else if day == event.last_day {
+                (event.first_day, day.pred_opt().expect("date in range"))
+            } else {
+                return Err(conflict("the day is inside its span"));
+            };
+            plan.push(SpanChange {
+                event_id: &event.id,
+                first_day,
+                last_day,
+            });
+        }
+    }
+    Ok(plan)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -495,5 +582,93 @@ mod tests {
                 day("2025-07-03"),
             )]
         );
+    }
+
+    fn ids(values: &[&str]) -> Vec<String> {
+        values.iter().map(|v| v.to_string()).collect()
+    }
+
+    #[test]
+    fn apply_day_events_widens_a_listed_event_after_its_span() {
+        let events = [event("e1", "Fake Camp", "2025-07-01", "2025-07-03")];
+        let plan = apply_day_events(day("2025-07-05"), &events, &ids(&["e1"])).unwrap();
+        assert_eq!(
+            plan,
+            vec![SpanChange {
+                event_id: "e1",
+                first_day: day("2025-07-01"),
+                last_day: day("2025-07-05")
+            }]
+        );
+    }
+
+    #[test]
+    fn apply_day_events_widens_a_listed_event_before_its_span() {
+        let events = [event("e1", "Fake Camp", "2025-07-03", "2025-07-04")];
+        let plan = apply_day_events(day("2025-07-01"), &events, &ids(&["e1"])).unwrap();
+        assert_eq!(plan[0].first_day, day("2025-07-01"));
+        assert_eq!(plan[0].last_day, day("2025-07-04"));
+    }
+
+    #[test]
+    fn apply_day_events_leaves_a_listed_event_that_already_holds_the_day() {
+        let events = [event("e1", "Fake Camp", "2025-07-01", "2025-07-03")];
+        let plan = apply_day_events(day("2025-07-02"), &events, &ids(&["e1"])).unwrap();
+        assert!(plan.is_empty());
+    }
+
+    #[test]
+    fn apply_day_events_narrows_an_unlisted_event_at_its_first_day() {
+        let events = [event("e1", "Fake Camp", "2025-07-01", "2025-07-03")];
+        let plan = apply_day_events(day("2025-07-01"), &events, &[]).unwrap();
+        assert_eq!(
+            plan,
+            vec![SpanChange {
+                event_id: "e1",
+                first_day: day("2025-07-02"),
+                last_day: day("2025-07-03")
+            }]
+        );
+    }
+
+    #[test]
+    fn apply_day_events_narrows_an_unlisted_event_at_its_last_day() {
+        let events = [event("e1", "Fake Camp", "2025-07-01", "2025-07-03")];
+        let plan = apply_day_events(day("2025-07-03"), &events, &[]).unwrap();
+        assert_eq!(
+            plan,
+            vec![SpanChange {
+                event_id: "e1",
+                first_day: day("2025-07-01"),
+                last_day: day("2025-07-02")
+            }]
+        );
+    }
+
+    #[test]
+    fn apply_day_events_conflicts_for_a_day_inside_an_unlisted_span() {
+        let events = [event("e1", "Fake Camp", "2025-07-01", "2025-07-03")];
+        let err = apply_day_events(day("2025-07-02"), &events, &[]).unwrap_err();
+        assert!(matches!(err, DayEventsError::Conflict { ref event_id, .. } if event_id == "e1"));
+    }
+
+    #[test]
+    fn apply_day_events_conflicts_for_an_unlisted_one_day_event() {
+        let events = [event("e1", "Test Party", "2025-07-02", "2025-07-02")];
+        let err = apply_day_events(day("2025-07-02"), &events, &[]).unwrap_err();
+        assert!(matches!(err, DayEventsError::Conflict { ref event_id, .. } if event_id == "e1"));
+    }
+
+    #[test]
+    fn apply_day_events_rejects_unknown_ids() {
+        let events = [event("e1", "Fake Camp", "2025-07-01", "2025-07-03")];
+        let err = apply_day_events(day("2025-07-02"), &events, &ids(&["e1", "nope"])).unwrap_err();
+        assert_eq!(err, DayEventsError::UnknownIds(ids(&["nope"])));
+    }
+
+    #[test]
+    fn apply_day_events_ignores_unlisted_events_away_from_the_day() {
+        let events = [event("e1", "Fake Camp", "2025-07-01", "2025-07-03")];
+        assert!(apply_day_events(day("2025-08-01"), &events, &[]).unwrap().is_empty());
     }
 }

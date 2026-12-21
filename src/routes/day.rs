@@ -1,15 +1,17 @@
 use axum::{
     extract::{Path, Query, State},
-    routing::get,
+    routing::{get, put},
     Json, Router,
 };
 use chrono::{Local, NaiveDate};
 use serde::Deserialize;
 
 use crate::error::{AppError, Result};
+use crate::models::{DayNote, PutDayEventsRequest, PutDayEventsResponse, PutDayNoteRequest};
 use crate::review::strip::StripResponse;
 use crate::services::day::{
-    get_day as get_day_detail, get_days, get_strip, DayDetail, DaysResponse,
+    get_day as get_day_detail, get_days, get_strip, put_day_events, put_day_note, DayDetail,
+    DaysResponse,
 };
 use crate::services::AppState;
 
@@ -24,6 +26,8 @@ pub fn router(app_state: AppState) -> Router {
         // Static route before the `/{date}` parameter route (D4.2.3).
         .route("/strip", get(strip))
         .route("/{date}", get(day_detail))
+        .route("/{date}/events", put(put_events))
+        .route("/{date}/note", put(put_note))
         .with_state(app_state)
 }
 
@@ -91,6 +95,27 @@ fn parse_strip_days(value: Option<&str>) -> Result<u32> {
             "days must be a whole number from {MIN_STRIP_DAYS} to {MAX_STRIP_DAYS}"
         ))),
     }
+}
+
+/// D4.2.4: replace the Events a day belongs to. 404 for unknown ids and 409
+/// for overlaps; both change nothing.
+async fn put_events(
+    State(state): State<AppState>,
+    Path(date): Path<String>,
+    Json(body): Json<PutDayEventsRequest>,
+) -> Result<Json<PutDayEventsResponse>> {
+    let date = parse_day(&date)?;
+    Ok(Json(put_day_events(&state.db, date, &body.event_ids).await?))
+}
+
+/// D4.2.5: save or clear the day's note. 400 over 10,000 characters.
+async fn put_note(
+    State(state): State<AppState>,
+    Path(date): Path<String>,
+    Json(body): Json<PutDayNoteRequest>,
+) -> Result<Json<DayNote>> {
+    let date = parse_day(&date)?;
+    Ok(Json(put_day_note(&state.db, date, &body.note).await?))
 }
 
 /// Resolve the optional `today` query parameter. Without it, Home uses the
@@ -641,6 +666,48 @@ mod tests {
             let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
             let value: Value = serde_json::from_slice(&body).unwrap();
             assert_eq!(value["error"]["code"], json!(400), "{uri}");
+        }
+    }
+
+    #[tokio::test]
+    async fn put_routes_reject_a_bad_date_with_400_before_the_database() {
+        for (suffix, body) in [
+            ("events", r#"{"event_ids":[]}"#),
+            ("note", r#"{"note":"x"}"#),
+        ] {
+            let app =
+                axum::Router::new().nest("/api", crate::routes::api_router(test_app_state()));
+            let response = app
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PUT)
+                        .uri(format!("/api/days/2026-02-30/{suffix}"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(body))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{suffix}");
+        }
+    }
+
+    #[tokio::test]
+    async fn put_routes_are_registered_with_put_only() {
+        for suffix in ["events", "note"] {
+            let app =
+                axum::Router::new().nest("/api", crate::routes::api_router(test_app_state()));
+            let response = app
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri(format!("/api/days/2026-12-20/{suffix}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{suffix}");
         }
     }
 

@@ -137,7 +137,7 @@ API it calls.
     - `review::events::bracket_totals` sums only days inside the span (unit test with days before, inside and after).
   - _Requirements: R1.3, R1.10, R3.3_
 
-- [ ] 10. Add the day Events and day note routes
+- [x] 10. Add the day Events and day note routes
   - Agent: `backend-dev` · Depends on: 7
   - Scope: `src/review/events.rs`, `src/services/day.rs`, `src/routes/day.rs`, `src/models/review.rs`
   - Design: D2.4 `day_notes` table, D4.2.4 `PUT /api/days/{date}/events`, D4.2.5 `PUT /api/days/{date}/note`, D5.3 `src/review/events.rs`

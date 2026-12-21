@@ -23,6 +23,10 @@ pub enum AppError {
     #[error("Bad request: {0}")]
     BadRequest(String),
 
+    #[error("Conflict: {0}")]
+    #[allow(dead_code)] // raised by put_day_events until the routes land
+    Conflict(String),
+
     #[error("Unauthorized: {0}")]
     #[allow(dead_code)]
     Unauthorized(String),
@@ -45,6 +49,7 @@ impl IntoResponse for AppError {
             AppError::FFmpeg(ref e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
             AppError::NotFound(ref e) => (StatusCode::NOT_FOUND, e.to_string()),
             AppError::BadRequest(ref e) => (StatusCode::BAD_REQUEST, e.to_string()),
+            AppError::Conflict(ref e) => (StatusCode::CONFLICT, e.to_string()),
             AppError::Unauthorized(ref e) => (StatusCode::UNAUTHORIZED, e.to_string()),
             AppError::InternalServerError(ref e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
             AppError::ConfigError(ref e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),

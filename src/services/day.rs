@@ -6,13 +6,13 @@ use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, Pool, Postgres};
 
-use crate::error::Result;
-use crate::models::{BoxRef, Clip, Event, EventRef};
+use crate::error::{AppError, Result};
+use crate::models::{BoxRef, Clip, DayEvent, DayNote, Event, EventRef, PutDayEventsResponse};
 use crate::review::day::{
     day_summary, next_day_in_pile, previous_day_in_pile, sort_clips_oldest_first, split_piles,
     time_of_day, ClipSortKey, DaySummary, DaySummaryCounts, Piles,
 };
-use crate::review::events::{events_for_day, DayStats};
+use crate::review::events::{apply_day_events, events_for_day, DayEventsError, DayStats};
 use crate::review::short::{is_short, split_short};
 use crate::review::state::review_state;
 use crate::review::strip::{build_strip, StripResponse};
@@ -473,6 +473,94 @@ fn build_response(
         boxes,
         best_years,
     }
+}
+
+/// D4.2.5: longest note, counted in characters.
+pub const MAX_NOTE_CHARS: usize = 10_000;
+
+/// D4.2.5: trim a note. An empty result is `None` (delete the row). A note
+/// over 10,000 characters (not bytes) is a 400.
+pub fn normalize_note(raw: &str) -> Result<Option<String>> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.chars().count() > MAX_NOTE_CHARS {
+        return Err(AppError::BadRequest(format!(
+            "note is longer than {MAX_NOTE_CHARS} characters"
+        )));
+    }
+    Ok(Some(trimmed.to_string()))
+}
+
+/// D4.2.4: make `date` belong to exactly the listed Events. The whole plan is
+/// checked before the first write, and the writes share one transaction.
+pub async fn put_day_events(
+    db: &Pool<Postgres>,
+    date: NaiveDate,
+    event_ids: &[String],
+) -> Result<PutDayEventsResponse> {
+    let mut tx = db.begin().await?;
+
+    let events: Vec<Event> = sqlx::query_as::<_, Event>(
+        "SELECT id, name, first_day, last_day, created_at, updated_at
+         FROM events ORDER BY first_day, name FOR UPDATE",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+
+    let plan = apply_day_events(date, &events, event_ids).map_err(|error| match error {
+        DayEventsError::UnknownIds(_) => AppError::NotFound(error.to_string()),
+        DayEventsError::Conflict { .. } => AppError::Conflict(error.to_string()),
+    })?;
+
+    for change in &plan {
+        sqlx::query(
+            "UPDATE events SET first_day = $1, last_day = $2,
+                 updated_at = CURRENT_TIMESTAMP WHERE id = $3",
+        )
+        .bind(change.first_day)
+        .bind(change.last_day)
+        .bind(change.event_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    let result = sqlx::query_as::<_, DayEvent>(
+        "SELECT id, name, first_day, last_day FROM events
+         WHERE first_day <= $1 AND last_day >= $1 ORDER BY first_day, name",
+    )
+    .bind(date)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(result)
+}
+
+/// D4.2.5: save, or delete when empty, the note for `date`.
+pub async fn put_day_note(db: &Pool<Postgres>, date: NaiveDate, raw: &str) -> Result<DayNote> {
+    let note = normalize_note(raw)?;
+    match &note {
+        None => {
+            sqlx::query("DELETE FROM day_notes WHERE local_date = $1")
+                .bind(date)
+                .execute(db)
+                .await?;
+        }
+        Some(text) => {
+            sqlx::query(
+                "INSERT INTO day_notes (local_date, note) VALUES ($1, $2)
+                 ON CONFLICT (local_date) DO UPDATE
+                 SET note = EXCLUDED.note, updated_at = CURRENT_TIMESTAMP",
+            )
+            .bind(date)
+            .bind(text)
+            .execute(db)
+            .await?;
+        }
+    }
+    Ok(DayNote { date, note })
 }
 
 #[cfg(test)]
@@ -1062,6 +1150,14 @@ mod tests {
     }
 
     #[test]
+    fn normalize_note_trims() {
+        assert_eq!(
+            normalize_note("  fake note \n").unwrap(),
+            Some("fake note".to_string())
+        );
+    }
+
+    #[test]
     fn strip_row_maps_only_the_counts_the_strip_uses() {
         let row = StripDayRow {
             local_date: day("2026-12-19"),
@@ -1082,5 +1178,41 @@ mod tests {
                 boxes: Vec::new(),
             }
         );
+    }
+
+    #[test]
+    fn normalize_note_empty_means_delete() {
+        assert_eq!(normalize_note("").unwrap(), None);
+        assert_eq!(normalize_note(" \t\n ").unwrap(), None);
+    }
+
+    #[test]
+    fn normalize_note_allows_exactly_the_limit() {
+        let note = "a".repeat(MAX_NOTE_CHARS);
+        assert_eq!(normalize_note(&note).unwrap(), Some(note));
+    }
+
+    #[test]
+    fn normalize_note_rejects_one_over_the_limit() {
+        let note = "a".repeat(MAX_NOTE_CHARS + 1);
+        assert!(matches!(
+            normalize_note(&note),
+            Err(AppError::BadRequest(_))
+        ));
+    }
+
+    #[test]
+    fn normalize_note_counts_characters_not_bytes() {
+        let ok = "é".repeat(MAX_NOTE_CHARS);
+        assert!(ok.len() > MAX_NOTE_CHARS);
+        assert_eq!(normalize_note(&ok).unwrap(), Some(ok));
+        let too_long = "é".repeat(MAX_NOTE_CHARS + 1);
+        assert!(normalize_note(&too_long).is_err());
+    }
+
+    #[test]
+    fn normalize_note_counts_after_trimming() {
+        let note = format!("  {}  ", "a".repeat(MAX_NOTE_CHARS));
+        assert!(normalize_note(&note).unwrap().is_some());
     }
 }
