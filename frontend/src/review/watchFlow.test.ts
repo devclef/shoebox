@@ -157,4 +157,39 @@ describe('QA blocker regressions', () => {
     expect(req?.videoId).toBe('last');
     expect(req?.state).toBe(state);
   });
+
+  it('Escape in the Note sends one PUT; U then restores the pre-edit Note', async () => {
+    const c = clip();
+    const puts: { url: string; state: ClipState }[] = [];
+    const setState = async (id: string, st: ClipState) => {
+      puts.push({ url: `/api/videos/${id}/state`, state: st });
+      return st;
+    };
+    let notes = seedNotes([c]);
+    let stack: UndoEntry[] = [];
+    // Escape: the field saves once (NoteField calls onSave a single time).
+    const before = { videoId: c.id, index: 0, state: snapshotOf(c, notes) };
+    await runDecision(
+      before,
+      () => setState(c.id, { ...snapshotOf(c, notes), note: 'edited' }),
+      {
+        onSuccess: (_r, undo) => {
+          notes = { ...notes, [c.id]: 'edited' };
+          stack = [...stack, undo];
+        },
+        onFailure: vi.fn(),
+      },
+    );
+    expect(puts).toHaveLength(1);
+    expect(puts[0].url).toBe('/api/videos/c1/state');
+    expect(puts[0].state.note).toBe('edited');
+    // U once: restore the saved state.
+    const req = undoRequest(stack);
+    expect(req?.state.note).toBe('server note');
+    await setState(req!.videoId, req!.state);
+    notes = { ...notes, [c.id]: req!.state.note ?? '' };
+    expect(notes[c.id]).toBe('server note');
+    expect(puts).toHaveLength(2);
+    expect(puts[1].state.note).toBe('server note');
+  });
 });
