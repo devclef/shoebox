@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Box, Button, Heading, SimpleGrid, Spinner, Text, useToast } from '@chakra-ui/react';
 import {
+  dayApi,
   shoeboxApi,
   videoApi,
   type Clip,
   type Shoebox,
+  type StripDay,
 } from '../api/client';
+import { AroundThisDay } from '../components/watch/AroundThisDay';
 import { ControlColumn } from '../components/watch/ControlColumn';
 import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPlayer';
 import { nextSlots } from '../review/boxSlots';
@@ -40,6 +43,13 @@ const visuallyHidden = {
   border: 0,
 } as const;
 
+/** Load the 14-day strip centred on the route day. */
+export function loadAroundStrip(
+  day: string,
+): Promise<{ around: string; days: StripDay[] }> {
+  return dayApi.strip(day, 14);
+}
+
 const WatchDayPage: React.FC = () => {
   const { day = '' } = useParams<{ day: string }>();
   const toast = useToast();
@@ -56,6 +66,8 @@ const WatchDayPage: React.FC = () => {
   const [helpOpen, setHelpOpen] = useState(false);
   const [editingNote, setEditingNote] = useState(false);
   const [announcement, setAnnouncement] = useState<Announcement>({ text: '', seq: 0 });
+  const [stripDays, setStripDays] = useState<StripDay[]>([]);
+  const [stripAround, setStripAround] = useState<string | undefined>(undefined);
   const say = useCallback(
     (text: string) => setAnnouncement((a) => nextAnnouncement(a, text)),
     [],
@@ -93,6 +105,29 @@ const WatchDayPage: React.FC = () => {
       })
       .catch(() => {
         if (!cancelled) setPhase('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [day]);
+
+  // The strip is a separate request so a strip failure never blocks playback.
+  useEffect(() => {
+    let cancelled = false;
+    setStripDays([]);
+    setStripAround(undefined);
+    loadAroundStrip(day)
+      .then((res) => {
+        if (cancelled) return;
+        setStripDays(res.days);
+        setStripAround(
+          res.days.find((stripDay) => stripDay.is_around)?.date ?? day,
+        );
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStripDays([]);
+        setStripAround(undefined);
       });
     return () => {
       cancelled = true;
@@ -312,10 +347,13 @@ const WatchDayPage: React.FC = () => {
     </Box>
   );
 
+  const strip = <AroundThisDay days={stripDays} around={stripAround ?? day} />;
+
   if (phase === 'loading') {
     return (
       <Box p={6}>
         {status}
+        {strip}
         <Spinner aria-label="Loading clips" />
       </Box>
     );
@@ -324,6 +362,7 @@ const WatchDayPage: React.FC = () => {
     return (
       <Box p={6}>
         {status}
+        {strip}
         <Text>Could not load the clips for {day}.</Text>
       </Box>
     );
@@ -332,6 +371,7 @@ const WatchDayPage: React.FC = () => {
     return (
       <Box p={6}>
         {status}
+        {strip}
         <Heading size="md">End of {day}</Heading>
         <Text>Summary comes next.</Text>
         <Button
@@ -353,6 +393,7 @@ const WatchDayPage: React.FC = () => {
   return (
     <Box p={4}>
       {status}
+      {strip}
       <SimpleGrid columns={{ base: 1, lg: 3 }} spacing={4}>
         <Box gridColumn={{ lg: 'span 2' }}>
           <VideoPlayer
