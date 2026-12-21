@@ -15,6 +15,7 @@ impl PersonService {
         Self { db }
     }
 
+    #[allow(dead_code)] // people routes removed; person service API kept
     pub async fn find_all(&self) -> Result<Vec<Person>> {
         let people = sqlx::query_as::<_, Person>("SELECT * FROM people ORDER BY name")
             .fetch_all(&self.db)
@@ -24,6 +25,7 @@ impl PersonService {
         Ok(people)
     }
 
+    #[allow(dead_code)] // people routes removed; person service API kept
     pub async fn find_by_id(&self, id: &str) -> Result<Person> {
         let person = sqlx::query_as::<_, Person>("SELECT * FROM people WHERE id = $1")
             .bind(id)
@@ -53,6 +55,7 @@ impl PersonService {
         Ok(person)
     }
 
+    #[allow(dead_code)]
     pub async fn find_or_create_by_name(
         &self,
         name: &str,
@@ -85,6 +88,7 @@ impl PersonService {
         Ok(id)
     }
 
+    #[allow(dead_code)] // people routes removed; person service API kept
     pub async fn create(&self, dto: CreatePersonDto) -> Result<Person> {
         // Check if person already exists
         let existing = sqlx::query_as::<_, Person>("SELECT * FROM people WHERE name = $1")
@@ -111,6 +115,7 @@ impl PersonService {
         Ok(person)
     }
 
+    #[allow(dead_code)] // people routes removed; person service API kept
     pub async fn update(&self, id: &str, new_name: &str) -> Result<Person> {
         // Check if person exists
         let person = self.find_by_id(id).await?;
@@ -144,6 +149,7 @@ impl PersonService {
         Ok(updated_person)
     }
 
+    #[allow(dead_code)] // people routes removed; person service API kept
     pub async fn delete(&self, id: &str) -> Result<()> {
         // Check if person exists
         let person = self.find_by_id(id).await?;
@@ -173,6 +179,7 @@ impl PersonService {
         Ok(())
     }
 
+    #[allow(dead_code)] // people routes removed; person service API kept
     pub async fn get_usage(&self) -> Result<Vec<PersonUsage>> {
         let rows = sqlx::query(
             "SELECT p.id, p.name, COUNT(vp.video_id) as video_count
@@ -197,6 +204,7 @@ impl PersonService {
         Ok(results)
     }
 
+    #[allow(dead_code)] // people routes removed; person service API kept
     pub async fn cleanup_unused(&self) -> Result<usize> {
         let result = sqlx::query(
             "DELETE FROM people
