@@ -406,12 +406,10 @@ fn build_response(
 }
 
 /// D4.2.5: longest note, counted in characters.
-#[allow(dead_code)] // wired to routes in the day routes step
 pub const MAX_NOTE_CHARS: usize = 10_000;
 
 /// D4.2.5: trim a note. An empty result is `None` (delete the row). A note
 /// over 10,000 characters (not bytes) is a 400.
-#[allow(dead_code)] // wired to routes in the day routes step
 pub fn normalize_note(raw: &str) -> Result<Option<String>> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -427,7 +425,6 @@ pub fn normalize_note(raw: &str) -> Result<Option<String>> {
 
 /// D4.2.4: make `date` belong to exactly the listed Events. The whole plan is
 /// checked before the first write, and the writes share one transaction.
-#[allow(dead_code)] // wired to routes in the day routes step
 pub async fn put_day_events(
     db: &Pool<Postgres>,
     date: NaiveDate,
@@ -472,7 +469,6 @@ pub async fn put_day_events(
 }
 
 /// D4.2.5: save, or delete when empty, the note for `date`.
-#[allow(dead_code)] // wired to routes in the day routes step
 pub async fn put_day_note(db: &Pool<Postgres>, date: NaiveDate, raw: &str) -> Result<DayNote> {
     let note = normalize_note(raw)?;
     match &note {
