@@ -25,6 +25,7 @@ import {
   MenuList,
   MenuItem,
   MenuDivider,
+  Divider,
 } from '@chakra-ui/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
@@ -42,6 +43,8 @@ interface NavItemProps {
   label: string;
   isActive: boolean;
   mobile?: boolean;
+  onClick?: () => void;
+  focusRing?: Record<string, string>;
 }
 
 interface NavLinkData {
@@ -68,7 +71,7 @@ export const moreNavFooterItems: NavLinkData[] = [
   { to: '/export', icon: <FaFileExport />, label: 'Export' },
 ];
 
-const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = false }) => {
+const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = false, onClick, focusRing }) => {
   const bgColor = useColorModeValue('brand.50', 'brand.900');
   const textColor = useColorModeValue('brand.600', 'brand.400');
 
@@ -76,6 +79,8 @@ const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = f
     <Link
       as={RouterLink}
       to={to}
+      onClick={onClick}
+      _focusVisible={focusRing}
       display="flex"
       alignItems="center"
       px={mobile ? 4 : 3}
@@ -100,7 +105,6 @@ const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = f
 };
 
 const Layout: React.FC<LayoutProps> = ({ children }) => {
-  const navItems = [...primaryNavItems, ...moreNavItems, ...moreNavFooterItems];
   const focusRing = { boxShadow: 'outline', outline: 'none' };
   const { colorMode, toggleColorMode } = useColorMode();
   const location = useLocation();
@@ -273,7 +277,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   </Heading>
                 </Flex>
                 <Stack spacing={2}>
-                  {navItems.map((item) => (
+                  {primaryNavItems.map((item) => (
                     <NavItem
                       key={item.to}
                       to={item.to}
@@ -281,6 +285,33 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                       label={item.label}
                       isActive={location.pathname === item.to}
                       mobile
+                      onClick={onClose}
+                      focusRing={focusRing}
+                    />
+                  ))}
+                  {moreNavItems.map((item) => (
+                    <NavItem
+                      key={item.to}
+                      to={item.to}
+                      icon={item.icon}
+                      label={item.label}
+                      isActive={location.pathname === item.to}
+                      mobile
+                      onClick={onClose}
+                      focusRing={focusRing}
+                    />
+                  ))}
+                  <Divider />
+                  {moreNavFooterItems.map((item) => (
+                    <NavItem
+                      key={item.to}
+                      to={item.to}
+                      icon={item.icon}
+                      label={item.label}
+                      isActive={location.pathname === item.to}
+                      mobile
+                      onClick={onClose}
+                      focusRing={focusRing}
                     />
                   ))}
                 </Stack>
