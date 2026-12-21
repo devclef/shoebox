@@ -383,7 +383,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R1.11, R9.1_
 
-- [ ] 31. Remove the Unreviewed page
+- [x] 31. Remove the Unreviewed page
   - Agent: `frontend-dev` · Depends on: 18
   - Scope: `frontend/src/pages/UnreviewedPage.tsx`, `frontend/src/App.tsx`, `frontend/src/components/Layout.tsx`, `frontend/src/config.ts`
   - Design: D9. What is removed, D7.1 Routes and navigation
