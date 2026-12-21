@@ -15,7 +15,7 @@ import {
 } from '@chakra-ui/react';
 import { FaFilter, FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import ReactSelect from 'react-select';
-import { tagApi, personApi, locationApi, eventApi, TagUsage, PersonUsage, LocationUsage, EventUsage, VideoSearchParams } from '../api/client';
+import { tagApi, personApi, locationApi, TagUsage, PersonUsage, LocationUsage, VideoSearchParams } from '../api/client';
 import { getSelectStyles } from '../styles/selectStyles';
 
 interface SearchFiltersProps {
@@ -34,11 +34,9 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
   const [tags, setTags] = useState<SelectOption[]>([]);
   const [people, setPeople] = useState<SelectOption[]>([]);
   const [locations, setLocations] = useState<SelectOption[]>([]);
-  const [events, setEvents] = useState<SelectOption[]>([]);
   const [selectedTags, setSelectedTags] = useState<SelectOption[]>([]);
   const [selectedPeople, setSelectedPeople] = useState<SelectOption[]>([]);
   const [selectedLocation, setSelectedLocation] = useState<SelectOption | null>(null);
-  const [selectedEvent, setSelectedEvent] = useState<SelectOption | null>(null);
   const [selectedRating, setSelectedRating] = useState<string>('');
   const [isUnreviewed, setIsUnreviewed] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<string>('created_date');
@@ -52,7 +50,7 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
 
-  // Load tags, people, locations, and events on component mount
+  // Load tags, people, and locations on component mount
   useEffect(() => {
     const fetchFilters = async () => {
       setLoading(true);
@@ -83,15 +81,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           count: location.video_count
         }));
         setLocations(locationOptions);
-
-        // Fetch events with usage count
-        const eventsData = await eventApi.getEventUsage();
-        const eventOptions = eventsData.map((event: EventUsage) => ({
-          value: event.name,
-          label: `${event.name} (${event.video_count})`,
-          count: event.video_count
-        }));
-        setEvents(eventOptions);
       } catch (error) {
         console.error('Error fetching filters:', error);
       } finally {
@@ -120,16 +109,8 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           setSelectedLocation(locationOption);
         }
       }
-
-      // Initialize event filter if provided
-      if (initialFilters.event && events.length > 0) {
-        const eventOption = events.find(evt => evt.value === initialFilters.event);
-        if (eventOption) {
-          setSelectedEvent(eventOption);
-        }
-      }
     }
-  }, [initialFilters, locations, events]);
+  }, [initialFilters, locations]);
 
   // Apply filters
   const applyFilters = () => {
@@ -137,7 +118,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
       tags: selectedTags.map(tag => tag.value),
       people: selectedPeople.map(person => person.value),
       location: selectedLocation ? selectedLocation.value : undefined,
-      event: selectedEvent ? selectedEvent.value : undefined,
       rating: selectedRating ? parseInt(selectedRating, 10) : undefined,
       unreviewed: isUnreviewed || undefined,
       sort_by: sortBy || undefined,
@@ -154,7 +134,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
     setSelectedTags([]);
     setSelectedPeople([]);
     setSelectedLocation(null);
-    setSelectedEvent(null);
     setSelectedRating('');
     setIsUnreviewed(false);
     setSortBy('created_date');
@@ -167,7 +146,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
       tags: undefined,
       people: undefined,
       location: undefined,
-      event: undefined,
       rating: undefined,
       unreviewed: undefined,
       sort_by: 'created_date',
@@ -265,19 +243,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
               value={selectedLocation}
               onChange={(selected: any) => setSelectedLocation(selected)}
               placeholder="Select location..."
-              isLoading={loading}
-              styles={selectStyles}
-              isClearable
-            />
-          </Box>
-
-          <Box>
-            <Heading size="sm" mb={2}>Event</Heading>
-            <ReactSelect
-              options={events}
-              value={selectedEvent}
-              onChange={(selected: any) => setSelectedEvent(selected)}
-              placeholder="Select event..."
               isLoading={loading}
               styles={selectStyles}
               isClearable
