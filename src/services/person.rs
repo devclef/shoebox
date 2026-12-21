@@ -53,6 +53,7 @@ impl PersonService {
         Ok(person)
     }
 
+    #[allow(dead_code)]
     pub async fn find_or_create_by_name(
         &self,
         name: &str,
