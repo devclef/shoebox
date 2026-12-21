@@ -210,28 +210,38 @@ impl ExportService {
             let mut days: Vec<NaiveDate> = items.iter().map(|i| i.day).collect();
             days.sort();
             days.dedup();
-            let day_notes: Vec<DayNote> = self
-                .video_service
-                .day_notes(&days)
-                .await?
-                .into_iter()
-                .map(|(day, note)| DayNote {
-                    day,
-                    note: Some(note),
-                })
-                .collect();
-            let text = render_notes(
-                &project,
+            let day_notes = self.video_service.day_notes(&days).await?;
+            let text = build_notes_text(
+                request.project_name.trim(),
                 Utc::now().date_naive(),
                 &items,
                 &names,
-                &day_notes,
+                day_notes,
             );
             write_new(&project_dir.join("notes.txt"), text.as_bytes()).await?;
         }
 
         Ok((project_dir.to_string_lossy().to_string(), items.len()))
     }
+}
+
+/// Pure notes.txt builder. `project` is the original (trimmed) project name,
+/// not the folder-safe one.
+fn build_notes_text(
+    project: &str,
+    export_date: NaiveDate,
+    items: &[ExportItem],
+    names: &[String],
+    day_notes: Vec<(NaiveDate, String)>,
+) -> String {
+    let day_notes: Vec<DayNote> = day_notes
+        .into_iter()
+        .map(|(day, note)| DayNote {
+            day,
+            note: Some(note),
+        })
+        .collect();
+    render_notes(project, export_date, items, names, &day_notes)
 }
 
 #[cfg(test)]
@@ -364,5 +374,41 @@ mod tests {
         assert_eq!(std::fs::read(&fresh).unwrap(), b"video");
         assert!(src.exists());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn notes_heading_keeps_original_project_name() {
+        let day = NaiveDate::from_ymd_opt(2026, 7, 4).unwrap();
+        let item = |id: &str, file: &str, best: bool, note: Option<&str>| ExportItem {
+            id: id.into(),
+            file_name: file.into(),
+            title: None,
+            day,
+            created_date: None,
+            duration_ms: None,
+            file_size: None,
+            best,
+            note: note.map(String::from),
+            boxes: vec![],
+            events: vec!["Fake Camp Week".into()],
+            tags: vec![],
+        };
+        let items = vec![
+            item("a", "CLIP_0001.MP4", true, Some("Jumped off the fake dock")),
+            item("b", "CLIP_0002.MP4", false, None),
+        ];
+        let names = vec![
+            "001_2026-07-04_CLIP_0001.MP4".to_string(),
+            "002_2026-07-04_CLIP_0002.MP4".to_string(),
+        ];
+        let text = build_notes_text(
+            "Sample Lake Trip",
+            NaiveDate::from_ymd_opt(2026, 12, 20).unwrap(),
+            &items,
+            &names,
+            vec![(day, "Rainy morning at Sample Lake".into())],
+        );
+        let expected = "Sample Lake Trip\nExported 2026-12-20, 2 clips\n\n== 2026-07-04 · Fake Camp Week ==\nDay note: Rainy morning at Sample Lake\n\n001_2026-07-04_CLIP_0001.MP4  [Best]\n    Jumped off the fake dock\n\n002_2026-07-04_CLIP_0002.MP4\n";
+        assert_eq!(text, expected);
     }
 }
