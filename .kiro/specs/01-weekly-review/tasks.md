@@ -147,7 +147,7 @@ API it calls.
     - `PUT /api/days/{date}/note` trims the note, deletes the row when empty, returns 400 over 10,000 characters, and returns `{ "date", "note" }`.
   - _Requirements: R1.3, R1.11_
 
-- [ ] 11. Add clip counts to the shoebox list
+- [x] 11. Add clip counts to the shoebox list
   - Agent: `backend-dev` · Depends on: 3
   - Scope: `src/services/shoebox.rs`, `src/routes/shoebox.rs`, `src/models/shoebox.rs`
   - Design: D4.5 Settings, shoeboxes and video list, D1.1 Where this design settles a choice
