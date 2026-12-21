@@ -119,7 +119,7 @@ const BoxesPage: React.FC = () => {
     if (!name) return;
     setSavingId(box.id);
     try {
-      await shoeboxApi.updateShoebox(box.id, name);
+      await shoeboxApi.updateShoebox(box.id, name, box.description);
       setEditingId(null);
       setEditName('');
       await load();
