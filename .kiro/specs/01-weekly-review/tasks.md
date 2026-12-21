@@ -302,7 +302,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R7.2, R7.3, R9.1_
 
-- [ ] 24. Add the end of day screen
+- [x] 24. Add the end of day screen
   - Agent: `frontend-dev` · Depends on: 20, 23
   - Scope: `frontend/src/components/watch/EndOfDay.tsx`, `frontend/src/pages/WatchDayPage.tsx`
   - Design: D7.3.6 `EndOfDay`, D4.2.2 `GET /api/days/{date}?today=YYYY-MM-DD`, D4.2.5 `PUT /api/days/{date}/note`
