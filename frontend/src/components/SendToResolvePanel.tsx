@@ -24,6 +24,7 @@ export interface SendToResolvePanelProps {
   filter: ExportFilter;
   projectName: string;
   showBestOnly: boolean;
+  defaultBestOnly?: boolean;
   hasOriginals: boolean;
 }
 
@@ -62,12 +63,13 @@ export default function SendToResolvePanel({
   filter,
   projectName,
   showBestOnly,
+  defaultBestOnly = false,
   hasOriginals,
 }: SendToResolvePanelProps) {
   const [name, setName] = useState(projectName);
   const [numberByDate, setNumberByDate] = useState(true);
   const [notesFile, setNotesFile] = useState(true);
-  const [bestOnly, setBestOnly] = useState(false);
+  const [bestOnly, setBestOnly] = useState(defaultBestOnly);
   const [useOriginalFiles, setUseOriginalFiles] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [result, setResult] = useState<ExportResponse | null>(null);
