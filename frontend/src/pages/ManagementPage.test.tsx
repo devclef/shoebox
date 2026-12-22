@@ -13,12 +13,6 @@ vi.mock('../api/client', () => ({
     deleteTag: vi.fn(),
     deleteUnusedTags: vi.fn(),
   },
-  personApi: {
-    getPersonUsage: vi.fn(),
-    createPerson: vi.fn(),
-    deletePerson: vi.fn(),
-    deleteUnusedPeople: vi.fn(),
-  },
   locationApi: {
     getLocationUsage: vi.fn(),
     updateLocation: vi.fn(),
@@ -32,7 +26,7 @@ vi.mock('../api/client', () => ({
   },
 }));
 
-import { eventSpanApi, locationApi, personApi, tagApi } from '../api/client';
+import { eventSpanApi, locationApi, tagApi } from '../api/client';
 import ManagementPage from './ManagementPage';
 
 const fakeEvent: EventSpan = {
@@ -69,7 +63,6 @@ describe('ManagementPage event day spans', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(tagApi.getTagUsage).mockResolvedValue([]);
-    vi.mocked(personApi.getPersonUsage).mockResolvedValue([]);
     vi.mocked(locationApi.getLocationUsage).mockResolvedValue([]);
     vi.mocked(eventSpanApi.list).mockResolvedValue([fakeEvent]);
     vi.mocked(eventSpanApi.create).mockResolvedValue(fakeEvent);

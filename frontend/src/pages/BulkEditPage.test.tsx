@@ -13,12 +13,11 @@ vi.mock('../api/client', () => ({
     bulkUpdateVideos: vi.fn(),
   },
   tagApi: { getTagUsage: vi.fn() },
-  personApi: { getPersonUsage: vi.fn() },
   locationApi: { getLocations: vi.fn(), getLocationUsage: vi.fn() },
   eventApi: { getEvents },
 }));
 
-import { locationApi, personApi, tagApi, videoApi } from '../api/client';
+import { locationApi, tagApi, videoApi } from '../api/client';
 import BulkEditPage from './BulkEditPage';
 
 const fakeVideo: VideoWithMetadata = {
@@ -30,7 +29,6 @@ const fakeVideo: VideoWithMetadata = {
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
   tags: [],
-  people: [],
   shoeboxes: [],
 };
 
@@ -51,7 +49,6 @@ describe('BulkEditPage Event editor', () => {
     vi.mocked(videoApi.searchVideos).mockResolvedValue([fakeVideo]);
     vi.mocked(videoApi.bulkUpdateVideos).mockResolvedValue([]);
     vi.mocked(tagApi.getTagUsage).mockResolvedValue([]);
-    vi.mocked(personApi.getPersonUsage).mockResolvedValue([]);
     vi.mocked(locationApi.getLocations).mockResolvedValue([]);
     vi.mocked(locationApi.getLocationUsage).mockResolvedValue([]);
     vi.mocked(getEvents).mockResolvedValue([]);
