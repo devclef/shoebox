@@ -74,6 +74,25 @@ yarn dev
 
 The frontend development server will be available at http://localhost:5173.
 
+### Frontend tests
+
+Run these from the `frontend` directory:
+
+- `yarn test` runs the vitest unit tests, including the check that `react` and `react-dom` have the same version.
+- `yarn test:smoke` runs the Playwright smoke test against the built app in `frontend/dist`. Run `yarn build` first, and `yarn test:smoke:install` once to install the Chromium browser.
+
+The CI workflow for issue #228 should run these commands from the repo root, in this order:
+
+```bash
+npx --yes yarn@1.22.22 --cwd frontend install --frozen-lockfile
+npx --yes yarn@1.22.22 --cwd frontend test
+npx --yes yarn@1.22.22 --cwd frontend build
+npx --yes yarn@1.22.22 --cwd frontend test:smoke:install
+npx --yes yarn@1.22.22 --cwd frontend test:smoke
+```
+
+The workflow files in `.github/workflows/` are owner-only, so that change is not part of this one.
+
 ### Running the Backend (Development)
 
 ```bash
