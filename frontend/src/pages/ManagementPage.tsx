@@ -38,7 +38,7 @@ import {
 } from '@chakra-ui/react';
 import { FaTrash, FaPlus, FaArrowLeft, FaEdit, FaSave } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
-import { tagApi, personApi, locationApi, eventSpanApi, TagUsage, PersonUsage, LocationUsage, EventSpan } from '../api/client';
+import { tagApi, locationApi, eventSpanApi, shoeboxApi, TagUsage, LocationUsage, EventSpan, ShoeboxUsage } from '../api/client';
 
 function serverErrorMessage(error: unknown, fallback: string): string {
   if (typeof error !== 'object' || error === null || !('response' in error)) {
@@ -71,34 +71,34 @@ const ManagementPage: React.FC = () => {
   const cancelRef = React.useRef<HTMLButtonElement>(null);
 
   const [tags, setTags] = useState<TagUsage[]>([]);
-  const [people, setPeople] = useState<PersonUsage[]>([]);
   const [locations, setLocations] = useState<LocationUsage[]>([]);
+  const [shoeboxes, setShoeboxes] = useState<ShoeboxUsage[]>([]);
   const [events, setEvents] = useState<EventSpan[]>([]);
   const [loading, setLoading] = useState(true);
   const [newTagName, setNewTagName] = useState('');
-  const [newPersonName, setNewPersonName] = useState('');
+  const [newShoeboxName, setNewShoeboxName] = useState('');
   const [editingLocation, setEditingLocation] = useState<{ oldName: string; newName: string } | null>(null);
   const [eventForm, setEventForm] = useState({ name: '', first_day: '', last_day: '' });
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [eventError, setEventError] = useState<string | null>(null);
-  const [itemToDelete, setItemToDelete] = useState<{ id?: string; name: string; type: 'tag' | 'person' | 'location' | 'event' } | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<{ id?: string; name: string; type: 'tag' | 'location' | 'shoebox' | 'event' } | null>(null);
 
   const bgColor = useColorModeValue('white', 'gray.800');
 
-  // Load tags, people, locations, and events
+  // Load tags, locations, shoeboxes, and events
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [tagsData, peopleData, locationsData, eventsData] = await Promise.all([
+        const [tagsData, locationsData, shoeboxesData, eventsData] = await Promise.all([
           tagApi.getTagUsage(),
-          personApi.getPersonUsage(),
           locationApi.getLocationUsage(),
+          shoeboxApi.getShoeboxUsage(),
           eventSpanApi.list()
         ]);
         setTags(tagsData);
-        setPeople(peopleData);
         setLocations(locationsData);
+        setShoeboxes(shoeboxesData);
         setEvents(eventsData);
       } catch (error) {
         console.error('Error fetching data:', error);
@@ -151,11 +151,11 @@ const ManagementPage: React.FC = () => {
     }
   };
 
-  // Handle adding a new person
-  const handleAddPerson = async () => {
-    if (!newPersonName.trim()) {
+  // Handle adding a new shoebox
+  const handleAddShoebox = async () => {
+    if (!newShoeboxName.trim()) {
       toast({
-        title: 'Person name cannot be empty',
+        title: 'Shoebox name cannot be empty',
         status: 'warning',
         duration: 2000,
         isClosable: true,
@@ -164,19 +164,24 @@ const ManagementPage: React.FC = () => {
     }
 
     try {
-      const newPerson = await personApi.createPerson(newPersonName);
-      setPeople([...people, { id: newPerson.id, name: newPerson.name, video_count: 0 }]);
-      setNewPersonName('');
+      const newShoebox = await shoeboxApi.createShoebox(newShoeboxName.trim());
+      setShoeboxes([...shoeboxes, {
+        id: newShoebox.id,
+        name: newShoebox.name,
+        description: newShoebox.description,
+        video_count: 0,
+      }]);
+      setNewShoeboxName('');
       toast({
-        title: 'Person created',
+        title: 'Shoebox created',
         status: 'success',
         duration: 2000,
         isClosable: true,
       });
     } catch (error) {
-      console.error('Error creating person:', error);
+      console.error('Error creating shoebox:', error);
       toast({
-        title: 'Error creating person',
+        title: 'Error creating shoebox',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -184,7 +189,7 @@ const ManagementPage: React.FC = () => {
     }
   };
 
-  // Handle deleting a tag, person, location, or event
+  // Handle deleting a tag, location, shoebox, or event
   const handleDelete = async () => {
     if (!itemToDelete) return;
 
@@ -198,15 +203,6 @@ const ManagementPage: React.FC = () => {
           duration: 2000,
           isClosable: true,
         });
-      } else if (itemToDelete.type === 'person' && itemToDelete.id) {
-        await personApi.deletePerson(itemToDelete.id);
-        setPeople(people.filter(person => person.id !== itemToDelete.id));
-        toast({
-          title: 'Person deleted',
-          status: 'success',
-          duration: 2000,
-          isClosable: true,
-        });
       } else if (itemToDelete.type === 'location') {
         const count = await locationApi.deleteLocation(itemToDelete.name);
         // Refresh locations after deletion
@@ -214,6 +210,15 @@ const ManagementPage: React.FC = () => {
         setLocations(updatedLocations);
         toast({
           title: `Location deleted from ${count} videos`,
+          status: 'success',
+          duration: 2000,
+          isClosable: true,
+        });
+      } else if (itemToDelete.type === 'shoebox' && itemToDelete.id) {
+        await shoeboxApi.deleteShoebox(itemToDelete.id);
+        setShoeboxes(shoeboxes.filter(shoebox => shoebox.id !== itemToDelete.id));
+        toast({
+          title: 'Shoebox deleted',
           status: 'success',
           duration: 2000,
           isClosable: true,
@@ -248,7 +253,7 @@ const ManagementPage: React.FC = () => {
   };
 
   // Open delete confirmation dialog
-  const openDeleteDialog = (id: string | undefined, name: string, type: 'tag' | 'person' | 'location' | 'event') => {
+  const openDeleteDialog = (id: string | undefined, name: string, type: 'tag' | 'location' | 'shoebox' | 'event') => {
     setItemToDelete({ id, name, type });
     onOpen();
   };
@@ -355,29 +360,6 @@ const ManagementPage: React.FC = () => {
     }
   };
 
-  // Handle deleting all unused people
-  const handleDeleteUnusedPeople = async () => {
-    try {
-      await personApi.deleteUnusedPeople();
-      const updatedPeople = await personApi.getPersonUsage();
-      setPeople(updatedPeople);
-      toast({
-        title: 'Unused people deleted',
-        status: 'success',
-        duration: 2000,
-        isClosable: true,
-      });
-    } catch (error) {
-      console.error('Error deleting unused people:', error);
-      toast({
-        title: 'Error deleting unused people',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    }
-  };
-
   if (loading) {
     return (
       <Flex justify="center" align="center" h="400px">
@@ -399,8 +381,8 @@ const ManagementPage: React.FC = () => {
       <Tabs isFitted variant="enclosed">
         <TabList mb="1em">
           <Tab>Tags</Tab>
-          <Tab>People</Tab>
           <Tab>Locations</Tab>
+          <Tab>Shoeboxes</Tab>
           <Tab>Events</Tab>
         </TabList>
 
@@ -472,81 +454,6 @@ const ManagementPage: React.FC = () => {
                     ) : (
                       <Tr>
                         <Td colSpan={3} textAlign="center">No tags found</Td>
-                      </Tr>
-                    )}
-                  </Tbody>
-                </Table>
-              </Box>
-            </VStack>
-          </TabPanel>
-
-          {/* People Panel */}
-          <TabPanel>
-            <VStack spacing={4} align="stretch">
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Heading size="md" mb={4}>Add New Person</Heading>
-                <HStack>
-                  <FormControl>
-                    <Input
-                      value={newPersonName}
-                      onChange={(e) => setNewPersonName(e.target.value)}
-                      placeholder="Enter person name"
-                    />
-                  </FormControl>
-                  <Button
-                    leftIcon={<FaPlus />}
-                    colorScheme="green"
-                    onClick={handleAddPerson}
-                  >
-                    Add
-                  </Button>
-                </HStack>
-              </Box>
-
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Flex justify="space-between" align="center" mb={4}>
-                  <Heading size="md">Existing People</Heading>
-                  <Button
-                    size="sm"
-                    colorScheme="red"
-                    variant="outline"
-                    onClick={handleDeleteUnusedPeople}
-                  >
-                    Delete All Unused
-                  </Button>
-                </Flex>
-                <Table variant="simple">
-                  <Thead>
-                    <Tr>
-                      <Th>Name</Th>
-                      <Th isNumeric>Videos</Th>
-                      <Th width="80px">Actions</Th>
-                    </Tr>
-                  </Thead>
-                  <Tbody>
-                    {people.length > 0 ? (
-                      people.map((person) => (
-                        <Tr key={person.id}>
-                          <Td>
-                            <Badge colorScheme="green" color="white">{person.name}</Badge>
-                          </Td>
-                          <Td isNumeric>{person.video_count}</Td>
-                          <Td>
-                            <IconButton
-                              aria-label="Delete person"
-                              icon={<FaTrash />}
-                              size="sm"
-                              colorScheme="red"
-                              variant="ghost"
-                              isDisabled={person.video_count > 0}
-                              onClick={() => openDeleteDialog(person.id, person.name, 'person')}
-                            />
-                          </Td>
-                        </Tr>
-                      ))
-                    ) : (
-                      <Tr>
-                        <Td colSpan={3} textAlign="center">No people found</Td>
                       </Tr>
                     )}
                   </Tbody>
@@ -644,6 +551,72 @@ const ManagementPage: React.FC = () => {
                     ) : (
                       <Tr>
                         <Td colSpan={3} textAlign="center">No locations found</Td>
+                      </Tr>
+                    )}
+                  </Tbody>
+                </Table>
+              </Box>
+            </VStack>
+          </TabPanel>
+
+          {/* Shoeboxes Panel */}
+          <TabPanel>
+            <VStack spacing={4} align="stretch">
+              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
+                <Heading size="md" mb={4}>Add New Shoebox</Heading>
+                <HStack>
+                  <FormControl>
+                    <Input
+                      value={newShoeboxName}
+                      onChange={(e) => setNewShoeboxName(e.target.value)}
+                      placeholder="Enter shoebox name"
+                    />
+                  </FormControl>
+                  <Button
+                    leftIcon={<FaPlus />}
+                    colorScheme="teal"
+                    onClick={handleAddShoebox}
+                  >
+                    Add Shoebox
+                  </Button>
+                </HStack>
+              </Box>
+
+              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
+                <Heading size="md" mb={4}>Existing Shoeboxes</Heading>
+                <Table variant="simple">
+                  <Thead>
+                    <Tr>
+                      <Th>Name</Th>
+                      <Th>Description</Th>
+                      <Th isNumeric>Videos</Th>
+                      <Th width="80px">Actions</Th>
+                    </Tr>
+                  </Thead>
+                  <Tbody>
+                    {shoeboxes.length > 0 ? (
+                      shoeboxes.map((shoebox) => (
+                        <Tr key={shoebox.id}>
+                          <Td>
+                            <Badge colorScheme="teal" color="white">{shoebox.name}</Badge>
+                          </Td>
+                          <Td>{shoebox.description || '—'}</Td>
+                          <Td isNumeric>{shoebox.video_count}</Td>
+                          <Td>
+                            <IconButton
+                              aria-label="Delete shoebox"
+                              icon={<FaTrash />}
+                              size="sm"
+                              colorScheme="red"
+                              variant="ghost"
+                              onClick={() => openDeleteDialog(shoebox.id, shoebox.name, 'shoebox')}
+                            />
+                          </Td>
+                        </Tr>
+                      ))
+                    ) : (
+                      <Tr>
+                        <Td colSpan={4} textAlign="center">No shoeboxes found</Td>
                       </Tr>
                     )}
                   </Tbody>
@@ -793,8 +766,8 @@ const ManagementPage: React.FC = () => {
             <AlertDialogHeader fontSize="lg" fontWeight="bold">
               Delete {
                 itemToDelete?.type === 'tag' ? 'Tag' :
-                itemToDelete?.type === 'person' ? 'Person' :
-                itemToDelete?.type === 'location' ? 'Location' : 'Event'
+                itemToDelete?.type === 'location' ? 'Location' :
+                itemToDelete?.type === 'shoebox' ? 'Shoebox' : 'Event'
               }
             </AlertDialogHeader>
 

@@ -15,7 +15,7 @@ import {
 } from '@chakra-ui/react';
 import { FaFilter, FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import ReactSelect from 'react-select';
-import { tagApi, personApi, locationApi, TagUsage, PersonUsage, LocationUsage, VideoSearchParams } from '../api/client';
+import { tagApi, locationApi, TagUsage, LocationUsage, VideoSearchParams } from '../api/client';
 import { getSelectStyles } from '../styles/selectStyles';
 
 interface SearchFiltersProps {
@@ -32,10 +32,8 @@ interface SelectOption {
 const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFilters }) => {
   const { isOpen, onToggle } = useDisclosure();
   const [tags, setTags] = useState<SelectOption[]>([]);
-  const [people, setPeople] = useState<SelectOption[]>([]);
   const [locations, setLocations] = useState<SelectOption[]>([]);
   const [selectedTags, setSelectedTags] = useState<SelectOption[]>([]);
-  const [selectedPeople, setSelectedPeople] = useState<SelectOption[]>([]);
   const [selectedLocation, setSelectedLocation] = useState<SelectOption | null>(null);
   const [isUnreviewed, setIsUnreviewed] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<string>('created_date');
@@ -49,7 +47,7 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
 
-  // Load tags, people, and locations on component mount
+  // Load tags and locations on component mount
   useEffect(() => {
     const fetchFilters = async () => {
       setLoading(true);
@@ -62,15 +60,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           count: tag.video_count
         }));
         setTags(tagOptions);
-
-        // Fetch people with usage count
-        const peopleData = await personApi.getPersonUsage();
-        const peopleOptions = peopleData.map((person: PersonUsage) => ({
-          value: person.name,
-          label: `${person.name} (${person.video_count})`,
-          count: person.video_count
-        }));
-        setPeople(peopleOptions);
 
         // Fetch locations with usage count
         const locationsData = await locationApi.getLocationUsage();
@@ -115,7 +104,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
   const applyFilters = () => {
     onFilterChange({
       tags: selectedTags.map(tag => tag.value),
-      people: selectedPeople.map(person => person.value),
       location: selectedLocation ? selectedLocation.value : undefined,
       unreviewed: isUnreviewed || undefined,
       sort_by: sortBy || undefined,
@@ -130,7 +118,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
   // Reset filters
   const resetFilters = () => {
     setSelectedTags([]);
-    setSelectedPeople([]);
     setSelectedLocation(null);
     setIsUnreviewed(false);
     setSortBy('created_date');
@@ -141,7 +128,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
     setMaxDuration('');
     onFilterChange({
       tags: undefined,
-      people: undefined,
       location: undefined,
       unreviewed: undefined,
       sort_by: 'created_date',
@@ -195,19 +181,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
               value={selectedTags}
               onChange={(selected: any) => setSelectedTags(selected || [])}
               placeholder="Select tags..."
-              isLoading={loading}
-              styles={selectStyles}
-            />
-          </Box>
-
-          <Box>
-            <Heading size="sm" mb={2}>People</Heading>
-            <ReactSelect
-              isMulti
-              options={people}
-              value={selectedPeople}
-              onChange={(selected: any) => setSelectedPeople(selected || [])}
-              placeholder="Select people..."
               isLoading={loading}
               styles={selectStyles}
             />

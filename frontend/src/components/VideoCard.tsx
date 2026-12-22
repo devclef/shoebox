@@ -111,7 +111,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
           </Text>
 
           <AnimatePresence>
-            {(video.tags.length > 0 || video.people.length > 0) && (
+            {video.tags.length > 0 && (
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
@@ -140,31 +140,6 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
                       variant="subtle"
                     >
                       +{video.tags.length - 3}
-                    </Badge>
-                  )}
-                  {video.people.slice(0, 2).map((person) => (
-                    <Badge
-                      key={person}
-                      bg="linear-gradient(135deg, green.400, green.600)"
-                      fontSize="xs"
-                      color="white"
-                      px={2}
-                      py={1}
-                      borderRadius="full"
-                    >
-                      {person}
-                    </Badge>
-                  ))}
-                  {video.people.length > 2 && (
-                    <Badge
-                      colorScheme="gray"
-                      fontSize="xs"
-                      px={2}
-                      py={1}
-                      borderRadius="full"
-                      variant="subtle"
-                    >
-                      +{video.people.length - 2}
                     </Badge>
                   )}
                 </Stack>

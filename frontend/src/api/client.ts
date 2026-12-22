@@ -32,7 +32,6 @@ export interface Video {
 
 export interface VideoWithMetadata extends Video {
   tags: string[];
-  people: string[];
   shoeboxes: string[];
 }
 
@@ -47,7 +46,6 @@ export interface CreateVideoDto {
   location?: string;
   event?: string;
   tags: string[];
-  people: string[];
 }
 
 export interface UpdateVideoDto {
@@ -56,7 +54,6 @@ export interface UpdateVideoDto {
   location?: string;
   event?: string;
   tags?: string[];
-  people?: string[];
   shoeboxes?: string[];
 }
 
@@ -68,7 +65,6 @@ export interface BulkUpdateVideoDto {
 export interface VideoSearchParams {
   query?: string;
   tags?: string[];
-  people?: string[];
   location?: string;
   event?: string;
   limit?: number;
@@ -89,18 +85,6 @@ export interface Tag {
 }
 
 export interface TagUsage {
-  id: string;
-  name: string;
-  video_count: number;
-}
-
-export interface Person {
-  id: string;
-  name: string;
-  created_at: string;
-}
-
-export interface PersonUsage {
   id: string;
   name: string;
   video_count: number;
@@ -425,36 +409,6 @@ export const tagApi = {
   // Delete a tag by ID
   deleteTag: async (id: string): Promise<void> => {
     await apiClient.delete(`/tags/${id}`);
-  },
-};
-
-export const personApi = {
-  // Get all people
-  getPeople: async (): Promise<Person[]> => {
-    const response = await apiClient.get('/people');
-    return response.data;
-  },
-
-  // Get person usage statistics
-  getPersonUsage: async (): Promise<PersonUsage[]> => {
-    const response = await apiClient.get('/people/usage');
-    return response.data;
-  },
-
-  // Delete unused people
-  deleteUnusedPeople: async (): Promise<void> => {
-    await apiClient.delete('/people/unused');
-  },
-
-  // Create a new person
-  createPerson: async (name: string): Promise<Person> => {
-    const response = await apiClient.post('/people', { name });
-    return response.data;
-  },
-
-  // Delete a person by ID
-  deletePerson: async (id: string): Promise<void> => {
-    await apiClient.delete(`/people/${id}`);
   },
 };
 

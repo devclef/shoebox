@@ -9,12 +9,11 @@ const { getEventUsage } = vi.hoisted(() => ({ getEventUsage: vi.fn() }));
 
 vi.mock('../api/client', () => ({
   tagApi: { getTagUsage: vi.fn() },
-  personApi: { getPersonUsage: vi.fn() },
   locationApi: { getLocationUsage: vi.fn() },
   eventApi: { getEventUsage },
 }));
 
-import { locationApi, personApi, tagApi } from '../api/client';
+import { locationApi, tagApi } from '../api/client';
 import SearchFilters from './SearchFilters';
 
 function renderFilters(initialFilters?: Partial<VideoSearchParams>) {
@@ -37,7 +36,6 @@ describe('SearchFilters Event filter', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(tagApi.getTagUsage).mockResolvedValue([]);
-    vi.mocked(personApi.getPersonUsage).mockResolvedValue([]);
     vi.mocked(locationApi.getLocationUsage).mockResolvedValue([
       { name: 'Fake Field', video_count: 2 },
     ]);
@@ -58,6 +56,14 @@ describe('SearchFilters Event filter', () => {
     expect(screen.queryByText(/Legacy Event/)).toBeNull();
   });
 
+  it('renders no People filter', async () => {
+    const { user } = renderFilters();
+    await openFilters(user);
+
+    expect(screen.queryByText('People')).toBeNull();
+    expect(screen.queryByText('Select people...')).toBeNull();
+  });
+
   it('renders no Rating filter or sort choice', async () => {
     const { user } = renderFilters();
     await openFilters(user);
@@ -74,7 +80,6 @@ describe('SearchFilters Event filter', () => {
     const calls = vi.mocked(onFilterChange).mock.calls;
     expect(calls[calls.length - 1][0]).toEqual({
       tags: [],
-      people: [],
       location: undefined,
       unreviewed: undefined,
       sort_by: 'created_date',
@@ -94,7 +99,6 @@ describe('SearchFilters Event filter', () => {
     const calls = vi.mocked(onFilterChange).mock.calls;
     expect(calls[calls.length - 1][0]).toEqual({
       tags: undefined,
-      people: undefined,
       location: undefined,
       unreviewed: undefined,
       sort_by: 'created_date',

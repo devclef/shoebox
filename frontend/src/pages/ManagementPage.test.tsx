@@ -13,12 +13,6 @@ vi.mock('../api/client', () => ({
     deleteTag: vi.fn(),
     deleteUnusedTags: vi.fn(),
   },
-  personApi: {
-    getPersonUsage: vi.fn(),
-    createPerson: vi.fn(),
-    deletePerson: vi.fn(),
-    deleteUnusedPeople: vi.fn(),
-  },
   locationApi: {
     getLocationUsage: vi.fn(),
     updateLocation: vi.fn(),
@@ -30,9 +24,14 @@ vi.mock('../api/client', () => ({
     update: vi.fn(),
     delete: vi.fn(),
   },
+  shoeboxApi: {
+    getShoeboxUsage: vi.fn(),
+    createShoebox: vi.fn(),
+    deleteShoebox: vi.fn(),
+  },
 }));
 
-import { eventSpanApi, locationApi, personApi, tagApi } from '../api/client';
+import { eventSpanApi, locationApi, shoeboxApi, tagApi } from '../api/client';
 import ManagementPage from './ManagementPage';
 
 const fakeEvent: EventSpan = {
@@ -65,12 +64,135 @@ function fillEventForm(name: string, firstDay: string, lastDay: string) {
   fireEvent.change(screen.getByLabelText('Last day'), { target: { value: lastDay } });
 }
 
+async function renderManagementPage() {
+  const user = userEvent.setup();
+  render(
+    <ChakraProvider>
+      <MemoryRouter>
+        <ManagementPage />
+      </MemoryRouter>
+    </ChakraProvider>,
+  );
+
+  await screen.findByRole('heading', { name: 'Manage Data' });
+  return user;
+}
+
+describe('ManagementPage remaining data tabs', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(tagApi.getTagUsage).mockResolvedValue([]);
+    vi.mocked(locationApi.getLocationUsage).mockResolvedValue([]);
+    vi.mocked(shoeboxApi.getShoeboxUsage).mockResolvedValue([]);
+    vi.mocked(eventSpanApi.list).mockResolvedValue([fakeEvent]);
+  });
+
+  afterEach(() => cleanup());
+
+  it('does not render a People tab or people management controls', async () => {
+    await renderManagementPage();
+
+    expect(screen.queryByRole('tab', { name: 'People' })).toBeNull();
+    expect(screen.queryByText('Add New Person')).toBeNull();
+    expect(screen.queryByText('Existing People')).toBeNull();
+    expect(screen.queryByText('No people found')).toBeNull();
+  });
+
+  it('keeps the Tags tab working', async () => {
+    vi.mocked(tagApi.getTagUsage).mockResolvedValue([
+      { id: 'tag-1', name: 'Fake Existing Tag', video_count: 0 },
+    ]);
+    vi.mocked(tagApi.createTag).mockImplementation(async (name) => ({
+      id: 'tag-2',
+      name,
+      created_at: '2026-01-01T00:00:00Z',
+    }));
+    const user = await renderManagementPage();
+
+    await user.click(screen.getByRole('tab', { name: 'Tags' }));
+    expect(screen.getByRole('heading', { name: 'Add New Tag' })).toBeTruthy();
+    expect(screen.getByText('Fake Existing Tag')).toBeTruthy();
+
+    await user.type(screen.getByPlaceholderText('Enter tag name'), 'Fake New Tag');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+
+    await waitFor(() => expect(tagApi.createTag).toHaveBeenCalledWith('Fake New Tag'));
+    expect(await screen.findByText('Fake New Tag')).toBeTruthy();
+  });
+
+  it('keeps the Locations tab working', async () => {
+    vi.mocked(locationApi.getLocationUsage)
+      .mockResolvedValueOnce([{ name: 'Fake Field', video_count: 2 }])
+      .mockResolvedValueOnce([{ name: 'Fake Meadow', video_count: 2 }]);
+    vi.mocked(locationApi.updateLocation).mockResolvedValue(2);
+    const user = await renderManagementPage();
+
+    await user.click(screen.getByRole('tab', { name: 'Locations' }));
+    expect(screen.getByRole('heading', { name: 'Manage Locations' })).toBeTruthy();
+
+    const row = await screen.findByRole('row', { name: /Fake Field/ });
+    await user.click(within(row).getByRole('button', { name: 'Edit location' }));
+    const input = within(row).getByRole('textbox');
+    await user.clear(input);
+    await user.type(input, 'Fake Meadow');
+    await user.click(within(row).getByRole('button', { name: 'Save location' }));
+
+    await waitFor(() =>
+      expect(locationApi.updateLocation).toHaveBeenCalledWith('Fake Field', 'Fake Meadow'),
+    );
+    expect(await screen.findByText('Fake Meadow')).toBeTruthy();
+  });
+
+  it('keeps the Shoeboxes tab working', async () => {
+    vi.mocked(shoeboxApi.getShoeboxUsage).mockResolvedValue([
+      {
+        id: 'shoebox-1',
+        name: 'Fake Field Box',
+        description: 'Fake field clips',
+        video_count: 2,
+      },
+    ]);
+    vi.mocked(shoeboxApi.createShoebox).mockImplementation(async (name) => ({
+      id: 'shoebox-2',
+      name,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    }));
+    vi.mocked(shoeboxApi.deleteShoebox).mockResolvedValue(undefined);
+    const user = await renderManagementPage();
+
+    await user.click(screen.getByRole('tab', { name: 'Shoeboxes' }));
+    expect(screen.getByRole('heading', { name: 'Add New Shoebox' })).toBeTruthy();
+    expect(screen.getByText('Fake Field Box')).toBeTruthy();
+    expect(screen.getByText('Fake field clips')).toBeTruthy();
+
+    await user.type(screen.getByPlaceholderText('Enter shoebox name'), 'Fake New Shoebox');
+    await user.click(screen.getByRole('button', { name: 'Add Shoebox' }));
+
+    await waitFor(() =>
+      expect(shoeboxApi.createShoebox).toHaveBeenCalledWith('Fake New Shoebox'),
+    );
+    expect(await screen.findByText('Fake New Shoebox')).toBeTruthy();
+
+    const row = screen.getByRole('row', { name: /Fake New Shoebox/ });
+    await user.click(within(row).getByRole('button', { name: 'Delete shoebox' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('Delete Shoebox')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(shoeboxApi.deleteShoebox).toHaveBeenCalledWith('shoebox-2'));
+    await waitFor(() => {
+      expect(screen.queryByRole('row', { name: /Fake New Shoebox/ })).toBeNull();
+    });
+  });
+});
+
 describe('ManagementPage event day spans', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(tagApi.getTagUsage).mockResolvedValue([]);
-    vi.mocked(personApi.getPersonUsage).mockResolvedValue([]);
     vi.mocked(locationApi.getLocationUsage).mockResolvedValue([]);
+    vi.mocked(shoeboxApi.getShoeboxUsage).mockResolvedValue([]);
     vi.mocked(eventSpanApi.list).mockResolvedValue([fakeEvent]);
     vi.mocked(eventSpanApi.create).mockResolvedValue(fakeEvent);
     vi.mocked(eventSpanApi.update).mockImplementation(async (_id, input) => ({

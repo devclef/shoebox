@@ -8,13 +8,12 @@ const { getEvents } = vi.hoisted(() => ({ getEvents: vi.fn() }));
 
 vi.mock('../api/client', () => ({
   tagApi: { getTags: vi.fn() },
-  personApi: { getPeople: vi.fn() },
   locationApi: { getLocations: vi.fn() },
   shoeboxApi: { getShoeboxes: vi.fn() },
   eventApi: { getEvents },
 }));
 
-import { locationApi, personApi, shoeboxApi, tagApi } from '../api/client';
+import { locationApi, shoeboxApi, tagApi } from '../api/client';
 import VideoForm from './VideoForm';
 
 const fakeVideo: VideoWithMetadata = {
@@ -25,7 +24,6 @@ const fakeVideo: VideoWithMetadata = {
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
   tags: [],
-  people: [],
   shoeboxes: [],
 };
 
@@ -35,7 +33,6 @@ const formData = {
   location: 'Fake Field',
   event: 'Legacy Event',
   selectedTags: [],
-  selectedPeople: [],
   selectedShoeboxes: [],
 };
 
@@ -56,7 +53,6 @@ describe('VideoForm Event field', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(tagApi.getTags).mockResolvedValue([]);
-    vi.mocked(personApi.getPeople).mockResolvedValue([]);
     vi.mocked(locationApi.getLocations).mockResolvedValue([]);
     vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
     vi.mocked(getEvents).mockResolvedValue([]);
