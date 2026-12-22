@@ -395,7 +395,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R10.3, R10.5, R10.8, R10.9_
 
-- [ ] 32. Remove the Rated Videos Timeline page
+- [x] 32. Remove the Rated Videos Timeline page
   - Agent: `frontend-dev` · Depends on: 31
   - Scope: `frontend/src/pages/RatedVideosTimelinePage.tsx`, `frontend/src/App.tsx`, `frontend/src/components/Layout.tsx`
   - Design: D9. What is removed, D7.1 Routes and navigation
