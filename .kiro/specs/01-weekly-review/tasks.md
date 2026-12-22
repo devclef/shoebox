@@ -328,7 +328,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R1.1, R1.2, R5.1, R5.2, R5.3, R9.1, R9.4, R9.5_
 
-- [ ] 26. Add the Send to Resolve panel to the Box page
+- [x] 26. Add the Send to Resolve panel to the Box page
   - Agent: `frontend-dev` · Depends on: 14, 25
   - Scope: `frontend/src/components/SendToResolvePanel.tsx`, `frontend/src/pages/BoxPage.tsx`
   - Design: D7.7 SendToResolvePanel, D4.6 Export: `POST /api/export`
