@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
+  Alert,
+  AlertIcon,
   Box,
   Heading,
   Tabs,
@@ -12,6 +14,7 @@ import {
   Button,
   Input,
   FormControl,
+  FormLabel,
   useToast,
   Spinner,
   Badge,
@@ -35,7 +38,31 @@ import {
 } from '@chakra-ui/react';
 import { FaTrash, FaPlus, FaArrowLeft, FaEdit, FaSave } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
-import { tagApi, personApi, locationApi, eventApi, TagUsage, PersonUsage, LocationUsage, EventUsage } from '../api/client';
+import { tagApi, locationApi, eventSpanApi, shoeboxApi, TagUsage, LocationUsage, EventSpan, ShoeboxUsage } from '../api/client';
+
+function serverErrorMessage(error: unknown, fallback: string): string {
+  if (typeof error !== 'object' || error === null || !('response' in error)) {
+    return fallback;
+  }
+
+  const response = (error as { response?: unknown }).response;
+  if (typeof response !== 'object' || response === null || !('data' in response)) {
+    return fallback;
+  }
+
+  const data = (response as { data?: unknown }).data;
+  if (typeof data !== 'object' || data === null || !('error' in data)) {
+    return fallback;
+  }
+
+  const apiError = (data as { error?: unknown }).error;
+  if (typeof apiError !== 'object' || apiError === null || !('message' in apiError)) {
+    return fallback;
+  }
+
+  const message = (apiError as { message?: unknown }).message;
+  return typeof message === 'string' && message ? message : fallback;
+}
 
 const ManagementPage: React.FC = () => {
   const navigate = useNavigate();
@@ -44,35 +71,39 @@ const ManagementPage: React.FC = () => {
   const cancelRef = React.useRef<HTMLButtonElement>(null);
 
   const [tags, setTags] = useState<TagUsage[]>([]);
-  const [people, setPeople] = useState<PersonUsage[]>([]);
   const [locations, setLocations] = useState<LocationUsage[]>([]);
-  const [events, setEvents] = useState<EventUsage[]>([]);
+  const [shoeboxes, setShoeboxes] = useState<ShoeboxUsage[]>([]);
+  const [events, setEvents] = useState<EventSpan[]>([]);
   const [loading, setLoading] = useState(true);
   const [newTagName, setNewTagName] = useState('');
-  const [newPersonName, setNewPersonName] = useState('');
+  const [newShoeboxName, setNewShoeboxName] = useState('');
   const [editingLocation, setEditingLocation] = useState<{ oldName: string; newName: string } | null>(null);
-  const [editingEvent, setEditingEvent] = useState<{ oldName: string; newName: string } | null>(null);
-  const [itemToDelete, setItemToDelete] = useState<{ id?: string; name: string; type: 'tag' | 'person' | 'location' | 'event' } | null>(null);
+  const [eventForm, setEventForm] = useState({ name: '', first_day: '', last_day: '' });
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [eventError, setEventError] = useState<string | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<{ id?: string; name: string; type: 'tag' | 'location' | 'shoebox' | 'event' } | null>(null);
 
   const bgColor = useColorModeValue('white', 'gray.800');
 
-  // Load tags, people, locations, and events
+  // Load tags, locations, shoeboxes, and events
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [tagsData, peopleData, locationsData, eventsData] = await Promise.all([
+        const [tagsData, locationsData, shoeboxesData, eventsData] = await Promise.all([
           tagApi.getTagUsage(),
-          personApi.getPersonUsage(),
           locationApi.getLocationUsage(),
-          eventApi.getEventUsage()
+          shoeboxApi.getShoeboxUsage(),
+          eventSpanApi.list()
         ]);
         setTags(tagsData);
-        setPeople(peopleData);
         setLocations(locationsData);
+        setShoeboxes(shoeboxesData);
         setEvents(eventsData);
       } catch (error) {
         console.error('Error fetching data:', error);
+        const message = serverErrorMessage(error, '');
+        if (message) setEventError(message);
         toast({
           title: 'Error fetching data',
           status: 'error',
@@ -120,11 +151,11 @@ const ManagementPage: React.FC = () => {
     }
   };
 
-  // Handle adding a new person
-  const handleAddPerson = async () => {
-    if (!newPersonName.trim()) {
+  // Handle adding a new shoebox
+  const handleAddShoebox = async () => {
+    if (!newShoeboxName.trim()) {
       toast({
-        title: 'Person name cannot be empty',
+        title: 'Shoebox name cannot be empty',
         status: 'warning',
         duration: 2000,
         isClosable: true,
@@ -133,19 +164,24 @@ const ManagementPage: React.FC = () => {
     }
 
     try {
-      const newPerson = await personApi.createPerson(newPersonName);
-      setPeople([...people, { id: newPerson.id, name: newPerson.name, video_count: 0 }]);
-      setNewPersonName('');
+      const newShoebox = await shoeboxApi.createShoebox(newShoeboxName.trim());
+      setShoeboxes([...shoeboxes, {
+        id: newShoebox.id,
+        name: newShoebox.name,
+        description: newShoebox.description,
+        video_count: 0,
+      }]);
+      setNewShoeboxName('');
       toast({
-        title: 'Person created',
+        title: 'Shoebox created',
         status: 'success',
         duration: 2000,
         isClosable: true,
       });
     } catch (error) {
-      console.error('Error creating person:', error);
+      console.error('Error creating shoebox:', error);
       toast({
-        title: 'Error creating person',
+        title: 'Error creating shoebox',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -153,7 +189,7 @@ const ManagementPage: React.FC = () => {
     }
   };
 
-  // Handle deleting a tag, person, location, or event
+  // Handle deleting a tag, location, shoebox, or event
   const handleDelete = async () => {
     if (!itemToDelete) return;
 
@@ -163,15 +199,6 @@ const ManagementPage: React.FC = () => {
         setTags(tags.filter(tag => tag.id !== itemToDelete.id));
         toast({
           title: 'Tag deleted',
-          status: 'success',
-          duration: 2000,
-          isClosable: true,
-        });
-      } else if (itemToDelete.type === 'person' && itemToDelete.id) {
-        await personApi.deletePerson(itemToDelete.id);
-        setPeople(people.filter(person => person.id !== itemToDelete.id));
-        toast({
-          title: 'Person deleted',
           status: 'success',
           duration: 2000,
           isClosable: true,
@@ -187,13 +214,21 @@ const ManagementPage: React.FC = () => {
           duration: 2000,
           isClosable: true,
         });
-      } else if (itemToDelete.type === 'event') {
-        const count = await eventApi.deleteEvent(itemToDelete.name);
-        // Refresh events after deletion
-        const updatedEvents = await eventApi.getEventUsage();
-        setEvents(updatedEvents);
+      } else if (itemToDelete.type === 'shoebox' && itemToDelete.id) {
+        await shoeboxApi.deleteShoebox(itemToDelete.id);
+        setShoeboxes(shoeboxes.filter(shoebox => shoebox.id !== itemToDelete.id));
         toast({
-          title: `Event deleted from ${count} videos`,
+          title: 'Shoebox deleted',
+          status: 'success',
+          duration: 2000,
+          isClosable: true,
+        });
+      } else if (itemToDelete.type === 'event' && itemToDelete.id) {
+        await eventSpanApi.delete(itemToDelete.id);
+        setEvents(events.filter(event => event.id !== itemToDelete.id));
+        setEventError(null);
+        toast({
+          title: 'Event deleted',
           status: 'success',
           duration: 2000,
           isClosable: true,
@@ -201,6 +236,9 @@ const ManagementPage: React.FC = () => {
       }
     } catch (error) {
       console.error('Error deleting item:', error);
+      if (itemToDelete.type === 'event') {
+        setEventError(serverErrorMessage(error, 'Error deleting event'));
+      }
       toast({
         title: 'Error deleting item',
         description: 'The item may be in use by videos.',
@@ -215,7 +253,7 @@ const ManagementPage: React.FC = () => {
   };
 
   // Open delete confirmation dialog
-  const openDeleteDialog = (id: string | undefined, name: string, type: 'tag' | 'person' | 'location' | 'event') => {
+  const openDeleteDialog = (id: string | undefined, name: string, type: 'tag' | 'location' | 'shoebox' | 'event') => {
     setItemToDelete({ id, name, type });
     onOpen();
   };
@@ -247,31 +285,56 @@ const ManagementPage: React.FC = () => {
     }
   };
 
-  // Handle updating an event
-  const handleUpdateEvent = async () => {
-    if (!editingEvent) return;
+  // Create or update an event day span
+  const handleSaveEvent = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setEventError(null);
+
+    const input = {
+      name: eventForm.name.trim(),
+      first_day: eventForm.first_day,
+      last_day: eventForm.last_day,
+    };
 
     try {
-      const count = await eventApi.updateEvent(editingEvent.oldName, editingEvent.newName);
-      // Refresh events after update
-      const updatedEvents = await eventApi.getEventUsage();
-      setEvents(updatedEvents);
-      setEditingEvent(null);
+      if (editingEventId) {
+        await eventSpanApi.update(editingEventId, input);
+      } else {
+        await eventSpanApi.create(input);
+      }
+
+      // The create and update responses do not include clip_count, so reload
+      // the list to show the server's counts and ordering.
+      const refreshedEvents = await eventSpanApi.list();
+      setEvents(refreshedEvents);
+      setEditingEventId(null);
+      setEventForm({ name: '', first_day: '', last_day: '' });
       toast({
-        title: `Event updated in ${count} videos`,
+        title: editingEventId ? 'Event updated' : 'Event created',
         status: 'success',
         duration: 2000,
         isClosable: true,
       });
     } catch (error) {
-      console.error('Error updating event:', error);
-      toast({
-        title: 'Error updating event',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
+      console.error('Error saving event:', error);
+      setEventError(serverErrorMessage(error, 'Error saving event'));
     }
+  };
+
+  const startEditingEvent = (event: EventSpan) => {
+    setEditingEventId(event.id);
+    setEventForm({
+      name: event.name,
+      first_day: event.first_day,
+      last_day: event.last_day,
+    });
+    setEventError(null);
+  };
+
+  const cancelEditingEvent = () => {
+    setEditingEventId(null);
+    setEventForm({ name: '', first_day: '', last_day: '' });
+    setEventError(null);
   };
 
   // Handle deleting all unused tags
@@ -290,29 +353,6 @@ const ManagementPage: React.FC = () => {
       console.error('Error deleting unused tags:', error);
       toast({
         title: 'Error deleting unused tags',
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    }
-  };
-
-  // Handle deleting all unused people
-  const handleDeleteUnusedPeople = async () => {
-    try {
-      await personApi.deleteUnusedPeople();
-      const updatedPeople = await personApi.getPersonUsage();
-      setPeople(updatedPeople);
-      toast({
-        title: 'Unused people deleted',
-        status: 'success',
-        duration: 2000,
-        isClosable: true,
-      });
-    } catch (error) {
-      console.error('Error deleting unused people:', error);
-      toast({
-        title: 'Error deleting unused people',
         status: 'error',
         duration: 3000,
         isClosable: true,
@@ -341,8 +381,8 @@ const ManagementPage: React.FC = () => {
       <Tabs isFitted variant="enclosed">
         <TabList mb="1em">
           <Tab>Tags</Tab>
-          <Tab>People</Tab>
           <Tab>Locations</Tab>
+          <Tab>Shoeboxes</Tab>
           <Tab>Events</Tab>
         </TabList>
 
@@ -414,81 +454,6 @@ const ManagementPage: React.FC = () => {
                     ) : (
                       <Tr>
                         <Td colSpan={3} textAlign="center">No tags found</Td>
-                      </Tr>
-                    )}
-                  </Tbody>
-                </Table>
-              </Box>
-            </VStack>
-          </TabPanel>
-
-          {/* People Panel */}
-          <TabPanel>
-            <VStack spacing={4} align="stretch">
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Heading size="md" mb={4}>Add New Person</Heading>
-                <HStack>
-                  <FormControl>
-                    <Input
-                      value={newPersonName}
-                      onChange={(e) => setNewPersonName(e.target.value)}
-                      placeholder="Enter person name"
-                    />
-                  </FormControl>
-                  <Button
-                    leftIcon={<FaPlus />}
-                    colorScheme="green"
-                    onClick={handleAddPerson}
-                  >
-                    Add
-                  </Button>
-                </HStack>
-              </Box>
-
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Flex justify="space-between" align="center" mb={4}>
-                  <Heading size="md">Existing People</Heading>
-                  <Button
-                    size="sm"
-                    colorScheme="red"
-                    variant="outline"
-                    onClick={handleDeleteUnusedPeople}
-                  >
-                    Delete All Unused
-                  </Button>
-                </Flex>
-                <Table variant="simple">
-                  <Thead>
-                    <Tr>
-                      <Th>Name</Th>
-                      <Th isNumeric>Videos</Th>
-                      <Th width="80px">Actions</Th>
-                    </Tr>
-                  </Thead>
-                  <Tbody>
-                    {people.length > 0 ? (
-                      people.map((person) => (
-                        <Tr key={person.id}>
-                          <Td>
-                            <Badge colorScheme="green" color="white">{person.name}</Badge>
-                          </Td>
-                          <Td isNumeric>{person.video_count}</Td>
-                          <Td>
-                            <IconButton
-                              aria-label="Delete person"
-                              icon={<FaTrash />}
-                              size="sm"
-                              colorScheme="red"
-                              variant="ghost"
-                              isDisabled={person.video_count > 0}
-                              onClick={() => openDeleteDialog(person.id, person.name, 'person')}
-                            />
-                          </Td>
-                        </Tr>
-                      ))
-                    ) : (
-                      <Tr>
-                        <Td colSpan={3} textAlign="center">No people found</Td>
                       </Tr>
                     )}
                   </Tbody>
@@ -594,15 +559,143 @@ const ManagementPage: React.FC = () => {
             </VStack>
           </TabPanel>
 
+          {/* Shoeboxes Panel */}
+          <TabPanel>
+            <VStack spacing={4} align="stretch">
+              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
+                <Heading size="md" mb={4}>Add New Shoebox</Heading>
+                <HStack>
+                  <FormControl>
+                    <Input
+                      value={newShoeboxName}
+                      onChange={(e) => setNewShoeboxName(e.target.value)}
+                      placeholder="Enter shoebox name"
+                    />
+                  </FormControl>
+                  <Button
+                    leftIcon={<FaPlus />}
+                    colorScheme="teal"
+                    onClick={handleAddShoebox}
+                  >
+                    Add Shoebox
+                  </Button>
+                </HStack>
+              </Box>
+
+              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
+                <Heading size="md" mb={4}>Existing Shoeboxes</Heading>
+                <Table variant="simple">
+                  <Thead>
+                    <Tr>
+                      <Th>Name</Th>
+                      <Th>Description</Th>
+                      <Th isNumeric>Videos</Th>
+                      <Th width="80px">Actions</Th>
+                    </Tr>
+                  </Thead>
+                  <Tbody>
+                    {shoeboxes.length > 0 ? (
+                      shoeboxes.map((shoebox) => (
+                        <Tr key={shoebox.id}>
+                          <Td>
+                            <Badge colorScheme="teal" color="white">{shoebox.name}</Badge>
+                          </Td>
+                          <Td>{shoebox.description || '—'}</Td>
+                          <Td isNumeric>{shoebox.video_count}</Td>
+                          <Td>
+                            <IconButton
+                              aria-label="Delete shoebox"
+                              icon={<FaTrash />}
+                              size="sm"
+                              colorScheme="red"
+                              variant="ghost"
+                              onClick={() => openDeleteDialog(shoebox.id, shoebox.name, 'shoebox')}
+                            />
+                          </Td>
+                        </Tr>
+                      ))
+                    ) : (
+                      <Tr>
+                        <Td colSpan={4} textAlign="center">No shoeboxes found</Td>
+                      </Tr>
+                    )}
+                  </Tbody>
+                </Table>
+              </Box>
+            </VStack>
+          </TabPanel>
+
           {/* Events Panel */}
           <TabPanel>
             <VStack spacing={4} align="stretch">
               <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Heading size="md" mb={4}>Manage Events</Heading>
+                <Heading size="md" mb={4}>
+                  {editingEventId ? 'Edit Event' : 'Create Event'}
+                </Heading>
                 <Text mb={4}>
-                  Events are automatically created when you add them to videos.
-                  Here you can rename or delete existing events.
+                  Events cover every day from the first day through the last day.
                 </Text>
+
+                {eventError && (
+                  <Alert status="error" mb={4}>
+                    <AlertIcon />
+                    {eventError}
+                  </Alert>
+                )}
+
+                <Box as="form" onSubmit={handleSaveEvent}>
+                  <VStack spacing={4} align="stretch">
+                    <FormControl isRequired>
+                      <FormLabel htmlFor="event-name">Name</FormLabel>
+                      <Input
+                        id="event-name"
+                        aria-label="Name"
+                        value={eventForm.name}
+                        onChange={(e) => setEventForm({ ...eventForm, name: e.target.value })}
+                        placeholder="Enter event name"
+                        autoComplete="off"
+                      />
+                    </FormControl>
+
+                    <HStack align="flex-start">
+                      <FormControl isRequired>
+                        <FormLabel htmlFor="event-first-day">First day</FormLabel>
+                        <Input
+                          id="event-first-day"
+                          type="date"
+                          aria-label="First day"
+                          value={eventForm.first_day}
+                          onChange={(e) => setEventForm({ ...eventForm, first_day: e.target.value })}
+                        />
+                      </FormControl>
+                      <FormControl isRequired>
+                        <FormLabel htmlFor="event-last-day">Last day</FormLabel>
+                        <Input
+                          id="event-last-day"
+                          type="date"
+                          aria-label="Last day"
+                          value={eventForm.last_day}
+                          onChange={(e) => setEventForm({ ...eventForm, last_day: e.target.value })}
+                        />
+                      </FormControl>
+                    </HStack>
+
+                    <HStack>
+                      <Button
+                        type="submit"
+                        leftIcon={editingEventId ? <FaSave /> : <FaPlus />}
+                        colorScheme="orange"
+                      >
+                        {editingEventId ? 'Save Event' : 'Create Event'}
+                      </Button>
+                      {editingEventId && (
+                        <Button variant="outline" onClick={cancelEditingEvent}>
+                          Cancel
+                        </Button>
+                      )}
+                    </HStack>
+                  </VStack>
+                </Box>
               </Box>
 
               <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
@@ -611,78 +704,47 @@ const ManagementPage: React.FC = () => {
                   <Thead>
                     <Tr>
                       <Th>Name</Th>
-                      <Th isNumeric>Videos</Th>
+                      <Th>First day</Th>
+                      <Th>Last day</Th>
+                      <Th isNumeric>Clip count</Th>
                       <Th width="120px">Actions</Th>
                     </Tr>
                   </Thead>
                   <Tbody>
                     {events.length > 0 ? (
                       events.map((event) => (
-                        <Tr key={event.name}>
+                        <Tr key={event.id}>
                           <Td>
-                            {editingEvent && editingEvent.oldName === event.name ? (
-                              <Input
-                                value={editingEvent.newName}
-                                onChange={(e) => setEditingEvent({
-                                  ...editingEvent,
-                                  newName: e.target.value
-                                })}
-                                size="sm"
-                              />
-                            ) : (
-                              <Badge colorScheme="orange" color="white">{event.name}</Badge>
-                            )}
+                            <Badge colorScheme="orange" color="white">{event.name}</Badge>
                           </Td>
-                          <Td isNumeric>{event.video_count}</Td>
+                          <Td>{event.first_day}</Td>
+                          <Td>{event.last_day}</Td>
+                          <Td isNumeric>{event.clip_count ?? 0}</Td>
                           <Td>
-                            {editingEvent && editingEvent.oldName === event.name ? (
-                              <HStack spacing={1}>
-                                <IconButton
-                                  aria-label="Save event"
-                                  icon={<FaSave />}
-                                  size="sm"
-                                  colorScheme="green"
-                                  variant="ghost"
-                                  onClick={handleUpdateEvent}
-                                />
-                                <IconButton
-                                  aria-label="Cancel"
-                                  icon={<FaArrowLeft />}
-                                  size="sm"
-                                  colorScheme="gray"
-                                  variant="ghost"
-                                  onClick={() => setEditingEvent(null)}
-                                />
-                              </HStack>
-                            ) : (
-                              <HStack spacing={1}>
-                                <IconButton
-                                  aria-label="Edit event"
-                                  icon={<FaEdit />}
-                                  size="sm"
-                                  colorScheme="blue"
-                                  variant="ghost"
-                                  onClick={() => setEditingEvent({
-                                    oldName: event.name,
-                                    newName: event.name
-                                  })}
-                                />
-                                <IconButton
-                                  aria-label="Delete event"
-                                  icon={<FaTrash />}
-                                  size="sm"
-                                  colorScheme="red"
-                                  variant="ghost"
-                                  onClick={() => openDeleteDialog(undefined, event.name, 'event')}
-                                />
-                              </HStack>
-                            )}
+                            <HStack spacing={1}>
+                              <IconButton
+                                aria-label="Edit event"
+                                icon={<FaEdit />}
+                                size="sm"
+                                colorScheme="blue"
+                                variant="ghost"
+                                onClick={() => startEditingEvent(event)}
+                              />
+                              <IconButton
+                                aria-label="Delete event"
+                                icon={<FaTrash />}
+                                size="sm"
+                                colorScheme="red"
+                                variant="ghost"
+                                onClick={() => openDeleteDialog(event.id, event.name, 'event')}
+                              />
+                            </HStack>
                           </Td>
                         </Tr>
                       ))
                     ) : (
                       <Tr>
-                        <Td colSpan={3} textAlign="center">No events found</Td>
+                        <Td colSpan={5} textAlign="center">No events found</Td>
                       </Tr>
                     )}
                   </Tbody>
@@ -704,8 +766,8 @@ const ManagementPage: React.FC = () => {
             <AlertDialogHeader fontSize="lg" fontWeight="bold">
               Delete {
                 itemToDelete?.type === 'tag' ? 'Tag' :
-                itemToDelete?.type === 'person' ? 'Person' :
-                itemToDelete?.type === 'location' ? 'Location' : 'Event'
+                itemToDelete?.type === 'location' ? 'Location' :
+                itemToDelete?.type === 'shoebox' ? 'Shoebox' : 'Event'
               }
             </AlertDialogHeader>
 

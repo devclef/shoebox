@@ -50,11 +50,9 @@ const VideoDetailPage: React.FC = () => {
   // Form state
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [rating, setRating] = useState<number | undefined>(undefined);
   const [location, setLocation] = useState('');
   const [event, setEvent] = useState('');
   const [selectedTags, setSelectedTags] = useState<SelectOption[]>([]);
-  const [selectedPeople, setSelectedPeople] = useState<SelectOption[]>([]);
   const [selectedShoeboxes, setSelectedShoeboxes] = useState<SelectOption[]>([]);
 
 
@@ -73,11 +71,9 @@ const VideoDetailPage: React.FC = () => {
         // Initialize form state
         setTitle(videoData.title || '');
         setDescription(videoData.description || '');
-        setRating(videoData.rating);
         setLocation(videoData.location || '');
         setEvent(videoData.event || '');
         setSelectedTags(videoData.tags.map(tag => ({ value: tag, label: tag })));
-        setSelectedPeople(videoData.people.map(person => ({ value: person, label: person })));
         setSelectedShoeboxes(videoData.shoeboxes.map(shoebox => ({ value: shoebox, label: shoebox })));
       } catch (error) {
         console.error('Error fetching video:', error);
@@ -106,11 +102,9 @@ const VideoDetailPage: React.FC = () => {
       const updateData: UpdateVideoDto = {
         title: title || undefined,
         description: description || undefined,
-        rating,
         location: location || undefined,
         event: event || undefined,
         tags: selectedTags.map(tag => tag.value),
-        people: selectedPeople.map(person => person.value),
         shoeboxes: selectedShoeboxes.map(shoebox => shoebox.value),
       };
 
@@ -173,11 +167,9 @@ const VideoDetailPage: React.FC = () => {
       if (video) {
         setTitle(video.title || '');
         setDescription(video.description || '');
-        setRating(video.rating);
         setLocation(video.location || '');
         setEvent(video.event || '');
         setSelectedTags(video.tags.map(tag => ({ value: tag, label: tag })));
-        setSelectedPeople(video.people.map(person => ({ value: person, label: person })));
         setSelectedShoeboxes(video.shoeboxes.map(shoebox => ({ value: shoebox, label: shoebox })));
       }
     }
@@ -303,24 +295,18 @@ const VideoDetailPage: React.FC = () => {
               formData={{
                 title,
                 description,
-                rating,
                 location: location,
                 event,
                 selectedTags,
-                selectedPeople,
                 selectedShoeboxes
               }}
               onChange={(formData) => {
                 if (formData.title !== undefined) setTitle(formData.title);
                 if (formData.description !== undefined) setDescription(formData.description);
-                if (formData.rating !== undefined) setRating(formData.rating);
                 if (formData.location !== undefined) setLocation(formData.location);
                 if (formData.event !== undefined) setEvent(formData.event);
                 if (formData.tags !== undefined) {
                   setSelectedTags(formData.tags.map(tag => ({ value: tag, label: tag })));
-                }
-                if (formData.people !== undefined) {
-                  setSelectedPeople(formData.people.map(person => ({ value: person, label: person })));
                 }
                 if (formData.shoeboxes !== undefined) {
                   setSelectedShoeboxes(formData.shoeboxes.map(shoebox => ({ value: shoebox, label: shoebox })));
@@ -330,17 +316,6 @@ const VideoDetailPage: React.FC = () => {
           ) : (
             <>
               <Heading size="xl">{video.title || video.file_name}</Heading>
-
-              <FormControl>
-                <FormLabel>Rating</FormLabel>
-                <Flex>
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Text key={i} color={i < (rating || 0) ? "yellow.400" : "gray.400"} fontSize="xl">
-                      ★
-                    </Text>
-                  ))}
-                </Flex>
-              </FormControl>
 
               <FormControl>
                 <FormLabel>Description</FormLabel>
@@ -368,21 +343,6 @@ const VideoDetailPage: React.FC = () => {
                     ))
                   ) : (
                     <Text color="gray.500">No tags</Text>
-                  )}
-                </Flex>
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>People</FormLabel>
-                <Flex wrap="wrap" gap={2}>
-                  {video.people.length > 0 ? (
-                    video.people.map((person) => (
-                      <Badge key={person} colorScheme="green" color="white">
-                        {person}
-                      </Badge>
-                    ))
-                  ) : (
-                    <Text color="gray.500">No people</Text>
                   )}
                 </Flex>
               </FormControl>

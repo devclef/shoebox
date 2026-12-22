@@ -32,7 +32,6 @@ export interface Video {
 
 export interface VideoWithMetadata extends Video {
   tags: string[];
-  people: string[];
   shoeboxes: string[];
 }
 
@@ -44,21 +43,17 @@ export interface CreateVideoDto {
   created_date?: string;
   file_size?: number;
   thumbnail_path?: string;
-  rating?: number;
   location?: string;
   event?: string;
   tags: string[];
-  people: string[];
 }
 
 export interface UpdateVideoDto {
   title?: string;
   description?: string;
-  rating?: number;
   location?: string;
   event?: string;
   tags?: string[];
-  people?: string[];
   shoeboxes?: string[];
 }
 
@@ -70,10 +65,8 @@ export interface BulkUpdateVideoDto {
 export interface VideoSearchParams {
   query?: string;
   tags?: string[];
-  people?: string[];
   location?: string;
   event?: string;
-  rating?: number;
   limit?: number;
   offset?: number;
   unreviewed?: boolean;
@@ -97,24 +90,7 @@ export interface TagUsage {
   video_count: number;
 }
 
-export interface Person {
-  id: string;
-  name: string;
-  created_at: string;
-}
-
-export interface PersonUsage {
-  id: string;
-  name: string;
-  video_count: number;
-}
-
 export interface LocationUsage {
-  name: string;
-  video_count: number;
-}
-
-export interface EventUsage {
   name: string;
   video_count: number;
 }
@@ -440,36 +416,6 @@ export const tagApi = {
   },
 };
 
-export const personApi = {
-  // Get all people
-  getPeople: async (): Promise<Person[]> => {
-    const response = await apiClient.get('/people');
-    return response.data;
-  },
-
-  // Get person usage statistics
-  getPersonUsage: async (): Promise<PersonUsage[]> => {
-    const response = await apiClient.get('/people/usage');
-    return response.data;
-  },
-
-  // Delete unused people
-  deleteUnusedPeople: async (): Promise<void> => {
-    await apiClient.delete('/people/unused');
-  },
-
-  // Create a new person
-  createPerson: async (name: string): Promise<Person> => {
-    const response = await apiClient.post('/people', { name });
-    return response.data;
-  },
-
-  // Delete a person by ID
-  deletePerson: async (id: string): Promise<void> => {
-    await apiClient.delete(`/people/${id}`);
-  },
-};
-
 export const locationApi = {
   // Get all locations
   getLocations: async (): Promise<string[]> => {
@@ -495,35 +441,6 @@ export const locationApi = {
   // Delete a location
   deleteLocation: async (location: string): Promise<number> => {
     const response = await apiClient.delete(`/locations/${encodeURIComponent(location)}`);
-    return response.data;
-  },
-};
-
-export const eventApi = {
-  // Get all events
-  getEvents: async (): Promise<string[]> => {
-    const response = await apiClient.get('/events');
-    return response.data;
-  },
-
-  // Get event usage statistics
-  getEventUsage: async (): Promise<EventUsage[]> => {
-    const response = await apiClient.get('/events/usage');
-    return response.data;
-  },
-
-  // Update an event
-  updateEvent: async (oldEvent: string, newEvent: string): Promise<number> => {
-    const response = await apiClient.post('/events/update', {
-      old_event: oldEvent,
-      new_event: newEvent
-    });
-    return response.data;
-  },
-
-  // Delete an event
-  deleteEvent: async (event: string): Promise<number> => {
-    const response = await apiClient.delete(`/events/${encodeURIComponent(event)}`);
     return response.data;
   },
 };

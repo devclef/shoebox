@@ -15,7 +15,7 @@ import {
 } from '@chakra-ui/react';
 import { FaFilter, FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import ReactSelect from 'react-select';
-import { tagApi, personApi, locationApi, eventApi, TagUsage, PersonUsage, LocationUsage, EventUsage, VideoSearchParams } from '../api/client';
+import { tagApi, locationApi, TagUsage, LocationUsage, VideoSearchParams } from '../api/client';
 import { getSelectStyles } from '../styles/selectStyles';
 
 interface SearchFiltersProps {
@@ -32,14 +32,9 @@ interface SelectOption {
 const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFilters }) => {
   const { isOpen, onToggle } = useDisclosure();
   const [tags, setTags] = useState<SelectOption[]>([]);
-  const [people, setPeople] = useState<SelectOption[]>([]);
   const [locations, setLocations] = useState<SelectOption[]>([]);
-  const [events, setEvents] = useState<SelectOption[]>([]);
   const [selectedTags, setSelectedTags] = useState<SelectOption[]>([]);
-  const [selectedPeople, setSelectedPeople] = useState<SelectOption[]>([]);
   const [selectedLocation, setSelectedLocation] = useState<SelectOption | null>(null);
-  const [selectedEvent, setSelectedEvent] = useState<SelectOption | null>(null);
-  const [selectedRating, setSelectedRating] = useState<string>('');
   const [isUnreviewed, setIsUnreviewed] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<string>('created_date');
   const [sortOrder, setSortOrder] = useState<string>('DESC');
@@ -52,7 +47,7 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
 
-  // Load tags, people, locations, and events on component mount
+  // Load tags and locations on component mount
   useEffect(() => {
     const fetchFilters = async () => {
       setLoading(true);
@@ -66,15 +61,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
         }));
         setTags(tagOptions);
 
-        // Fetch people with usage count
-        const peopleData = await personApi.getPersonUsage();
-        const peopleOptions = peopleData.map((person: PersonUsage) => ({
-          value: person.name,
-          label: `${person.name} (${person.video_count})`,
-          count: person.video_count
-        }));
-        setPeople(peopleOptions);
-
         // Fetch locations with usage count
         const locationsData = await locationApi.getLocationUsage();
         const locationOptions = locationsData.map((location: LocationUsage) => ({
@@ -83,15 +69,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           count: location.video_count
         }));
         setLocations(locationOptions);
-
-        // Fetch events with usage count
-        const eventsData = await eventApi.getEventUsage();
-        const eventOptions = eventsData.map((event: EventUsage) => ({
-          value: event.name,
-          label: `${event.name} (${event.video_count})`,
-          count: event.video_count
-        }));
-        setEvents(eventOptions);
       } catch (error) {
         console.error('Error fetching filters:', error);
       } finally {
@@ -120,25 +97,14 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           setSelectedLocation(locationOption);
         }
       }
-
-      // Initialize event filter if provided
-      if (initialFilters.event && events.length > 0) {
-        const eventOption = events.find(evt => evt.value === initialFilters.event);
-        if (eventOption) {
-          setSelectedEvent(eventOption);
-        }
-      }
     }
-  }, [initialFilters, locations, events]);
+  }, [initialFilters, locations]);
 
   // Apply filters
   const applyFilters = () => {
     onFilterChange({
       tags: selectedTags.map(tag => tag.value),
-      people: selectedPeople.map(person => person.value),
       location: selectedLocation ? selectedLocation.value : undefined,
-      event: selectedEvent ? selectedEvent.value : undefined,
-      rating: selectedRating ? parseInt(selectedRating, 10) : undefined,
       unreviewed: isUnreviewed || undefined,
       sort_by: sortBy || undefined,
       sort_order: sortOrder || undefined,
@@ -152,10 +118,7 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
   // Reset filters
   const resetFilters = () => {
     setSelectedTags([]);
-    setSelectedPeople([]);
     setSelectedLocation(null);
-    setSelectedEvent(null);
-    setSelectedRating('');
     setIsUnreviewed(false);
     setSortBy('created_date');
     setSortOrder('DESC');
@@ -165,10 +128,7 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
     setMaxDuration('');
     onFilterChange({
       tags: undefined,
-      people: undefined,
       location: undefined,
-      event: undefined,
-      rating: undefined,
       unreviewed: undefined,
       sort_by: 'created_date',
       sort_order: 'DESC',
@@ -225,36 +185,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
               styles={selectStyles}
             />
           </Box>
-
-          <Box>
-            <Heading size="sm" mb={2}>People</Heading>
-            <ReactSelect
-              isMulti
-              options={people}
-              value={selectedPeople}
-              onChange={(selected: any) => setSelectedPeople(selected || [])}
-              placeholder="Select people..."
-              isLoading={loading}
-              styles={selectStyles}
-            />
-          </Box>
-
-          <Box>
-            <Heading size="sm" mb={2}>Rating</Heading>
-            <ChakraSelect
-              value={selectedRating}
-              onChange={(e) => setSelectedRating(e.target.value)}
-              placeholder="Any rating"
-              bg={bgColor}
-              color={textColor}
-            >
-              <option value="1">1 star</option>
-              <option value="2">2 stars</option>
-              <option value="3">3 stars</option>
-              <option value="4">4 stars</option>
-              <option value="5">5 stars</option>
-            </ChakraSelect>
-          </Box>
         </SimpleGrid>
 
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} mt={4}>
@@ -265,19 +195,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
               value={selectedLocation}
               onChange={(selected: any) => setSelectedLocation(selected)}
               placeholder="Select location..."
-              isLoading={loading}
-              styles={selectStyles}
-              isClearable
-            />
-          </Box>
-
-          <Box>
-            <Heading size="sm" mb={2}>Event</Heading>
-            <ReactSelect
-              options={events}
-              value={selectedEvent}
-              onChange={(selected: any) => setSelectedEvent(selected)}
-              placeholder="Select event..."
               isLoading={loading}
               styles={selectStyles}
               isClearable
@@ -356,7 +273,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
               <option value="created_date">Created Date</option>
               <option value="duration">Duration</option>
               <option value="title">Title</option>
-              <option value="rating">Rating</option>
               <option value="file_size">File Size</option>
             </ChakraSelect>
           </Box>

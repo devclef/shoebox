@@ -281,7 +281,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R3.3, R9.1, R9.4_
 
-- [ ] 22. Add the ThisDay thumbnail strip to the watch page
+- [x] 22. Add the ThisDay thumbnail strip to the watch page
   - Agent: `frontend-dev` · Depends on: 20
   - Scope: `frontend/src/components/watch/ThisDay.tsx`, `frontend/src/pages/WatchDayPage.tsx`
   - Design: D7.3.3 `ThisDay`
@@ -291,7 +291,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R3.3, R9.1, R9.4, R9.5_
 
-- [ ] 23. Add the short clips tray to the watch page
+- [x] 23. Add the short clips tray to the watch page
   - Agent: `frontend-dev` · Depends on: 20
   - Scope: `frontend/src/components/watch/ShortClipsTray.tsx`, `frontend/src/pages/WatchDayPage.tsx`
   - Design: D7.3 WatchDayPage, D7.3.5 `ShortClipsTray`
@@ -302,7 +302,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R7.2, R7.3, R9.1_
 
-- [ ] 24. Add the end of day screen
+- [x] 24. Add the end of day screen
   - Agent: `frontend-dev` · Depends on: 20, 23
   - Scope: `frontend/src/components/watch/EndOfDay.tsx`, `frontend/src/pages/WatchDayPage.tsx`
   - Design: D7.3.6 `EndOfDay`, D4.2.2 `GET /api/days/{date}?today=YYYY-MM-DD`, D4.2.5 `PUT /api/days/{date}/note`
@@ -360,7 +360,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R7.1, R7.3, R7.4, R7.5_
 
-- [ ] 29. Add the Loose clips, Hidden and Thrown out views
+- [x] 29. Add the Loose clips, Hidden and Thrown out views
   - Agent: `frontend-dev` · Depends on: 16, 17
   - Scope: `frontend/src/components/ClipList.tsx`, `frontend/src/pages/LooseClipsPage.tsx`, `frontend/src/pages/HiddenClipsPage.tsx`, `frontend/src/pages/ThrownOutPage.tsx`, `frontend/src/App.tsx`, `frontend/src/components/Layout.tsx`
   - Design: D7.8 Loose clips, Hidden and Thrown out views, D7.1 Routes and navigation
@@ -372,7 +372,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R1.6, R1.7, R7.2, R9.1, R9.4_
 
-- [ ] 30. Move Events to day spans in the Manage page and drop the free-text event field
+- [x] 30. Move Events to day spans in the Manage page and drop the free-text event field
   - Agent: `frontend-dev` · Depends on: 13, 17
   - Scope: `frontend/src/pages/ManagementPage.tsx`, `frontend/src/components/VideoForm.tsx`, `frontend/src/components/SearchFilters.tsx`, `frontend/src/pages/BulkEditPage.tsx`, `frontend/src/api/client.ts`
   - Design: D7.11 ManagementPage, D4.4 Events routes (replace `src/routes/event.rs` and `src/services/event.rs`), D2.1 New columns on `videos`
@@ -395,7 +395,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R10.3, R10.5, R10.8, R10.9_
 
-- [ ] 32. Remove the Rated Videos Timeline page
+- [x] 32. Remove the Rated Videos Timeline page
   - Agent: `frontend-dev` · Depends on: 31
   - Scope: `frontend/src/pages/RatedVideosTimelinePage.tsx`, `frontend/src/App.tsx`, `frontend/src/components/Layout.tsx`
   - Design: D9. What is removed, D7.1 Routes and navigation
@@ -406,7 +406,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R10.4, R10.5, R10.8_
 
-- [ ] 33. Remove the star rating from the UI
+- [x] 33. Remove the star rating from the UI
   - Agent: `frontend-dev` · Depends on: 13, 30, 32
   - Scope: `frontend/src/components/VideoCard.tsx`, `frontend/src/components/VideoForm.tsx`, `frontend/src/components/SearchFilters.tsx`, `frontend/src/pages/VideoDetailPage.tsx`, `frontend/src/pages/BulkEditPage.tsx`, `frontend/src/pages/ExportPage.tsx`, `frontend/src/pages/MissingVideosPage.tsx`, `frontend/src/api/client.ts`
   - Design: D9. What is removed
@@ -417,7 +417,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R10.1, R10.2, R10.8_
 
-- [ ] 34. Remove the People UI
+- [x] 34. Remove the People UI
   - Agent: `frontend-dev` · Depends on: 13, 30, 33
   - Scope: `frontend/src/pages/ManagementPage.tsx`, `frontend/src/components/VideoForm.tsx`, `frontend/src/components/SearchFilters.tsx`, `frontend/src/components/VideoCard.tsx`, `frontend/src/pages/BulkEditPage.tsx`, `frontend/src/pages/VideoDetailPage.tsx`, `frontend/src/api/client.ts`
   - Design: D9. What is removed, D7.11 ManagementPage

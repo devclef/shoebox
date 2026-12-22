@@ -6,13 +6,12 @@ import {
   Heading,
   Badge,
   useColorModeValue,
-  HStack,
   Icon,
   Stack,
 } from '@chakra-ui/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link as RouterLink } from 'react-router-dom';
-import { FaStar, FaRegStar, FaClock } from 'react-icons/fa';
+import { FaClock } from 'react-icons/fa';
 import { VideoWithMetadata } from '../api/client';
 
 interface VideoCardProps {
@@ -51,29 +50,6 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
     }
   };
 
-  // Render rating stars
-  const renderRating = (rating?: number) => {
-    if (!rating) return null;
-
-    const stars = [];
-    for (let i = 1; i <= 5; i++) {
-      stars.push(
-        <Icon
-          key={i}
-          as={i <= rating ? FaStar : FaRegStar}
-          color={i <= rating ? 'yellow.400' : textMuted}
-          boxSize={3.5}
-        />
-      );
-    }
-
-    return (
-      <HStack spacing={0.5} mt={2}>
-        {stars}
-      </HStack>
-    );
-  };
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -88,17 +64,6 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
         bg={cardBg}
         boxShadow="card"
         position="relative"
-        _before={video.rating ? {
-          content: '""',
-          position: 'absolute',
-          top: 0,
-          right: 0,
-          zIndex: 1,
-          bg: 'linear-gradient(135deg, transparent 0%, yellow.400 100%)',
-          width: '40px',
-          height: '40px',
-          borderRadius: '0 12px 0 100%',
-        } : {} as React.CSSProperties}
       >
         <motion.div
           whileHover={{ scale: 1.05 }}
@@ -141,14 +106,12 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
             {video.title || video.file_name}
           </Heading>
 
-          {renderRating(video.rating)}
-
           <Text fontSize="sm" color={textMuted} mt={2}>
             {formatDate(video.created_date)}
           </Text>
 
           <AnimatePresence>
-            {(video.tags.length > 0 || video.people.length > 0) && (
+            {video.tags.length > 0 && (
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
@@ -177,31 +140,6 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
                       variant="subtle"
                     >
                       +{video.tags.length - 3}
-                    </Badge>
-                  )}
-                  {video.people.slice(0, 2).map((person) => (
-                    <Badge
-                      key={person}
-                      bg="linear-gradient(135deg, green.400, green.600)"
-                      fontSize="xs"
-                      color="white"
-                      px={2}
-                      py={1}
-                      borderRadius="full"
-                    >
-                      {person}
-                    </Badge>
-                  ))}
-                  {video.people.length > 2 && (
-                    <Badge
-                      colorScheme="gray"
-                      fontSize="xs"
-                      px={2}
-                      py={1}
-                      borderRadius="full"
-                      variant="subtle"
-                    >
-                      +{video.people.length - 2}
                     </Badge>
                   )}
                 </Stack>

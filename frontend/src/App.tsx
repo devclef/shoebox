@@ -8,11 +8,13 @@ import VideoDetailPage from './pages/VideoDetailPage';
 import ExportPage from './pages/ExportPage';
 import ManagementPage from './pages/ManagementPage';
 import SystemInfoPage from './pages/SystemInfoPage';
-import RatedVideosTimelinePage from './pages/RatedVideosTimelinePage';
 import BulkEditPage from './pages/BulkEditPage';
 import MissingVideosPage from './pages/MissingVideosPage';
 import BoxesPage from './pages/BoxesPage';
 import BoxPage from './pages/BoxPage';
+import LooseClipsPage from './pages/LooseClipsPage';
+import HiddenClipsPage from './pages/HiddenClipsPage';
+import ThrownOutPage from './pages/ThrownOutPage';
 import WatchDayPage from './pages/WatchDayPage';
 
 /*
@@ -46,10 +48,13 @@ const App: React.FC = () => {
           <Route path="/bulk-edit" element={<BulkEditPage />} />
           <Route path="/manage" element={<ManagementPage />} />
           <Route path="/missing" element={<MissingVideosPage />} />
+          <Route path="/loose" element={<LooseClipsPage />} />
+          <Route path="/hidden" element={<HiddenClipsPage />} />
+          <Route path="/thrown-out" element={<ThrownOutPage />} />
           <Route path="/system" element={<SystemInfoPage />} />
-          <Route path="/timeline" element={<RatedVideosTimelinePage />} />
           <Route path="/boxes" element={<BoxesPage />} />
           <Route path="/boxes/:id" element={<BoxPage />} />
+          <Route path="/timeline" element={<Navigate to="/" replace />} />
           <Route path="/watch/:day" element={<WatchDayPage />} />
         </Routes>
       </Layout>

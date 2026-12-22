@@ -5,14 +5,11 @@ import {
   FormLabel,
   Input,
   Textarea,
-  HStack,
-  IconButton,
   useToast,
   useColorModeValue,
 } from '@chakra-ui/react';
-import { FaStar, FaRegStar } from 'react-icons/fa';
 import CreatableSelect from 'react-select/creatable';
-import { tagApi, personApi, locationApi, eventApi, shoeboxApi, VideoWithMetadata, UpdateVideoDto } from '../api/client';
+import { tagApi, locationApi, shoeboxApi, VideoWithMetadata, UpdateVideoDto } from '../api/client';
 import { getSelectStyles } from '../styles/selectStyles';
 
 interface SelectOption {
@@ -26,11 +23,9 @@ interface VideoFormProps {
   formData: {
     title: string;
     description: string;
-    rating?: number;
     location: string;
     event: string;
     selectedTags: SelectOption[];
-    selectedPeople: SelectOption[];
     selectedShoeboxes: SelectOption[];
   };
   readOnly?: boolean;
@@ -46,16 +41,13 @@ const VideoForm: React.FC<VideoFormProps> = ({
 
   // Options for select inputs
   const [tagOptions, setTagOptions] = useState<SelectOption[]>([]);
-  const [peopleOptions, setPeopleOptions] = useState<SelectOption[]>([]);
   const [locationOptions, setLocationOptions] = useState<SelectOption[]>([]);
-  const [eventOptions, setEventOptions] = useState<SelectOption[]>([]);
   const [shoeboxOptions, setShoeboxOptions] = useState<SelectOption[]>([]);
 
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
-  const textMuted = useColorModeValue('gray.500', 'gray.400');
 
-  // Load tags, people, locations, events, and shoeboxes options
+  // Load tags, locations, and shoeboxes options
   useEffect(() => {
     const fetchOptions = async () => {
       try {
@@ -63,17 +55,9 @@ const VideoForm: React.FC<VideoFormProps> = ({
         const tags = await tagApi.getTags();
         setTagOptions(tags.map(tag => ({ value: tag.name, label: tag.name })));
 
-        // Fetch people
-        const people = await personApi.getPeople();
-        setPeopleOptions(people.map(person => ({ value: person.name, label: person.name })));
-
         // Fetch locations
         const locations = await locationApi.getLocations();
         setLocationOptions(locations.map(location => ({ value: location, label: location })));
-
-        // Fetch events
-        const events = await eventApi.getEvents();
-        setEventOptions(events.map(event => ({ value: event, label: event })));
 
         // Fetch shoeboxes
         const shoeboxes = await shoeboxApi.getShoeboxes();
@@ -85,38 +69,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
 
     fetchOptions();
   }, []);
-
-  // Handle rating change
-  const handleRatingChange = (newRating: number) => {
-    const updatedRating = newRating === formData.rating ? undefined : newRating;
-    onChange({ rating: updatedRating });
-  };
-
-  // Render rating stars
-  const renderRatingStars = () => {
-    const stars = [];
-    for (let i = 1; i <= 5; i++) {
-      stars.push(
-        <motion.div
-          key={i}
-          whileHover={{ scale: 1.3 }}
-          whileTap={{ scale: 0.9 }}
-        >
-          <IconButton
-            icon={i <= (formData.rating || 0) ? <FaStar /> : <FaRegStar />}
-            aria-label={`${i} star`}
-            variant="ghost"
-            color={i <= (formData.rating || 0) ? 'yellow.400' : textMuted}
-            isDisabled={readOnly}
-            onClick={() => !readOnly && handleRatingChange(i)}
-            borderRadius="full"
-            _hover={{ bg: 'transparent' }}
-          />
-        </motion.div>
-      );
-    }
-    return <HStack spacing={1}>{stars}</HStack>;
-  };
 
   // Custom styles for react-select — all colors pre-computed here,
   // NEVER call useColorModeValue inside the style callbacks.
@@ -159,11 +111,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
             variant="outlined"
           />
         )}
-      </FormControl>
-
-      <FormControl>
-        <FormLabel>Rating</FormLabel>
-        {renderRatingStars()}
       </FormControl>
 
       <FormControl>
@@ -226,47 +173,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
       </FormControl>
 
       <FormControl>
-        <FormLabel>Event</FormLabel>
-        {readOnly ? (
-          <Input
-            value={formData.event}
-            isReadOnly={true}
-          />
-        ) : (
-          <CreatableSelect
-            options={eventOptions}
-            value={formData.event ? { value: formData.event, label: formData.event } : null}
-            onChange={(selected: any) => onChange({
-              event: selected ? selected.value : undefined
-            })}
-            placeholder="Select or create event..."
-            styles={selectStyles}
-            isClearable
-            formatCreateLabel={(inputValue) => `Create event "${inputValue}"`}
-            onCreateOption={async (inputValue) => {
-              if (readOnly) return;
-
-              // For events, we don't need to create anything in the backend
-              // Just update the form data and add to options
-              onChange({ event: inputValue });
-
-              // Add to options if not already present
-              if (!eventOptions.some(option => option.value === inputValue)) {
-                setEventOptions([...eventOptions, { value: inputValue, label: inputValue }]);
-              }
-
-              toast({
-                title: 'Event added',
-                status: 'success',
-                duration: 2000,
-                isClosable: true,
-              });
-            }}
-          />
-        )}
-      </FormControl>
-
-      <FormControl>
         <FormLabel>Tags</FormLabel>
         <CreatableSelect
           isMulti
@@ -304,53 +210,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
               console.error('Error creating tag:', error);
               toast({
                 title: 'Error creating tag',
-                status: 'error',
-                duration: 3000,
-                isClosable: true,
-              });
-            }
-          }}
-        />
-      </FormControl>
-
-      <FormControl>
-        <FormLabel>People</FormLabel>
-        <CreatableSelect
-          isMulti
-          options={peopleOptions}
-          value={formData.selectedPeople}
-          onChange={(selected: any) => onChange({
-            people: selected ? selected.map((person: SelectOption) => person.value) : []
-          })}
-          placeholder="Select or create people..."
-          styles={selectStyles}
-          isClearable
-          isDisabled={readOnly}
-          formatCreateLabel={(inputValue) => `Create person "${inputValue}"`}
-          onCreateOption={async (inputValue) => {
-            if (readOnly) return;
-
-            try {
-              const newPerson = await personApi.createPerson(inputValue);
-              const newOption = { value: newPerson.name, label: newPerson.name };
-              setPeopleOptions([...peopleOptions, newOption]);
-
-              // Update the selected people
-              const updatedPeople = [...formData.selectedPeople, newOption];
-              onChange({
-                people: updatedPeople.map(person => person.value)
-              });
-
-              toast({
-                title: 'Person created',
-                status: 'success',
-                duration: 2000,
-                isClosable: true,
-              });
-            } catch (error) {
-              console.error('Error creating person:', error);
-              toast({
-                title: 'Error creating person',
                 status: 'error',
                 duration: 3000,
                 isClosable: true,
