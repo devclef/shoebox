@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import type { Clip } from '../api/client';
 
 vi.mock('../api/client', () => ({
-  videoApi: { list: vi.fn() },
+  videoApi: { list: vi.fn(), bestYears: vi.fn() },
   exportApi: { exportVideos: vi.fn() },
 }));
 
@@ -15,6 +15,7 @@ import { exportApi, videoApi } from '../api/client';
 import BestOfYearPage from './BestOfYearPage';
 
 const mockedList = vi.mocked(videoApi.list);
+const mockedBestYears = vi.mocked(videoApi.bestYears);
 const mockedExportVideos = vi.mocked(exportApi.exportVideos);
 
 const mk = (
@@ -61,6 +62,7 @@ function renderPage(path = '/best/2026') {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mockedBestYears.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -85,6 +87,57 @@ describe('BestOfYearPage', () => {
       }),
     );
     expect(mockedList).toHaveBeenCalledTimes(1);
+  });
+
+  it('steps to the nearest available years and reloads when the route year changes', async () => {
+    mockedBestYears.mockResolvedValue([2024, 2028, 2025]);
+    mockedList.mockResolvedValue([]);
+
+    const { user } = renderPage();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Best of 2026' }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Previous year' }),
+      ).toHaveProperty('disabled', false),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Next year' }),
+    ).toHaveProperty('disabled', false);
+
+    await user.click(screen.getByRole('button', { name: 'Next year' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Best of 2028' }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(mockedList).toHaveBeenLastCalledWith({
+        best: true,
+        year: 2028,
+        order: 'oldest',
+        limit: 1000,
+      }),
+    );
+    expect(mockedBestYears).toHaveBeenCalledTimes(2);
+    expect(
+      screen.getByRole('button', { name: 'Next year' }),
+    ).toHaveProperty('disabled', true);
+
+    await user.click(screen.getByRole('button', { name: 'Previous year' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Best of 2025' }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(mockedList).toHaveBeenLastCalledWith({
+        best: true,
+        year: 2025,
+        order: 'oldest',
+        limit: 1000,
+      }),
+    );
   });
 
   it('groups clips into chronological months and keeps clips oldest first', async () => {

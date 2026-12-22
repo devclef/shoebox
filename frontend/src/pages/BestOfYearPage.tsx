@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link as RouterLink, useParams } from 'react-router-dom';
+import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
   AlertDescription,
@@ -53,16 +53,19 @@ export function groupClipsByMonth(clips: Clip[]): MonthGroup[] {
 
 const BestOfYearPage: React.FC = () => {
   const { year: yearParam } = useParams<{ year: string }>();
+  const navigate = useNavigate();
   const year = Number(yearParam);
   const validYear = yearParam !== undefined && Number.isInteger(year);
 
   const [clips, setClips] = useState<Clip[]>([]);
+  const [bestYears, setBestYears] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!validYear) {
       setClips([]);
+      setBestYears([]);
       setError('Enter a valid year.');
       setLoading(false);
       return;
@@ -71,15 +74,20 @@ const BestOfYearPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const bestClips = await videoApi.list({
-        best: true,
-        year,
-        order: 'oldest',
-        limit: 1000,
-      });
+      const [bestClips, years] = await Promise.all([
+        videoApi.list({
+          best: true,
+          year,
+          order: 'oldest',
+          limit: 1000,
+        }),
+        videoApi.bestYears(),
+      ]);
       setClips(bestClips);
+      setBestYears(years);
     } catch (err) {
       setClips([]);
+      setBestYears([]);
       setError(
         err instanceof Error && err.message
           ? err.message
@@ -94,12 +102,47 @@ const BestOfYearPage: React.FC = () => {
     void load();
   }, [load]);
 
+  const previousYear = bestYears
+    .filter((candidate) => candidate < year)
+    .reduce<number | null>(
+      (nearest, candidate) =>
+        nearest === null || candidate > nearest ? candidate : nearest,
+      null,
+    );
+  const nextYear = bestYears
+    .filter((candidate) => candidate > year)
+    .reduce<number | null>(
+      (nearest, candidate) =>
+        nearest === null || candidate < nearest ? candidate : nearest,
+      null,
+    );
+
   const months = groupClipsByMonth(clips);
   const hasOriginals = clips.some((clip) => Boolean(clip.original_file_path));
 
   return (
     <VStack align="stretch" spacing={6}>
-      <Heading as="h1" size="lg">Best of {yearParam}</Heading>
+      <Flex align="center" justify="space-between" wrap="wrap" gap={3}>
+        <Heading as="h1" size="lg">Best of {yearParam}</Heading>
+        <HStack>
+          <Button
+            onClick={() =>
+              previousYear !== null && navigate(`/best/${previousYear}`)
+            }
+            isDisabled={previousYear === null}
+          >
+            Previous year
+          </Button>
+          <Button
+            onClick={() =>
+              nextYear !== null && navigate(`/best/${nextYear}`)
+            }
+            isDisabled={nextYear === null}
+          >
+            Next year
+          </Button>
+        </HStack>
+      </Flex>
 
       {loading ? (
         <Flex align="center" gap={3} py={12}>
