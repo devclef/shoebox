@@ -457,7 +457,6 @@ const MissingVideosPage: React.FC = () => {
                   </Th>
                   <Th>File Name</Th>
                   <Th maxW="250px">Old Path</Th>
-                  <Th>Rating</Th>
                   <Th>Tags</Th>
                   <Th isNumeric>Actions</Th>
                 </Tr>
@@ -516,13 +515,6 @@ const MissingVideosPage: React.FC = () => {
                           </Text>
                         </Td>
                         <Td>
-                          {video.rating ? (
-                            <Badge colorScheme="yellow">{'★'.repeat(video.rating)}</Badge>
-                          ) : (
-                            <Text color="gray.400">—</Text>
-                          )}
-                        </Td>
-                        <Td>
                           <Flex wrap="wrap" gap={1}>
                             {video.tags.slice(0, 3).map((tag) => (
                               <Badge key={tag} colorScheme="blue" fontSize="xs">
@@ -577,7 +569,7 @@ const MissingVideosPage: React.FC = () => {
                           bg={useColorModeValue('green.50', 'gray.800')}
                           onClick={() => toggleRow(video.id)}
                         >
-                          <Td colSpan={6} p={0}>
+                          <Td colSpan={5} p={0}>
                             <Collapse in={isExpanded} startingHeight={0} endingHeight={320}>
                               <Box p={4}>
                                 <SuggestionCard
@@ -596,7 +588,7 @@ const MissingVideosPage: React.FC = () => {
                         <Tr
                           bg={useColorModeValue('gray.50', 'gray.800')}
                         >
-                          <Td colSpan={6} p={0}>
+                          <Td colSpan={5} p={0}>
                             <Collapse in={isExpanded} startingHeight={0} endingHeight={100}>
                               <Box p={4}>
                                 <Text color="gray.500" textAlign="center">
