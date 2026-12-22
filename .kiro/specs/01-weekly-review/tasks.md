@@ -372,7 +372,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R1.6, R1.7, R7.2, R9.1, R9.4_
 
-- [ ] 30. Move Events to day spans in the Manage page and drop the free-text event field
+- [x] 30. Move Events to day spans in the Manage page and drop the free-text event field
   - Agent: `frontend-dev` · Depends on: 13, 17
   - Scope: `frontend/src/pages/ManagementPage.tsx`, `frontend/src/components/VideoForm.tsx`, `frontend/src/components/SearchFilters.tsx`, `frontend/src/pages/BulkEditPage.tsx`, `frontend/src/api/client.ts`
   - Design: D7.11 ManagementPage, D4.4 Events routes (replace `src/routes/event.rs` and `src/services/event.rs`), D2.1 New columns on `videos`
