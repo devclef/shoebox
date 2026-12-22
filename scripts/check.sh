@@ -23,6 +23,13 @@ yarn1 install --frozen-lockfile --silent
 step "frontend type check"
 yarn1 tsc --noEmit
 
+# Vitest unit tests only. The Playwright smoke test is not run here: the Crews
+# have no headless browser, so CI runs the smoke test instead.
+if [[ -f frontend/package.json ]]; then
+  step "frontend unit tests"
+  yarn1 test
+fi
+
 # Built into a scratch folder: frontend/dist is committed, and a check must
 # leave the worktree as it found it.
 step "frontend build"

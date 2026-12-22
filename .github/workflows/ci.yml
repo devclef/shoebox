@@ -5,6 +5,8 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -29,3 +31,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Checks
         run: bash scripts/check.sh
+      # Smoke test (#225): a failing smoke test fails `CI OK`.
+      - name: Frontend build
+        run: npx --yes yarn@1.22.22 --cwd frontend build
+      - name: Install smoke test browser
+        run: npx --yes yarn@1.22.22 --cwd frontend test:smoke:install
+      - name: Frontend smoke test
+        run: npx --yes yarn@1.22.22 --cwd frontend test:smoke

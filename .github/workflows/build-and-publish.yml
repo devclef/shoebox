@@ -27,7 +27,38 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  # A bundle that fails to render is never published (#228).
+  frontend-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install frontend dependencies
+        run: npx --yes yarn@1.22.22 --cwd frontend install --frozen-lockfile
+
+      - name: Frontend unit tests
+        run: npx --yes yarn@1.22.22 --cwd frontend test
+
+      - name: Frontend build
+        run: npx --yes yarn@1.22.22 --cwd frontend build
+
+      - name: Install smoke test browser
+        run: npx --yes yarn@1.22.22 --cwd frontend test:smoke:install
+
+      - name: Frontend smoke test
+        run: npx --yes yarn@1.22.22 --cwd frontend test:smoke
+
   build-and-push:
+    needs: frontend-tests
     runs-on: ubuntu-latest
     permissions:
       contents: read
