@@ -59,6 +59,85 @@ function fillEventForm(name: string, firstDay: string, lastDay: string) {
   fireEvent.change(screen.getByLabelText('Last day'), { target: { value: lastDay } });
 }
 
+async function renderManagementPage() {
+  const user = userEvent.setup();
+  render(
+    <ChakraProvider>
+      <MemoryRouter>
+        <ManagementPage />
+      </MemoryRouter>
+    </ChakraProvider>,
+  );
+
+  await screen.findByRole('heading', { name: 'Manage Data' });
+  return user;
+}
+
+describe('ManagementPage remaining data tabs', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(tagApi.getTagUsage).mockResolvedValue([]);
+    vi.mocked(locationApi.getLocationUsage).mockResolvedValue([]);
+    vi.mocked(eventSpanApi.list).mockResolvedValue([fakeEvent]);
+  });
+
+  afterEach(() => cleanup());
+
+  it('does not render a People tab or people management controls', async () => {
+    await renderManagementPage();
+
+    expect(screen.queryByRole('tab', { name: 'People' })).toBeNull();
+    expect(screen.queryByText('Add New Person')).toBeNull();
+    expect(screen.queryByText('Existing People')).toBeNull();
+    expect(screen.queryByText('No people found')).toBeNull();
+  });
+
+  it('keeps the Tags tab working', async () => {
+    vi.mocked(tagApi.getTagUsage).mockResolvedValue([
+      { id: 'tag-1', name: 'Fake Existing Tag', video_count: 0 },
+    ]);
+    vi.mocked(tagApi.createTag).mockImplementation(async (name) => ({
+      id: 'tag-2',
+      name,
+      created_at: '2026-01-01T00:00:00Z',
+    }));
+    const user = await renderManagementPage();
+
+    await user.click(screen.getByRole('tab', { name: 'Tags' }));
+    expect(screen.getByRole('heading', { name: 'Add New Tag' })).toBeTruthy();
+    expect(screen.getByText('Fake Existing Tag')).toBeTruthy();
+
+    await user.type(screen.getByPlaceholderText('Enter tag name'), 'Fake New Tag');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+
+    await waitFor(() => expect(tagApi.createTag).toHaveBeenCalledWith('Fake New Tag'));
+    expect(await screen.findByText('Fake New Tag')).toBeTruthy();
+  });
+
+  it('keeps the Locations tab working', async () => {
+    vi.mocked(locationApi.getLocationUsage)
+      .mockResolvedValueOnce([{ name: 'Fake Field', video_count: 2 }])
+      .mockResolvedValueOnce([{ name: 'Fake Meadow', video_count: 2 }]);
+    vi.mocked(locationApi.updateLocation).mockResolvedValue(2);
+    const user = await renderManagementPage();
+
+    await user.click(screen.getByRole('tab', { name: 'Locations' }));
+    expect(screen.getByRole('heading', { name: 'Manage Locations' })).toBeTruthy();
+
+    const row = await screen.findByRole('row', { name: /Fake Field/ });
+    await user.click(within(row).getByRole('button', { name: 'Edit location' }));
+    const input = within(row).getByRole('textbox');
+    await user.clear(input);
+    await user.type(input, 'Fake Meadow');
+    await user.click(within(row).getByRole('button', { name: 'Save location' }));
+
+    await waitFor(() =>
+      expect(locationApi.updateLocation).toHaveBeenCalledWith('Fake Field', 'Fake Meadow'),
+    );
+    expect(await screen.findByText('Fake Meadow')).toBeTruthy();
+  });
+});
+
 describe('ManagementPage event day spans', () => {
   beforeEach(() => {
     vi.resetAllMocks();
