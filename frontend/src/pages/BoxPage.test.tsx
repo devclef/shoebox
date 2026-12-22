@@ -8,6 +8,7 @@ import type { Clip } from '../api/client';
 vi.mock('../api/client', () => ({
   videoApi: { list: vi.fn(), setBest: vi.fn(), updateVideo: vi.fn() },
   shoeboxApi: { getShoebox: vi.fn(), removeVideoFromShoebox: vi.fn() },
+  exportApi: { exportVideos: vi.fn() },
 }));
 
 import { shoeboxApi, videoApi } from '../api/client';
