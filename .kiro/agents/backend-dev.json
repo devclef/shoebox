@@ -45,8 +45,8 @@
         "capability": "fs_write",
         "match": [
           ".kiro/**",
-          ".github/**",
-          "scripts/check.sh",
+          ".github/agents.json",
+          ".github/workflows/pr-policy.yml",
           "CLAUDE.md",
           "AGENTS.md"
         ],
