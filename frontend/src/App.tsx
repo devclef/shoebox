@@ -8,7 +8,6 @@ import VideoDetailPage from './pages/VideoDetailPage';
 import ExportPage from './pages/ExportPage';
 import ManagementPage from './pages/ManagementPage';
 import SystemInfoPage from './pages/SystemInfoPage';
-import RatedVideosTimelinePage from './pages/RatedVideosTimelinePage';
 import BulkEditPage from './pages/BulkEditPage';
 import MissingVideosPage from './pages/MissingVideosPage';
 import LooseClipsPage from './pages/LooseClipsPage';
@@ -51,7 +50,7 @@ const App: React.FC = () => {
           <Route path="/hidden" element={<HiddenClipsPage />} />
           <Route path="/thrown-out" element={<ThrownOutPage />} />
           <Route path="/system" element={<SystemInfoPage />} />
-          <Route path="/timeline" element={<RatedVideosTimelinePage />} />
+          <Route path="/timeline" element={<Navigate to="/" replace />} />
           <Route path="/watch/:day" element={<WatchDayPage />} />
         </Routes>
       </Layout>
