@@ -12,7 +12,7 @@ import {
 } from '@chakra-ui/react';
 import { FaStar, FaRegStar } from 'react-icons/fa';
 import CreatableSelect from 'react-select/creatable';
-import { tagApi, personApi, locationApi, eventApi, shoeboxApi, VideoWithMetadata, UpdateVideoDto } from '../api/client';
+import { tagApi, personApi, locationApi, shoeboxApi, VideoWithMetadata, UpdateVideoDto } from '../api/client';
 import { getSelectStyles } from '../styles/selectStyles';
 
 interface SelectOption {
@@ -48,14 +48,13 @@ const VideoForm: React.FC<VideoFormProps> = ({
   const [tagOptions, setTagOptions] = useState<SelectOption[]>([]);
   const [peopleOptions, setPeopleOptions] = useState<SelectOption[]>([]);
   const [locationOptions, setLocationOptions] = useState<SelectOption[]>([]);
-  const [eventOptions, setEventOptions] = useState<SelectOption[]>([]);
   const [shoeboxOptions, setShoeboxOptions] = useState<SelectOption[]>([]);
 
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
   const textMuted = useColorModeValue('gray.500', 'gray.400');
 
-  // Load tags, people, locations, events, and shoeboxes options
+  // Load tags, people, locations, and shoeboxes options
   useEffect(() => {
     const fetchOptions = async () => {
       try {
@@ -70,10 +69,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
         // Fetch locations
         const locations = await locationApi.getLocations();
         setLocationOptions(locations.map(location => ({ value: location, label: location })));
-
-        // Fetch events
-        const events = await eventApi.getEvents();
-        setEventOptions(events.map(event => ({ value: event, label: event })));
 
         // Fetch shoeboxes
         const shoeboxes = await shoeboxApi.getShoeboxes();
@@ -216,47 +211,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
 
               toast({
                 title: 'Location added',
-                status: 'success',
-                duration: 2000,
-                isClosable: true,
-              });
-            }}
-          />
-        )}
-      </FormControl>
-
-      <FormControl>
-        <FormLabel>Event</FormLabel>
-        {readOnly ? (
-          <Input
-            value={formData.event}
-            isReadOnly={true}
-          />
-        ) : (
-          <CreatableSelect
-            options={eventOptions}
-            value={formData.event ? { value: formData.event, label: formData.event } : null}
-            onChange={(selected: any) => onChange({
-              event: selected ? selected.value : undefined
-            })}
-            placeholder="Select or create event..."
-            styles={selectStyles}
-            isClearable
-            formatCreateLabel={(inputValue) => `Create event "${inputValue}"`}
-            onCreateOption={async (inputValue) => {
-              if (readOnly) return;
-
-              // For events, we don't need to create anything in the backend
-              // Just update the form data and add to options
-              onChange({ event: inputValue });
-
-              // Add to options if not already present
-              if (!eventOptions.some(option => option.value === inputValue)) {
-                setEventOptions([...eventOptions, { value: inputValue, label: inputValue }]);
-              }
-
-              toast({
-                title: 'Event added',
                 status: 'success',
                 duration: 2000,
                 isClosable: true,
