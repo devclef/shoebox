@@ -417,7 +417,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R10.1, R10.2, R10.8_
 
-- [ ] 34. Remove the People UI
+- [x] 34. Remove the People UI
   - Agent: `frontend-dev` · Depends on: 13, 30, 33
   - Scope: `frontend/src/pages/ManagementPage.tsx`, `frontend/src/components/VideoForm.tsx`, `frontend/src/components/SearchFilters.tsx`, `frontend/src/components/VideoCard.tsx`, `frontend/src/pages/BulkEditPage.tsx`, `frontend/src/pages/VideoDetailPage.tsx`, `frontend/src/api/client.ts`
   - Design: D9. What is removed, D7.11 ManagementPage
