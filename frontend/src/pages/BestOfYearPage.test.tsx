@@ -140,6 +140,21 @@ describe('BestOfYearPage', () => {
     );
   });
 
+  it('disables previous and next when bestYears has no earlier or later year', async () => {
+    mockedBestYears.mockResolvedValueOnce([2026]);
+    mockedList.mockResolvedValueOnce([]);
+
+    renderPage();
+
+    expect(await screen.findByText('No Best clips in 2026.')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Previous year' }),
+    ).toHaveProperty('disabled', true);
+    expect(
+      screen.getByRole('button', { name: 'Next year' }),
+    ).toHaveProperty('disabled', true);
+  });
+
   it('groups clips into chronological months and keeps clips oldest first', async () => {
     mockedList.mockResolvedValueOnce([
       mk('march', '2026-03-05'),
@@ -181,9 +196,11 @@ describe('BestOfYearPage', () => {
     expect(screen.getByText('Sample Lake Trip')).toBeTruthy();
     expect(screen.getByText('Jumped off the fake dock')).toBeTruthy();
 
-    expect(screen.getByRole('img', { name: 'CLIP_0001.MP4' })).toBeTruthy();
+    const thumbnail = screen.getByRole('img', { name: 'CLIP_0001.MP4' });
+    expect(thumbnail).toBeTruthy();
     const link = screen.getByRole('link', { name: 'CLIP_0001.MP4' });
     expect(link.getAttribute('href')).toBe('/videos/clip-1');
+    expect(link.contains(thumbnail)).toBe(true);
   });
 
   it('shows loading, empty and error states', async () => {
