@@ -163,6 +163,7 @@ const BestOfYearPage: React.FC = () => {
             filter={{ year }}
             projectName={`Best of ${year}`}
             showBestOnly
+            defaultBestOnly
             hasOriginals={hasOriginals}
           />
 

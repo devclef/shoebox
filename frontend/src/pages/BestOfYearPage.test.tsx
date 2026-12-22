@@ -220,7 +220,7 @@ describe('BestOfYearPage', () => {
     expect(screen.getByRole('alert')).toBeTruthy();
   });
 
-  it('passes the year to Send to Resolve and sends best_only when selected', async () => {
+  it('passes the year to Send to Resolve and sends Best clips by default', async () => {
     mockedExportVideos.mockResolvedValueOnce({
       export_path: '/exports/Best of 2026',
       video_count: 1,
@@ -241,12 +241,11 @@ describe('BestOfYearPage', () => {
     const bestOnly = screen.getByRole('checkbox', {
       name: 'Best clips only',
     }) as HTMLInputElement;
-    expect(bestOnly.checked).toBe(false);
+    expect(bestOnly.checked).toBe(true);
     expect(
       screen.getByRole('checkbox', { name: 'Use original files' }),
     ).toBeTruthy();
 
-    await user.click(bestOnly);
     await user.click(screen.getByRole('button', { name: 'Send to Resolve' }));
 
     await waitFor(() => expect(mockedExportVideos).toHaveBeenCalledTimes(1));
