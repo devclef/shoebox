@@ -13,6 +13,7 @@ import MissingVideosPage from './pages/MissingVideosPage';
 import BoxesPage from './pages/BoxesPage';
 import BoxPage from './pages/BoxPage';
 import LooseClipsPage from './pages/LooseClipsPage';
+import BestOfYearPage from './pages/BestOfYearPage';
 import HiddenClipsPage from './pages/HiddenClipsPage';
 import ThrownOutPage from './pages/ThrownOutPage';
 import WatchDayPage from './pages/WatchDayPage';
@@ -49,6 +50,7 @@ const App: React.FC = () => {
           <Route path="/manage" element={<ManagementPage />} />
           <Route path="/missing" element={<MissingVideosPage />} />
           <Route path="/loose" element={<LooseClipsPage />} />
+          <Route path="/best/:year" element={<BestOfYearPage />} />
           <Route path="/hidden" element={<HiddenClipsPage />} />
           <Route path="/thrown-out" element={<ThrownOutPage />} />
           <Route path="/system" element={<SystemInfoPage />} />

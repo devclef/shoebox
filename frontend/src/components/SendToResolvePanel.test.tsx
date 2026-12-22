@@ -85,6 +85,15 @@ describe('SendToResolvePanel', () => {
     expect(useOriginals.checked).toBe(false);
   });
 
+  it('starts Best clips only checked when defaultBestOnly is true', () => {
+    renderPanel({ showBestOnly: true, defaultBestOnly: true });
+
+    const bestOnly = screen.getByRole('checkbox', {
+      name: 'Best clips only',
+    }) as HTMLInputElement;
+    expect(bestOnly.checked).toBe(true);
+  });
+
   it('edits the project name and disables export when it is blank', async () => {
     const { user } = renderPanel();
     const project = screen.getByRole('textbox', { name: /Project name/ });

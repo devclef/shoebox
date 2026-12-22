@@ -22,6 +22,9 @@ vi.mock('react-router-dom', async (importOriginal) => {
 vi.mock('./pages/HomePage', () => ({ default: () => <p>home-page</p> }));
 vi.mock('./pages/BoxesPage', () => ({ default: () => <p>boxes-page</p> }));
 vi.mock('./pages/BoxPage', () => ({ default: () => <p>box-page</p> }));
+vi.mock('./pages/BestOfYearPage', () => ({
+  default: () => <p>best-of-year-page</p>,
+}));
 vi.mock('./pages/MissingVideosPage', () => ({ default: () => <p>missing-page</p> }));
 
 import App from './App';
@@ -56,5 +59,9 @@ describe('App routes', () => {
     expect(list).toContain('boxes-page');
     expect(list).toContain('href="/boxes"');
     expect(render('/boxes/b1')).toContain('box-page');
+  });
+
+  it('renders the Best of year page at /best/:year', () => {
+    expect(render('/best/2026')).toContain('best-of-year-page');
   });
 });
