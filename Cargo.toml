@@ -35,7 +35,7 @@ dotenv = "0.15.0"
 # No FFmpeg wrapper library is needed
 
 # File operations
-walkdir = "2.5.0"
+walkdir = "3.0.0"
 tokio-util = { version = "0.7.18", features = ["io"] }
 bytes = "1.11.1"
 mime_guess = "2.0.5"
