@@ -159,6 +159,7 @@ export interface Clip extends Video {
   discarded_at: string | null;
   hidden_override: boolean;
   is_short: boolean;
+  original_file_path?: string | null;
   boxes: NamedRef[];
   events: NamedRef[];
 }

@@ -21,6 +21,7 @@ import {
 import axios from 'axios';
 import { FaEdit, FaRegStar, FaStar, FaTimes } from 'react-icons/fa';
 import { Clip, Shoebox, shoeboxApi, videoApi } from '../api/client';
+import SendToResolvePanel from '../components/SendToResolvePanel';
 import { formatDuration, groupByDayOldest } from './boxHelpers';
 
 export const BOX_CLIPS_PAGE = 100;
@@ -228,6 +229,13 @@ const BoxPage: React.FC = () => {
   return (
     <VStack align="stretch" spacing={6}>
       <Heading size="lg">{shoebox?.name ?? 'Box'}</Heading>
+
+      <SendToResolvePanel
+        filter={{ box: boxId }}
+        projectName={shoebox?.name ?? 'Box'}
+        showBestOnly={false}
+        hasOriginals={clips.some((clip) => Boolean(clip.original_file_path))}
+      />
 
       {days.length === 0 ? (
         <Text color="gray.500">No clips in this Box yet.</Text>
