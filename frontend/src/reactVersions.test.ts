@@ -2,25 +2,42 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { version as reactVersion } from 'react';
-import { version as reactDomVersion } from 'react-dom';
 import { describe, expect, it } from 'vitest';
 
-// Guards against React error #527: react and react-dom must be the same version.
+// Guards against React error #527 (issue #224): react and react-dom must be
+// the exact same version, or the production build renders a blank page.
+// Paths resolve from this file, not the process cwd.
+
+function readPackageJson(relativePath: string): {
+  version?: string;
+  dependencies?: Record<string, string>;
+} {
+  const path = fileURLToPath(new URL(relativePath, import.meta.url));
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
 describe('react and react-dom versions', () => {
-  it('installed react and react-dom report the same version', () => {
-    expect(reactDomVersion).toBe(reactVersion);
+  it('package.json gives react and react-dom the same exact version', () => {
+    const dependencies = readPackageJson('../package.json').dependencies ?? {};
+    const react = dependencies.react;
+    const reactDom = dependencies['react-dom'];
+
+    expect(
+      react === reactDom,
+      `package.json specs differ: react "${react}" vs react-dom "${reactDom}"`,
+    ).toBe(true);
+    expect(react, `react must be pinned to an exact version, got "${react}"`).toMatch(
+      /^\d+\.\d+\.\d+$/,
+    );
   });
 
-  it('package.json pins react and react-dom to the same exact version', () => {
-    const packageJsonPath = fileURLToPath(new URL('../package.json', import.meta.url));
-    const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
-      dependencies: Record<string, string>;
-    };
-    const react = packageJson.dependencies.react;
-    const reactDom = packageJson.dependencies['react-dom'];
+  it('installed react and react-dom have the same version', () => {
+    const react = readPackageJson('../node_modules/react/package.json').version;
+    const reactDom = readPackageJson('../node_modules/react-dom/package.json').version;
 
-    expect(react).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(reactDom).toBe(react);
+    expect(
+      react === reactDom,
+      `installed versions differ: react ${react} vs react-dom ${reactDom}`,
+    ).toBe(true);
   });
 });

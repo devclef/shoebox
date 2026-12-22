@@ -18,6 +18,7 @@
     "tsc": "^2.0.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
@@ -37,6 +38,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:smoke": "playwright test -c src/smoke/playwright.config.ts",
+    "test:smoke:install": "playwright install --with-deps chromium"
   }
 }
