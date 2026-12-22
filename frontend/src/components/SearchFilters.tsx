@@ -37,7 +37,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
   const [selectedTags, setSelectedTags] = useState<SelectOption[]>([]);
   const [selectedPeople, setSelectedPeople] = useState<SelectOption[]>([]);
   const [selectedLocation, setSelectedLocation] = useState<SelectOption | null>(null);
-  const [selectedRating, setSelectedRating] = useState<string>('');
   const [isUnreviewed, setIsUnreviewed] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<string>('created_date');
   const [sortOrder, setSortOrder] = useState<string>('DESC');
@@ -118,7 +117,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
       tags: selectedTags.map(tag => tag.value),
       people: selectedPeople.map(person => person.value),
       location: selectedLocation ? selectedLocation.value : undefined,
-      rating: selectedRating ? parseInt(selectedRating, 10) : undefined,
       unreviewed: isUnreviewed || undefined,
       sort_by: sortBy || undefined,
       sort_order: sortOrder || undefined,
@@ -134,7 +132,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
     setSelectedTags([]);
     setSelectedPeople([]);
     setSelectedLocation(null);
-    setSelectedRating('');
     setIsUnreviewed(false);
     setSortBy('created_date');
     setSortOrder('DESC');
@@ -146,7 +143,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
       tags: undefined,
       people: undefined,
       location: undefined,
-      rating: undefined,
       unreviewed: undefined,
       sort_by: 'created_date',
       sort_order: 'DESC',
@@ -215,23 +211,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
               isLoading={loading}
               styles={selectStyles}
             />
-          </Box>
-
-          <Box>
-            <Heading size="sm" mb={2}>Rating</Heading>
-            <ChakraSelect
-              value={selectedRating}
-              onChange={(e) => setSelectedRating(e.target.value)}
-              placeholder="Any rating"
-              bg={bgColor}
-              color={textColor}
-            >
-              <option value="1">1 star</option>
-              <option value="2">2 stars</option>
-              <option value="3">3 stars</option>
-              <option value="4">4 stars</option>
-              <option value="5">5 stars</option>
-            </ChakraSelect>
           </Box>
         </SimpleGrid>
 
@@ -321,7 +300,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
               <option value="created_date">Created Date</option>
               <option value="duration">Duration</option>
               <option value="title">Title</option>
-              <option value="rating">Rating</option>
               <option value="file_size">File Size</option>
             </ChakraSelect>
           </Box>

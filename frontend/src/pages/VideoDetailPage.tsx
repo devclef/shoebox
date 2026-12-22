@@ -303,7 +303,6 @@ const VideoDetailPage: React.FC = () => {
               formData={{
                 title,
                 description,
-                rating,
                 location: location,
                 event,
                 selectedTags,
