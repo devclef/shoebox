@@ -157,6 +157,10 @@ describe('ManagementPage remaining data tabs', () => {
       name,
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
+      clip_count: 0,
+      best_count: 0,
+      total_duration_ms: 0,
+      newest_day: null,
     }));
     vi.mocked(shoeboxApi.deleteShoebox).mockResolvedValue(undefined);
     const user = await renderManagementPage();

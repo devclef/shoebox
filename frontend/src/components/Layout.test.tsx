@@ -55,7 +55,7 @@ describe('Layout nav', () => {
   it('keeps the primary links top-level, not in the More items', () => {
     const more = [...moreNavItems, ...moreNavFooterItems].map((i) => i.to);
     const primary = primaryNavItems.map((i) => i.to);
-    expect(primary).toEqual(['/', '/loose']);
+    expect(primary).toEqual(['/', '/boxes', '/loose']);
     expect(primary.some((p) => more.includes(p))).toBe(false);
     const html = render();
     expect(html.indexOf('href="/"')).toBeLessThan(html.indexOf('aria-label="More"'));
@@ -89,5 +89,24 @@ describe('Layout drawer', () => {
     expect(html.indexOf('href="/export"')).toBeLessThan(html.indexOf('href="/hidden"'));
     expect(html.indexOf('href="/hidden"')).toBeLessThan(html.indexOf('href="/thrown-out"'));
     expect(html.indexOf('href="/loose"')).toBeGreaterThan(html.indexOf('href="/"'));
+  });
+
+  it('lists the Boxes link in the primary nav', () => {
+    const box = primaryNavItems.find((i) => i.to === '/boxes');
+    expect(box?.label).toBe('Boxes');
+    const html = render();
+    expect(html).toContain('href="/boxes"');
+    expect(html).toContain('>Boxes<');
+  });
+
+  it('lists the Boxes link in the drawer', () => {
+    const html = renderToStaticMarkup(
+      <ChakraProvider>
+        <MemoryRouter>
+          <DrawerNavList pathname="/" />
+        </MemoryRouter>
+      </ChakraProvider>
+    );
+    expect(html).toContain('href="/boxes"');
   });
 });

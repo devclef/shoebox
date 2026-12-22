@@ -55,6 +55,10 @@ describe('LooseClipsPage data helpers', () => {
       name: 'Sample Lake Trip',
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
+      clip_count: 0,
+      best_count: 0,
+      total_duration_ms: 0,
+      newest_day: null,
     };
     expect(boxChoiceLabel(base)).toBe('Sample Lake Trip');
     expect(boxChoiceLabel({ ...base, description: 'Summer 2026' })).toBe(

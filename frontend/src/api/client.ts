@@ -101,6 +101,10 @@ export interface Shoebox {
   description?: string;
   created_at: string;
   updated_at: string;
+  clip_count: number;
+  best_count: number;
+  total_duration_ms: number;
+  newest_day: string | null;
 }
 
 export interface ShoeboxUsage {

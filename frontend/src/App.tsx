@@ -10,6 +10,8 @@ import ManagementPage from './pages/ManagementPage';
 import SystemInfoPage from './pages/SystemInfoPage';
 import BulkEditPage from './pages/BulkEditPage';
 import MissingVideosPage from './pages/MissingVideosPage';
+import BoxesPage from './pages/BoxesPage';
+import BoxPage from './pages/BoxPage';
 import LooseClipsPage from './pages/LooseClipsPage';
 import HiddenClipsPage from './pages/HiddenClipsPage';
 import ThrownOutPage from './pages/ThrownOutPage';
@@ -50,6 +52,8 @@ const App: React.FC = () => {
           <Route path="/hidden" element={<HiddenClipsPage />} />
           <Route path="/thrown-out" element={<ThrownOutPage />} />
           <Route path="/system" element={<SystemInfoPage />} />
+          <Route path="/boxes" element={<BoxesPage />} />
+          <Route path="/boxes/:id" element={<BoxPage />} />
           <Route path="/timeline" element={<Navigate to="/" replace />} />
           <Route path="/watch/:day" element={<WatchDayPage />} />
         </Routes>

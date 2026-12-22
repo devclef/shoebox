@@ -20,6 +20,8 @@ vi.mock('react-router-dom', async (importOriginal) => {
 });
 
 vi.mock('./pages/HomePage', () => ({ default: () => <p>home-page</p> }));
+vi.mock('./pages/BoxesPage', () => ({ default: () => <p>boxes-page</p> }));
+vi.mock('./pages/BoxPage', () => ({ default: () => <p>box-page</p> }));
 vi.mock('./pages/MissingVideosPage', () => ({ default: () => <p>missing-page</p> }));
 
 import App from './App';
@@ -47,5 +49,12 @@ describe('App routes', () => {
     expect(html).not.toContain('data-redirect');
     expect(html).not.toContain('href="/unreviewed"');
     expect(html).not.toContain('Unreviewed');
+  });
+
+  it('renders the Boxes list at /boxes and the Box page at /boxes/:id', () => {
+    const list = render('/boxes');
+    expect(list).toContain('boxes-page');
+    expect(list).toContain('href="/boxes"');
+    expect(render('/boxes/b1')).toContain('box-page');
   });
 });
