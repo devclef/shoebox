@@ -315,7 +315,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R4.1, R4.2, R4.3, R4.4, R4.5, R1.7, R9.1_
 
-- [ ] 25. Add the Boxes list and Box page
+- [x] 25. Add the Boxes list and Box page
   - Agent: `frontend-dev` · Depends on: 16, 17
   - Scope: `frontend/src/pages/BoxesPage.tsx`, `frontend/src/pages/BoxPage.tsx`, `frontend/src/App.tsx`, `frontend/src/components/Layout.tsx`
   - Design: D7.5 BoxesPage and BoxPage, D7.1 Routes and navigation
