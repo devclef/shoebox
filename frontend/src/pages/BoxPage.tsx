@@ -23,6 +23,26 @@ import { FaEdit, FaRegStar, FaStar, FaTimes } from 'react-icons/fa';
 import { Clip, Shoebox, shoeboxApi, videoApi } from '../api/client';
 import { formatDuration, groupByDayOldest } from './boxHelpers';
 
+export const BOX_CLIPS_PAGE = 100;
+
+/** Load every clip in a Box, oldest first, one page at a time. */
+export async function fetchAllBoxClips(boxId: string): Promise<Clip[]> {
+  const all: Clip[] = [];
+  let offset = 0;
+  for (;;) {
+    const page = await videoApi.list({
+      box: boxId,
+      order: 'oldest',
+      limit: BOX_CLIPS_PAGE,
+      offset,
+    });
+    all.push(...page);
+    if (page.length < BOX_CLIPS_PAGE) break;
+    offset += BOX_CLIPS_PAGE;
+  }
+  return all;
+}
+
 function errorMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {
     const data: unknown = err.response?.data;
@@ -66,7 +86,7 @@ const BoxPage: React.FC = () => {
     try {
       const [box, boxClips] = await Promise.all([
         shoeboxApi.getShoebox(boxId),
-        videoApi.list({ box: boxId, order: 'oldest' }),
+        fetchAllBoxClips(boxId),
       ]);
       setShoebox(box);
       setClips(boxClips);
