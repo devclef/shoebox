@@ -339,7 +339,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R5.4, R5.6, R5.7, R9.1_
 
-- [ ] 27. Add the Best of year page
+- [x] 27. Add the Best of year page
   - Agent: `frontend-dev` · Depends on: 26
   - Scope: `frontend/src/pages/BestOfYearPage.tsx`, `frontend/src/App.tsx`
   - Design: D7.6 BestOfYearPage, D7.7 SendToResolvePanel
