@@ -13,10 +13,10 @@ import MissingVideosPage from './pages/MissingVideosPage';
 import BoxesPage from './pages/BoxesPage';
 import BoxPage from './pages/BoxPage';
 import LooseClipsPage from './pages/LooseClipsPage';
+import BestOfYearPage from './pages/BestOfYearPage';
 import HiddenClipsPage from './pages/HiddenClipsPage';
 import ThrownOutPage from './pages/ThrownOutPage';
 import WatchDayPage from './pages/WatchDayPage';
-import BestOfYearPage from './pages/BestOfYearPage';
 
 /*
  * Global CSS for native form controls (<select>, <option>, <datalist>) in dark mode.
@@ -50,12 +50,12 @@ const App: React.FC = () => {
           <Route path="/manage" element={<ManagementPage />} />
           <Route path="/missing" element={<MissingVideosPage />} />
           <Route path="/loose" element={<LooseClipsPage />} />
+          <Route path="/best/:year" element={<BestOfYearPage />} />
           <Route path="/hidden" element={<HiddenClipsPage />} />
           <Route path="/thrown-out" element={<ThrownOutPage />} />
           <Route path="/system" element={<SystemInfoPage />} />
           <Route path="/boxes" element={<BoxesPage />} />
           <Route path="/boxes/:id" element={<BoxPage />} />
-          <Route path="/best/:year" element={<BestOfYearPage />} />
           <Route path="/timeline" element={<Navigate to="/" replace />} />
           <Route path="/watch/:day" element={<WatchDayPage />} />
         </Routes>
