@@ -1,5 +1,5 @@
 {
-  "_comment": "Path ownership per role agent, read by the pr-policy check, the dispatcher and tools/project.py in devclef/oompah. Paths no role owns are owner-only: an agent PR that touches them fails the policy check.",
+  "_comment": "Path ownership per role agent, read by the pr-policy check, the dispatcher and tools/project.py in devclef/oompah. Paths no role owns are owner-only: an agent PR that touches them fails the policy check. backend-dev is given the CI workflows (by name), dependabot.yml and scripts/check.sh, so CI work and Dependabot github-actions bumps go through the loop. agents.json, pr-policy.yml, spec-sync.yml and the generated .kiro/agents/*.json are never given to a role.",
   "shared": [
     "docs/**",
     "README.md"
@@ -9,7 +9,15 @@
       "src/**",
       "migrations/**",
       "Cargo.toml",
-      "Cargo.lock"
+      "Cargo.lock",
+      "scripts/check.sh",
+      ".github/dependabot.yml",
+      ".github/workflows/build-and-publish.yml",
+      ".github/workflows/ci.yml",
+      ".github/workflows/helm-release.yml",
+      ".github/workflows/mdbook.yml",
+      ".github/workflows/release.yml",
+      ".github/workflows/rust-clippy.yml"
     ],
     "frontend-dev": [
       "frontend/src/**",
