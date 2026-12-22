@@ -58,16 +58,51 @@ describe('SearchFilters Event filter', () => {
     expect(screen.queryByText(/Legacy Event/)).toBeNull();
   });
 
-  it('omits event from applied and reset filters', async () => {
+  it('renders no Rating filter or sort choice', async () => {
+    const { user } = renderFilters();
+    await openFilters(user);
+
+    expect(screen.queryByText('Rating')).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Rating' })).toBeNull();
+  });
+
+  it('applies only supported filters', async () => {
     const { onFilterChange, user } = renderFilters();
     await openFilters(user);
 
     await user.click(screen.getByRole('button', { name: 'Apply Filters' }));
-    let calls = vi.mocked(onFilterChange).mock.calls;
-    expect(calls[calls.length - 1][0]).not.toHaveProperty('event');
+    const calls = vi.mocked(onFilterChange).mock.calls;
+    expect(calls[calls.length - 1][0]).toEqual({
+      tags: [],
+      people: [],
+      location: undefined,
+      unreviewed: undefined,
+      sort_by: 'created_date',
+      sort_order: 'DESC',
+      start_date: undefined,
+      end_date: undefined,
+      min_duration: undefined,
+      max_duration: undefined,
+    });
+  });
+
+  it('resets only supported filters', async () => {
+    const { onFilterChange, user } = renderFilters();
+    await openFilters(user);
 
     await user.click(screen.getByRole('button', { name: 'Reset' }));
-    calls = vi.mocked(onFilterChange).mock.calls;
-    expect(calls[calls.length - 1][0]).not.toHaveProperty('event');
+    const calls = vi.mocked(onFilterChange).mock.calls;
+    expect(calls[calls.length - 1][0]).toEqual({
+      tags: undefined,
+      people: undefined,
+      location: undefined,
+      unreviewed: undefined,
+      sort_by: 'created_date',
+      sort_order: 'DESC',
+      start_date: undefined,
+      end_date: undefined,
+      min_duration: undefined,
+      max_duration: undefined,
+    });
   });
 });

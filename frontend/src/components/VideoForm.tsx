@@ -5,12 +5,9 @@ import {
   FormLabel,
   Input,
   Textarea,
-  HStack,
-  IconButton,
   useToast,
   useColorModeValue,
 } from '@chakra-ui/react';
-import { FaStar, FaRegStar } from 'react-icons/fa';
 import CreatableSelect from 'react-select/creatable';
 import { tagApi, personApi, locationApi, shoeboxApi, VideoWithMetadata, UpdateVideoDto } from '../api/client';
 import { getSelectStyles } from '../styles/selectStyles';
@@ -26,7 +23,6 @@ interface VideoFormProps {
   formData: {
     title: string;
     description: string;
-    rating?: number;
     location: string;
     event: string;
     selectedTags: SelectOption[];
@@ -52,7 +48,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
 
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
-  const textMuted = useColorModeValue('gray.500', 'gray.400');
 
   // Load tags, people, locations, and shoeboxes options
   useEffect(() => {
@@ -80,38 +75,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
 
     fetchOptions();
   }, []);
-
-  // Handle rating change
-  const handleRatingChange = (newRating: number) => {
-    const updatedRating = newRating === formData.rating ? undefined : newRating;
-    onChange({ rating: updatedRating });
-  };
-
-  // Render rating stars
-  const renderRatingStars = () => {
-    const stars = [];
-    for (let i = 1; i <= 5; i++) {
-      stars.push(
-        <motion.div
-          key={i}
-          whileHover={{ scale: 1.3 }}
-          whileTap={{ scale: 0.9 }}
-        >
-          <IconButton
-            icon={i <= (formData.rating || 0) ? <FaStar /> : <FaRegStar />}
-            aria-label={`${i} star`}
-            variant="ghost"
-            color={i <= (formData.rating || 0) ? 'yellow.400' : textMuted}
-            isDisabled={readOnly}
-            onClick={() => !readOnly && handleRatingChange(i)}
-            borderRadius="full"
-            _hover={{ bg: 'transparent' }}
-          />
-        </motion.div>
-      );
-    }
-    return <HStack spacing={1}>{stars}</HStack>;
-  };
 
   // Custom styles for react-select — all colors pre-computed here,
   // NEVER call useColorModeValue inside the style callbacks.
@@ -154,11 +117,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
             variant="outlined"
           />
         )}
-      </FormControl>
-
-      <FormControl>
-        <FormLabel>Rating</FormLabel>
-        {renderRatingStars()}
       </FormControl>
 
       <FormControl>

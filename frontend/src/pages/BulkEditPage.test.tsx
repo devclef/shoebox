@@ -69,11 +69,13 @@ describe('BulkEditPage Event editor', () => {
     expect(container.querySelector('#available-events')).toBeNull();
   });
 
-  it('sends no event field in the bulk-update payload', async () => {
+  it('submits only supported fields in the bulk-update payload', async () => {
     const { user } = await renderPage();
 
+    expect(screen.queryByLabelText('Rating')).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Rating' })).toBeNull();
+
     await user.click(screen.getByText('Fake clip'));
-    await user.selectOptions(screen.getByLabelText('Rating'), '5');
 
     const tagsControl = screen.getByText('Tags', { selector: 'label' }).parentElement as HTMLElement;
     await user.type(within(tagsControl).getByPlaceholderText('Add a tag'), 'Fake Tag');
@@ -84,7 +86,7 @@ describe('BulkEditPage Event editor', () => {
     await waitFor(() => expect(videoApi.bulkUpdateVideos).toHaveBeenCalledTimes(1));
     const payload = vi.mocked(videoApi.bulkUpdateVideos).mock.calls[0][0];
     expect(payload.video_ids).toEqual(['video-1']);
-    expect(payload.update).toEqual({ rating: 5, tags: ['Fake Tag'] });
+    expect(payload.update).toEqual({ tags: ['Fake Tag'] });
     expect(payload.update).not.toHaveProperty('event');
   });
 });

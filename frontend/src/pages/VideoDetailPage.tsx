@@ -50,7 +50,6 @@ const VideoDetailPage: React.FC = () => {
   // Form state
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [rating, setRating] = useState<number | undefined>(undefined);
   const [location, setLocation] = useState('');
   const [event, setEvent] = useState('');
   const [selectedTags, setSelectedTags] = useState<SelectOption[]>([]);
@@ -73,7 +72,6 @@ const VideoDetailPage: React.FC = () => {
         // Initialize form state
         setTitle(videoData.title || '');
         setDescription(videoData.description || '');
-        setRating(videoData.rating);
         setLocation(videoData.location || '');
         setEvent(videoData.event || '');
         setSelectedTags(videoData.tags.map(tag => ({ value: tag, label: tag })));
@@ -106,7 +104,6 @@ const VideoDetailPage: React.FC = () => {
       const updateData: UpdateVideoDto = {
         title: title || undefined,
         description: description || undefined,
-        rating,
         location: location || undefined,
         event: event || undefined,
         tags: selectedTags.map(tag => tag.value),
@@ -173,7 +170,6 @@ const VideoDetailPage: React.FC = () => {
       if (video) {
         setTitle(video.title || '');
         setDescription(video.description || '');
-        setRating(video.rating);
         setLocation(video.location || '');
         setEvent(video.event || '');
         setSelectedTags(video.tags.map(tag => ({ value: tag, label: tag })));
@@ -303,7 +299,6 @@ const VideoDetailPage: React.FC = () => {
               formData={{
                 title,
                 description,
-                rating,
                 location: location,
                 event,
                 selectedTags,
@@ -313,7 +308,6 @@ const VideoDetailPage: React.FC = () => {
               onChange={(formData) => {
                 if (formData.title !== undefined) setTitle(formData.title);
                 if (formData.description !== undefined) setDescription(formData.description);
-                if (formData.rating !== undefined) setRating(formData.rating);
                 if (formData.location !== undefined) setLocation(formData.location);
                 if (formData.event !== undefined) setEvent(formData.event);
                 if (formData.tags !== undefined) {
@@ -330,17 +324,6 @@ const VideoDetailPage: React.FC = () => {
           ) : (
             <>
               <Heading size="xl">{video.title || video.file_name}</Heading>
-
-              <FormControl>
-                <FormLabel>Rating</FormLabel>
-                <Flex>
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Text key={i} color={i < (rating || 0) ? "yellow.400" : "gray.400"} fontSize="xl">
-                      ★
-                    </Text>
-                  ))}
-                </Flex>
-              </FormControl>
 
               <FormControl>
                 <FormLabel>Description</FormLabel>

@@ -28,12 +28,11 @@ import {
   Input,
   FormControl,
   FormLabel,
-  Select,
   Tag,
   TagLabel,
   TagCloseButton,
 } from '@chakra-ui/react';
-import { FaSearch, FaEdit, FaStar } from 'react-icons/fa';
+import { FaSearch, FaEdit } from 'react-icons/fa';
 import { videoApi, tagApi, personApi, locationApi, VideoWithMetadata, UpdateVideoDto, BulkUpdateVideoDto } from '../api/client';
 import SearchFilters from '../components/SearchFilters';
 
@@ -52,7 +51,6 @@ const BulkEditPage: React.FC = () => {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
-  const [selectedRating, setSelectedRating] = useState<number | null>(null);
   const toast = useToast();
 
   const bgColor = useColorModeValue('white', 'gray.800');
@@ -214,10 +212,10 @@ const BulkEditPage: React.FC = () => {
       return;
     }
 
-    if (!selectedRating && selectedTags.length === 0 && selectedPeople.length === 0 && !selectedLocation) {
+    if (selectedTags.length === 0 && selectedPeople.length === 0 && !selectedLocation) {
       toast({
         title: 'No changes to apply',
-        description: 'Please select a rating, tags, people, or location to update',
+        description: 'Please select tags, people, or location to update',
         status: 'warning',
         duration: 3000,
         isClosable: true,
@@ -226,10 +224,6 @@ const BulkEditPage: React.FC = () => {
     }
 
     const updateDto: UpdateVideoDto = {};
-
-    if (selectedRating !== null) {
-      updateDto.rating = selectedRating;
-    }
 
     if (selectedTags.length > 0) {
       updateDto.tags = selectedTags;
@@ -265,7 +259,6 @@ const BulkEditPage: React.FC = () => {
 
       // Reset selection
       setSelectedVideos([]);
-      setSelectedRating(null);
       setSelectedTags([]);
       setSelectedPeople([]);
       setSelectedLocation(null);
@@ -338,7 +331,6 @@ const BulkEditPage: React.FC = () => {
                     <Th>Title</Th>
                     <Th>Tags</Th>
                     <Th>People</Th>
-                    <Th>Rating</Th>
                   </Tr>
                 </Thead>
                 <Tbody>
@@ -404,17 +396,6 @@ const BulkEditPage: React.FC = () => {
                           )}
                         </Flex>
                       </Td>
-                      <Td>
-                        {video.rating ? (
-                          <Flex>
-                            {[...Array(video.rating)].map((_, i) => (
-                              <FaStar key={i} color="gold" />
-                            ))}
-                          </Flex>
-                        ) : (
-                          <Text fontSize="sm" color="gray.500">No rating</Text>
-                        )}
-                      </Td>
                     </Tr>
                   ))}
                 </Tbody>
@@ -433,24 +414,6 @@ const BulkEditPage: React.FC = () => {
           <Heading size="md" mb={4}>2. Edit Selected Videos</Heading>
 
           <VStack spacing={4} align="stretch">
-            <FormControl>
-              <FormLabel>Rating</FormLabel>
-              <Select
-                placeholder="Select rating"
-                value={selectedRating?.toString() || ''}
-                onChange={(e) => setSelectedRating(e.target.value ? parseInt(e.target.value) : null)}
-                bg={bgColor}
-                color="gray.900"
-                _dark={{ color: "gray.100" }}
-              >
-                <option value="1">1 Star</option>
-                <option value="2">2 Stars</option>
-                <option value="3">3 Stars</option>
-                <option value="4">4 Stars</option>
-                <option value="5">5 Stars</option>
-              </Select>
-            </FormControl>
-
             <FormControl>
               <FormLabel>Tags</FormLabel>
               <Flex mb={2} wrap="wrap" gap={2}>
@@ -545,7 +508,7 @@ const BulkEditPage: React.FC = () => {
             loadingText="Updating"
             onClick={handleBulkUpdate}
             isDisabled={selectedVideos.length === 0 ||
-                       (selectedRating === null && selectedTags.length === 0 && selectedPeople.length === 0 && selectedLocation === null)}
+                       (selectedTags.length === 0 && selectedPeople.length === 0 && selectedLocation === null)}
           >
             Update Selected Videos
           </Button>

@@ -76,4 +76,15 @@ describe('VideoForm Event field', () => {
       expect(screen.queryByDisplayValue('Legacy Event')).toBeNull();
     },
   );
+
+  it.each([false, true])(
+    'renders no Rating control when readOnly=%s',
+    async (readOnly) => {
+      renderForm(readOnly);
+
+      await waitFor(() => expect(shoeboxApi.getShoeboxes).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText('Rating')).toBeNull();
+      expect(screen.queryByRole('button', { name: '1 star' })).toBeNull();
+    },
+  );
 });
