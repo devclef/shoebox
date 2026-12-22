@@ -88,6 +88,5 @@ describe('BulkEditPage Event editor', () => {
     expect(payload.video_ids).toEqual(['video-1']);
     expect(payload.update).toEqual({ tags: ['Fake Tag'] });
     expect(payload.update).not.toHaveProperty('event');
-    expect(payload.update).not.toHaveProperty('rating');
   });
 });

@@ -44,7 +44,6 @@ export interface CreateVideoDto {
   created_date?: string;
   file_size?: number;
   thumbnail_path?: string;
-  rating?: number;
   location?: string;
   event?: string;
   tags: string[];
@@ -54,7 +53,6 @@ export interface CreateVideoDto {
 export interface UpdateVideoDto {
   title?: string;
   description?: string;
-  rating?: number;
   location?: string;
   event?: string;
   tags?: string[];
@@ -73,7 +71,6 @@ export interface VideoSearchParams {
   people?: string[];
   location?: string;
   event?: string;
-  rating?: number;
   limit?: number;
   offset?: number;
   unreviewed?: boolean;
