@@ -33,7 +33,7 @@ import {
   TagCloseButton,
 } from '@chakra-ui/react';
 import { FaSearch, FaEdit } from 'react-icons/fa';
-import { videoApi, tagApi, personApi, locationApi, VideoWithMetadata, UpdateVideoDto, BulkUpdateVideoDto } from '../api/client';
+import { videoApi, tagApi, locationApi, VideoWithMetadata, UpdateVideoDto, BulkUpdateVideoDto } from '../api/client';
 import SearchFilters from '../components/SearchFilters';
 
 const BulkEditPage: React.FC = () => {
@@ -43,13 +43,10 @@ const BulkEditPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
-  const [availablePeople, setAvailablePeople] = useState<string[]>([]);
   const [availableLocations, setAvailableLocations] = useState<string[]>([]);
   const [newTag, setNewTag] = useState('');
-  const [newPerson, setNewPerson] = useState('');
   const [newLocation, setNewLocation] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const toast = useToast();
 
@@ -59,7 +56,6 @@ const BulkEditPage: React.FC = () => {
   useEffect(() => {
     fetchVideos();
     fetchTags();
-    fetchPeople();
     fetchLocations();
   }, []);
 
@@ -92,16 +88,6 @@ const BulkEditPage: React.FC = () => {
       setAvailableTags(tags.map(tag => tag.name));
     } catch (error) {
       console.error('Error fetching tags:', error);
-    }
-  };
-
-  // Fetch available people
-  const fetchPeople = async () => {
-    try {
-      const people = await personApi.getPersonUsage();
-      setAvailablePeople(people.map(person => person.name));
-    } catch (error) {
-      console.error('Error fetching people:', error);
     }
   };
 
@@ -173,19 +159,6 @@ const BulkEditPage: React.FC = () => {
     setSelectedTags(selectedTags.filter(t => t !== tag));
   };
 
-  // Add a person to the selection
-  const addPerson = (person: string) => {
-    if (person && !selectedPeople.includes(person)) {
-      setSelectedPeople([...selectedPeople, person]);
-      setNewPerson('');
-    }
-  };
-
-  // Remove a person from the selection
-  const removePerson = (person: string) => {
-    setSelectedPeople(selectedPeople.filter(p => p !== person));
-  };
-
   // Set the selected location
   const setLocation = (location: string) => {
     if (location) {
@@ -212,10 +185,10 @@ const BulkEditPage: React.FC = () => {
       return;
     }
 
-    if (selectedTags.length === 0 && selectedPeople.length === 0 && !selectedLocation) {
+    if (selectedTags.length === 0 && !selectedLocation) {
       toast({
         title: 'No changes to apply',
-        description: 'Please select tags, people, or location to update',
+        description: 'Please select tags or a location to update',
         status: 'warning',
         duration: 3000,
         isClosable: true,
@@ -227,10 +200,6 @@ const BulkEditPage: React.FC = () => {
 
     if (selectedTags.length > 0) {
       updateDto.tags = selectedTags;
-    }
-
-    if (selectedPeople.length > 0) {
-      updateDto.people = selectedPeople;
     }
 
     if (selectedLocation) {
@@ -260,7 +229,6 @@ const BulkEditPage: React.FC = () => {
       // Reset selection
       setSelectedVideos([]);
       setSelectedTags([]);
-      setSelectedPeople([]);
       setSelectedLocation(null);
 
     } catch (error) {
@@ -330,7 +298,6 @@ const BulkEditPage: React.FC = () => {
                     <Th>Thumbnail</Th>
                     <Th>Title</Th>
                     <Th>Tags</Th>
-                    <Th>People</Th>
                   </Tr>
                 </Thead>
                 <Tbody>
@@ -382,20 +349,6 @@ const BulkEditPage: React.FC = () => {
                           )}
                         </Flex>
                       </Td>
-                      <Td>
-                        <Flex wrap="wrap" gap={1}>
-                          {video.people.slice(0, 2).map(person => (
-                            <Badge key={person} colorScheme="green" fontSize="xs" color="white">
-                              {person}
-                            </Badge>
-                          ))}
-                          {video.people.length > 2 && (
-                            <Badge colorScheme="gray" fontSize="xs" color="white">
-                              +{video.people.length - 2}
-                            </Badge>
-                          )}
-                        </Flex>
-                      </Td>
                     </Tr>
                   ))}
                 </Tbody>
@@ -436,32 +389,6 @@ const BulkEditPage: React.FC = () => {
               <datalist id="available-tags">
                 {availableTags.map(tag => (
                   <option key={tag} value={tag} />
-                ))}
-              </datalist>
-            </FormControl>
-
-            <FormControl>
-              <FormLabel>People</FormLabel>
-              <Flex mb={2} wrap="wrap" gap={2}>
-                {selectedPeople.map(person => (
-                  <Tag key={person} size="md" borderRadius="full" variant="solid" colorScheme="green">
-                    <TagLabel>{person}</TagLabel>
-                    <TagCloseButton onClick={() => removePerson(person)} />
-                  </Tag>
-                ))}
-              </Flex>
-              <Flex>
-                <Input
-                  placeholder="Add a person"
-                  value={newPerson}
-                  onChange={(e) => setNewPerson(e.target.value)}
-                  list="available-people"
-                />
-                <Button ml={2} onClick={() => addPerson(newPerson)}>Add</Button>
-              </Flex>
-              <datalist id="available-people">
-                {availablePeople.map(person => (
-                  <option key={person} value={person} />
                 ))}
               </datalist>
             </FormControl>
@@ -508,7 +435,7 @@ const BulkEditPage: React.FC = () => {
             loadingText="Updating"
             onClick={handleBulkUpdate}
             isDisabled={selectedVideos.length === 0 ||
-                       (selectedTags.length === 0 && selectedPeople.length === 0 && selectedLocation === null)}
+                       (selectedTags.length === 0 && selectedLocation === null)}
           >
             Update Selected Videos
           </Button>

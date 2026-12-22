@@ -53,7 +53,6 @@ const VideoDetailPage: React.FC = () => {
   const [location, setLocation] = useState('');
   const [event, setEvent] = useState('');
   const [selectedTags, setSelectedTags] = useState<SelectOption[]>([]);
-  const [selectedPeople, setSelectedPeople] = useState<SelectOption[]>([]);
   const [selectedShoeboxes, setSelectedShoeboxes] = useState<SelectOption[]>([]);
 
 
@@ -75,7 +74,6 @@ const VideoDetailPage: React.FC = () => {
         setLocation(videoData.location || '');
         setEvent(videoData.event || '');
         setSelectedTags(videoData.tags.map(tag => ({ value: tag, label: tag })));
-        setSelectedPeople(videoData.people.map(person => ({ value: person, label: person })));
         setSelectedShoeboxes(videoData.shoeboxes.map(shoebox => ({ value: shoebox, label: shoebox })));
       } catch (error) {
         console.error('Error fetching video:', error);
@@ -107,7 +105,6 @@ const VideoDetailPage: React.FC = () => {
         location: location || undefined,
         event: event || undefined,
         tags: selectedTags.map(tag => tag.value),
-        people: selectedPeople.map(person => person.value),
         shoeboxes: selectedShoeboxes.map(shoebox => shoebox.value),
       };
 
@@ -173,7 +170,6 @@ const VideoDetailPage: React.FC = () => {
         setLocation(video.location || '');
         setEvent(video.event || '');
         setSelectedTags(video.tags.map(tag => ({ value: tag, label: tag })));
-        setSelectedPeople(video.people.map(person => ({ value: person, label: person })));
         setSelectedShoeboxes(video.shoeboxes.map(shoebox => ({ value: shoebox, label: shoebox })));
       }
     }
@@ -302,7 +298,6 @@ const VideoDetailPage: React.FC = () => {
                 location: location,
                 event,
                 selectedTags,
-                selectedPeople,
                 selectedShoeboxes
               }}
               onChange={(formData) => {
@@ -312,9 +307,6 @@ const VideoDetailPage: React.FC = () => {
                 if (formData.event !== undefined) setEvent(formData.event);
                 if (formData.tags !== undefined) {
                   setSelectedTags(formData.tags.map(tag => ({ value: tag, label: tag })));
-                }
-                if (formData.people !== undefined) {
-                  setSelectedPeople(formData.people.map(person => ({ value: person, label: person })));
                 }
                 if (formData.shoeboxes !== undefined) {
                   setSelectedShoeboxes(formData.shoeboxes.map(shoebox => ({ value: shoebox, label: shoebox })));
@@ -351,21 +343,6 @@ const VideoDetailPage: React.FC = () => {
                     ))
                   ) : (
                     <Text color="gray.500">No tags</Text>
-                  )}
-                </Flex>
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>People</FormLabel>
-                <Flex wrap="wrap" gap={2}>
-                  {video.people.length > 0 ? (
-                    video.people.map((person) => (
-                      <Badge key={person} colorScheme="green" color="white">
-                        {person}
-                      </Badge>
-                    ))
-                  ) : (
-                    <Text color="gray.500">No people</Text>
                   )}
                 </Flex>
               </FormControl>

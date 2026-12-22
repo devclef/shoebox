@@ -9,7 +9,7 @@ import {
   useColorModeValue,
 } from '@chakra-ui/react';
 import CreatableSelect from 'react-select/creatable';
-import { tagApi, personApi, locationApi, shoeboxApi, VideoWithMetadata, UpdateVideoDto } from '../api/client';
+import { tagApi, locationApi, shoeboxApi, VideoWithMetadata, UpdateVideoDto } from '../api/client';
 import { getSelectStyles } from '../styles/selectStyles';
 
 interface SelectOption {
@@ -26,7 +26,6 @@ interface VideoFormProps {
     location: string;
     event: string;
     selectedTags: SelectOption[];
-    selectedPeople: SelectOption[];
     selectedShoeboxes: SelectOption[];
   };
   readOnly?: boolean;
@@ -42,24 +41,19 @@ const VideoForm: React.FC<VideoFormProps> = ({
 
   // Options for select inputs
   const [tagOptions, setTagOptions] = useState<SelectOption[]>([]);
-  const [peopleOptions, setPeopleOptions] = useState<SelectOption[]>([]);
   const [locationOptions, setLocationOptions] = useState<SelectOption[]>([]);
   const [shoeboxOptions, setShoeboxOptions] = useState<SelectOption[]>([]);
 
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
 
-  // Load tags, people, locations, and shoeboxes options
+  // Load tags, locations, and shoeboxes options
   useEffect(() => {
     const fetchOptions = async () => {
       try {
         // Fetch tags
         const tags = await tagApi.getTags();
         setTagOptions(tags.map(tag => ({ value: tag.name, label: tag.name })));
-
-        // Fetch people
-        const people = await personApi.getPeople();
-        setPeopleOptions(people.map(person => ({ value: person.name, label: person.name })));
 
         // Fetch locations
         const locations = await locationApi.getLocations();
@@ -216,53 +210,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
               console.error('Error creating tag:', error);
               toast({
                 title: 'Error creating tag',
-                status: 'error',
-                duration: 3000,
-                isClosable: true,
-              });
-            }
-          }}
-        />
-      </FormControl>
-
-      <FormControl>
-        <FormLabel>People</FormLabel>
-        <CreatableSelect
-          isMulti
-          options={peopleOptions}
-          value={formData.selectedPeople}
-          onChange={(selected: any) => onChange({
-            people: selected ? selected.map((person: SelectOption) => person.value) : []
-          })}
-          placeholder="Select or create people..."
-          styles={selectStyles}
-          isClearable
-          isDisabled={readOnly}
-          formatCreateLabel={(inputValue) => `Create person "${inputValue}"`}
-          onCreateOption={async (inputValue) => {
-            if (readOnly) return;
-
-            try {
-              const newPerson = await personApi.createPerson(inputValue);
-              const newOption = { value: newPerson.name, label: newPerson.name };
-              setPeopleOptions([...peopleOptions, newOption]);
-
-              // Update the selected people
-              const updatedPeople = [...formData.selectedPeople, newOption];
-              onChange({
-                people: updatedPeople.map(person => person.value)
-              });
-
-              toast({
-                title: 'Person created',
-                status: 'success',
-                duration: 2000,
-                isClosable: true,
-              });
-            } catch (error) {
-              console.error('Error creating person:', error);
-              toast({
-                title: 'Error creating person',
                 status: 'error',
                 duration: 3000,
                 isClosable: true,
