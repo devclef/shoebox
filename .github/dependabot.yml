@@ -14,6 +14,15 @@ updates:
     ignore:
       - dependency-name: "@chakra-ui/react"
         versions: [">=3.0.0"]
+    # react and react-dom must always be the same version: React 19 throws
+    # error #527 at runtime when they differ (#224). One group, one PR.
+    groups:
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
 
   - package-ecosystem: "github-actions"
     directory: "/"
