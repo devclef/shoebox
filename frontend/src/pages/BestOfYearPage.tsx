@@ -99,7 +99,7 @@ const BestOfYearPage: React.FC = () => {
 
   return (
     <VStack align="stretch" spacing={6}>
-      <Heading size="lg">Best of {yearParam}</Heading>
+      <Heading as="h1" size="lg">Best of {yearParam}</Heading>
 
       {loading ? (
         <Flex align="center" gap={3} py={12}>

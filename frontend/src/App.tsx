@@ -16,6 +16,7 @@ import LooseClipsPage from './pages/LooseClipsPage';
 import HiddenClipsPage from './pages/HiddenClipsPage';
 import ThrownOutPage from './pages/ThrownOutPage';
 import WatchDayPage from './pages/WatchDayPage';
+import BestOfYearPage from './pages/BestOfYearPage';
 
 /*
  * Global CSS for native form controls (<select>, <option>, <datalist>) in dark mode.
@@ -54,6 +55,7 @@ const App: React.FC = () => {
           <Route path="/system" element={<SystemInfoPage />} />
           <Route path="/boxes" element={<BoxesPage />} />
           <Route path="/boxes/:id" element={<BoxPage />} />
+          <Route path="/best/:year" element={<BestOfYearPage />} />
           <Route path="/timeline" element={<Navigate to="/" replace />} />
           <Route path="/watch/:day" element={<WatchDayPage />} />
         </Routes>
