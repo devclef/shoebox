@@ -406,7 +406,7 @@ API it calls.
     - `tsc --noEmit` and the Vite build pass.
   - _Requirements: R10.4, R10.5, R10.8_
 
-- [ ] 33. Remove the star rating from the UI
+- [x] 33. Remove the star rating from the UI
   - Agent: `frontend-dev` · Depends on: 13, 30, 32
   - Scope: `frontend/src/components/VideoCard.tsx`, `frontend/src/components/VideoForm.tsx`, `frontend/src/components/SearchFilters.tsx`, `frontend/src/pages/VideoDetailPage.tsx`, `frontend/src/pages/BulkEditPage.tsx`, `frontend/src/pages/ExportPage.tsx`, `frontend/src/pages/MissingVideosPage.tsx`, `frontend/src/api/client.ts`
   - Design: D9. What is removed
