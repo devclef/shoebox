@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   BOX_ID,
   EVENT_ID,
+  MIN_WATCH_PLAYER_WIDTH_PX,
   SMALL_CONTROL_ALLOWLIST,
+  VIEWPORTS,
   VIDEO_ID,
   WATCH_DAY,
   PALETTE_HEX,
@@ -11,6 +13,7 @@ import {
   colorAlpha,
   dayDetail,
   days,
+  fitsInViewport,
   hexToRgb,
   isOpaqueColor,
   resolveFixture,
@@ -231,6 +234,14 @@ describe('PALETTE_HEX and PALETTE_RGB', () => {
   });
 });
 
+describe('watch page fixtures (issue #247)', () => {
+  it('gives the watch day fake event and file names', () => {
+    expect(dayDetail.day.date).toBe(WATCH_DAY);
+    expect(dayDetail.day.events[0].name).toBe('Fake Camp Week');
+    expect(dayDetail.clips[0].file_name).toBe('CLIP_0001.MP4');
+  });
+});
+
 describe('showsAppHeader', () => {
   it('hides the app header on /watch and /watch/*', () => {
     expect(showsAppHeader('/watch')).toBe(false);
@@ -241,5 +252,26 @@ describe('showsAppHeader', () => {
     expect(showsAppHeader('/')).toBe(true);
     expect(showsAppHeader('/boxes')).toBe(true);
     expect(showsAppHeader('/watchlist')).toBe(true);
+  });
+});
+
+describe('fitsInViewport', () => {
+  const viewport = VIEWPORTS.desktop;
+
+  it('accepts a box fully inside', () => {
+    expect(fitsInViewport({ x: 1000, y: 700, width: 300, height: 56 }, viewport)).toBe(true);
+    expect(fitsInViewport({ x: 0, y: 0, width: 1440, height: 900 }, viewport)).toBe(true);
+  });
+
+  it('rejects a box past any edge or with no size', () => {
+    expect(fitsInViewport({ x: 1000, y: 870, width: 300, height: 56 }, viewport)).toBe(false);
+    expect(fitsInViewport({ x: 1200, y: 100, width: 300, height: 56 }, viewport)).toBe(false);
+    expect(fitsInViewport({ x: -1, y: 100, width: 300, height: 56 }, viewport)).toBe(false);
+    expect(fitsInViewport({ x: 10, y: -5, width: 300, height: 56 }, viewport)).toBe(false);
+    expect(fitsInViewport({ x: 10, y: 10, width: 0, height: 56 }, viewport)).toBe(false);
+  });
+
+  it('uses an 850px player floor', () => {
+    expect(MIN_WATCH_PLAYER_WIDTH_PX).toBe(850);
   });
 });

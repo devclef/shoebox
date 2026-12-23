@@ -1,17 +1,18 @@
-import { forwardRef } from 'react';
+import { forwardRef, type ReactNode } from 'react';
 import {
   Box,
   Button,
   Collapse,
+  Flex,
+  FormLabel,
   HStack,
-  SimpleGrid,
+  Heading,
   Stack,
   Text,
-  Wrap,
-  WrapItem,
 } from '@chakra-ui/react';
 import { FaCheck, FaRegStar, FaStar } from 'react-icons/fa';
 import type { Shoebox } from '../../api/client';
+import { boxCountLabel } from '../../review/boxSlots';
 import { BoxPicker } from './BoxPicker';
 import { NoteField } from './NoteField';
 
@@ -44,7 +45,8 @@ export interface ControlColumnProps {
   onClosePicker: () => void;
   onPickBox: (box: Shoebox) => void;
   onCreateBox: (name: string) => void;
-  onFocusNote: () => void;
+  /** Kept for callers; the N shortcut focuses the note field through the ref. */
+  onFocusNote?: () => void;
   onSaveNote: (value: string) => void;
   onEditingChange?: (editing: boolean) => void;
   onThrowOut: () => void;
@@ -68,60 +70,152 @@ export const SHORTCUTS: ReadonlyArray<[string, string]> = [
   ['?', 'Show or hide shortcuts'],
 ];
 
+export const BEST_LABEL = 'One of the best';
+export const BEST_PRESSED_LABEL = 'Marked as one of the best';
+export const NOTE_ID = 'watch-note';
+
+/** A small key cap; decorative, so screen readers skip it. */
+function KeyCap({ children, fontSize = '13px' }: { children: ReactNode; fontSize?: string }) {
+  return (
+    <Box
+      as="kbd"
+      aria-hidden
+      display="inline-flex"
+      alignItems="center"
+      justifyContent="center"
+      minW="28px"
+      h="28px"
+      px={1}
+      borderRadius="6px"
+      border="1px solid"
+      borderColor="border.control"
+      bg="bg.raised"
+      color="text.primary"
+      fontFamily="mono"
+      fontSize={fontSize}
+      fontWeight="700"
+      lineHeight="1"
+    >
+      {children}
+    </Box>
+  );
+}
+
 export const ControlColumn = forwardRef<HTMLTextAreaElement, ControlColumnProps>(
   function ControlColumn(p, noteRef) {
     const inBox = new Set(p.boxes.map((b) => b.id));
 
     return (
-      <Stack spacing={4} aria-label="Clip controls" role="group">
-        <Box>
-          <Text fontWeight="bold">
-            Clip {p.position} of {p.total}
-          </Text>
-          <Text>{p.fileName}</Text>
-          <Text>
-            {p.timeOfDay} · {p.duration}
-          </Text>
-          <Text>Events: {p.events.length > 0 ? p.events.join(', ') : 'none'}</Text>
-          <Text>Boxes: {p.boxes.length > 0 ? p.boxes.map((b) => b.name).join(', ') : 'none'}</Text>
-          <Text>Best: {p.best ? 'yes' : 'no'}</Text>
-          <Text>Note: {p.note !== '' ? p.note : 'none'}</Text>
-        </Box>
-
+      <Stack spacing="24px" minW="320px" aria-label="Clip controls" role="group">
         <Button
           aria-pressed={p.best}
           isDisabled={p.saving}
-          leftIcon={p.best ? <FaStar aria-hidden /> : <FaRegStar aria-hidden />}
-          variant={p.best ? 'solid' : 'outline'}
+          variant="unstyled"
+          display="flex"
+          alignItems="center"
+          w="full"
+          minH="56px"
+          h="auto"
+          px={4}
+          borderRadius="10px"
+          border="2px solid"
+          borderColor={p.best ? 'best.fg' : 'border.control'}
+          bg={p.best ? 'best.bg' : 'transparent'}
+          color="text.primary"
+          _hover={{ bg: p.best ? 'best.bg' : 'bg.raised' }}
           onClick={p.onToggleBest}
         >
-          Best
+          <Box as="span" color="best.fg" fontSize="20px" mr={3} display="inline-flex">
+            {p.best ? <FaStar aria-hidden /> : <FaRegStar aria-hidden />}
+          </Box>
+          <Text as="span" flex="1" textAlign="left" fontSize="17px" fontWeight="700">
+            {p.best ? BEST_PRESSED_LABEL : BEST_LABEL}
+          </Text>
+          <KeyCap>F</KeyCap>
         </Button>
 
         <Box>
-          <Text fontWeight="bold" mb={1}>
-            Boxes
-          </Text>
-          <SimpleGrid columns={1} spacing={1}>
+          <Heading as="h2" fontSize="20px" fontWeight="700" mb={3}>
+            Whose box?
+          </Heading>
+          <Stack
+            spacing="8px"
+            maxH={{ base: '420px', lg: 'clamp(180px, calc(100vh - 560px), 420px)' }}
+            overflowY="auto"
+            data-testid="box-slot-list"
+          >
             {p.slots.slice(0, 9).map((box, i) => {
               const on = inBox.has(box.id);
+              const countId = `box-slot-count-${box.id}`;
               return (
                 <Button
                   key={box.id}
                   aria-pressed={on}
+                  aria-label={`${i + 1} ${box.name}`}
+                  aria-describedby={countId}
                   isDisabled={p.saving}
-                  justifyContent="flex-start"
-                  variant={on ? 'solid' : 'outline'}
-                  leftIcon={on ? <FaCheck aria-hidden /> : undefined}
+                  variant="unstyled"
+                  display="flex"
+                  alignItems="center"
+                  flexShrink={0}
+                  w="full"
+                  minH="52px"
+                  h="auto"
+                  px={3}
+                  borderRadius="8px"
+                  border="2px solid"
+                  borderColor={on ? 'action.bg' : 'border.subtle'}
+                  bg={on ? 'action.bg' : 'bg.surface'}
+                  color={on ? 'action.fg' : 'text.primary'}
+                  _hover={{ bg: on ? 'action.hover' : 'bg.raised' }}
                   onClick={() => p.onToggleBox(i + 1)}
                 >
-                  {i + 1} {box.name}
+                  <KeyCap fontSize="22px">{i + 1}</KeyCap>
+                  <Text
+                    as="span"
+                    flex="1"
+                    textAlign="left"
+                    ml={3}
+                    fontFamily="note"
+                    fontSize="27px"
+                    fontWeight="600"
+                    noOfLines={1}
+                  >
+                    {box.name}
+                  </Text>
+                  {on && (
+                    <Box as="span" mr={2} display="inline-flex">
+                      <FaCheck aria-hidden />
+                    </Box>
+                  )}
+                  <Text
+                    as="span"
+                    id={countId}
+                    fontSize="13px"
+                    fontWeight="400"
+                    color={on ? 'action.fg' : 'text.muted'}
+                  >
+                    {boxCountLabel(box.clip_count, box.best_count)}
+                  </Text>
                 </Button>
               );
             })}
-          </SimpleGrid>
-          <Button mt={2} isDisabled={p.saving} onClick={p.onOpenPicker}>
-            Box…
+          </Stack>
+          <Button
+            mt="8px"
+            w="full"
+            minH="48px"
+            h="48px"
+            variant="unstyled"
+            borderRadius="8px"
+            border="2px dashed"
+            borderColor="border.control"
+            color="text.secondary"
+            _hover={{ bg: 'bg.raised' }}
+            isDisabled={p.saving}
+            onClick={p.onOpenPicker}
+          >
+            + New box
           </Button>
           {p.pickerOpen && (
             <Box mt={2}>
@@ -136,50 +230,77 @@ export const ControlColumn = forwardRef<HTMLTextAreaElement, ControlColumnProps>
         </Box>
 
         <Box>
+          <FormLabel htmlFor={NOTE_ID} fontSize="20px" fontWeight="700" mb={2}>
+            Write on the back
+          </FormLabel>
           <NoteField
             ref={noteRef}
+            id={NOTE_ID}
             value={p.note}
             onSave={p.onSaveNote}
             onEditingChange={p.onEditingChange}
           />
-          <Button mt={1} size="sm" onClick={p.onFocusNote}>
-            Note
-          </Button>
         </Box>
 
-        <Wrap>
-          <WrapItem>
-            <Button isDisabled={p.saving || !p.canPrevious} onClick={p.onPrevious}>
-              Previous
-            </Button>
-          </WrapItem>
-          <WrapItem>
-            <Button isDisabled={p.saving} colorScheme="red" variant="outline" onClick={p.onThrowOut}>
-              Throw out
-            </Button>
-          </WrapItem>
-          <WrapItem>
-            <Button isDisabled={p.saving} colorScheme="blue" onClick={p.onNext}>
-              Keep &amp; next
-            </Button>
-          </WrapItem>
-          <WrapItem>
-            <Button isDisabled={p.saving || !p.canUndo} onClick={p.onUndo}>
-              Undo
-            </Button>
-          </WrapItem>
-        </Wrap>
+        <Flex gap="12px">
+          <Button
+            flex="1"
+            minH="52px"
+            variant="outline"
+            isDisabled={p.saving}
+            onClick={p.onThrowOut}
+          >
+            Throw out
+          </Button>
+          <Button
+            flex="2"
+            minH="52px"
+            variant="primary"
+            fontSize="17px"
+            isDisabled={p.saving}
+            onClick={p.onNext}
+          >
+            Next clip
+          </Button>
+        </Flex>
 
         <Box>
-          <Button
-            size="sm"
-            variant="link"
-            aria-expanded={p.helpOpen}
-            aria-controls="watch-shortcuts"
-            onClick={p.onToggleHelp}
-          >
-            Shortcuts (?)
-          </Button>
+          <HStack spacing={1} flexWrap="wrap" color="text.muted">
+            <Button
+              size="sm"
+              variant="ghost"
+              color="text.muted"
+              fontWeight="400"
+              isDisabled={p.saving || !p.canPrevious}
+              onClick={p.onPrevious}
+            >
+              Previous
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              color="text.muted"
+              fontWeight="400"
+              isDisabled={p.saving || !p.canUndo}
+              onClick={p.onUndo}
+            >
+              Undo
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              color="text.muted"
+              fontWeight="400"
+              aria-expanded={p.helpOpen}
+              aria-controls="watch-shortcuts"
+              onClick={p.onToggleHelp}
+            >
+              Shortcuts (?)
+            </Button>
+            <Text as="span" fontSize="sm" color="text.muted" px={2} wordBreak="break-all">
+              {p.fileName}
+            </Text>
+          </HStack>
           <Collapse in={p.helpOpen}>
             <Box id="watch-shortcuts" mt={2}>
               {SHORTCUTS.map(([key, what]) => (
