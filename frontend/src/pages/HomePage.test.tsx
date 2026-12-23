@@ -394,6 +394,25 @@ describe('HomePage', () => {
     expect(within(panel).getByText(/^1500 clips marked best so far/)).toBeTruthy();
   });
 
+  it('shows 1234 for a year with more than 1000 best clips, without listing them', async () => {
+    mockAll(response([day(`${year}-09-02`)], olderPile));
+    mockedBestCount.mockResolvedValue({ year, count: 1234 });
+    renderHome();
+
+    await waitForSections();
+    const panel = screen
+      .getByText(`Best of ${year}`)
+      .closest('[data-part="best-of-year"]') as HTMLElement;
+    expect(
+      within(panel).getByText(
+        '1234 clips marked best so far, from every box. This is the year-end film.',
+      ),
+    ).toBeTruthy();
+    expect(mockedBestCount).toHaveBeenCalledWith(year);
+    const bestListCalls = mockedVideos.mock.calls.filter(([params]) => params?.best === true);
+    expect(bestListCalls).toEqual([]);
+  });
+
   it('never lists clips with best: true to count them', async () => {
     mockAll(response([day(`${year}-09-01`)], olderPile));
     mockedBestCount.mockResolvedValue({ year, count: 7 });
