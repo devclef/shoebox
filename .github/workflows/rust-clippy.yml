@@ -19,7 +19,7 @@ on:
     - cron: '42 19 * * 1'
 
 concurrency:
-  group: "shoebox-clippy"
+  group: shoebox-clippy-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

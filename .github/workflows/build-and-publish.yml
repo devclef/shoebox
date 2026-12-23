@@ -19,7 +19,7 @@ on:
   workflow_call:
 
 concurrency:
-  group: "shoebox"
+  group: shoebox-${{ github.ref }}
   cancel-in-progress: true
 
 env:
