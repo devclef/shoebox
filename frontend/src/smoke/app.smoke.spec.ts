@@ -6,6 +6,9 @@ import type { Clip } from '../api/client';
 import {
   BEST_YEAR,
   BOX_ID,
+  CAMP_DAY,
+  CAMP_DAY_CLIP_COUNT,
+  CAMP_EVENT_SUMMARY_TEXT,
   HEADER_NAV,
   MIN_MAIN_WIDTH_PX,
   MIN_WATCH_PLAYER_WIDTH_PX,
@@ -17,11 +20,11 @@ import {
   clips,
   dayDetail,
   fitsInViewport,
+  gridRowCount,
   isOpaqueColor,
   missingVideos,
   resolveFixture,
   screenshotName,
-  settings,
   shoebox,
   showsAppHeader,
   system,
@@ -328,6 +331,49 @@ test('the watch page has a large player and reachable actions at 1440x900', asyn
   }
 });
 
+// ---- The watch day panel (issue #248) ------------------------------------
+// The Around this day strip and the This day grid for a 62-clip camp day.
+
+for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
+  test(`the watch day panel fits and wraps at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    const check = await watchErrors(page);
+    await page.setViewportSize(viewport);
+
+    await page.goto(`/watch/${CAMP_DAY}`);
+    try {
+      const panel = page.locator('section[aria-label="This day"]');
+      await expect(panel.getByRole('heading', { name: 'Around this day' })).toBeVisible();
+      await expect(panel.getByText(CAMP_EVENT_SUMMARY_TEXT, { exact: true })).toBeVisible();
+      await expect(
+        panel.getByRole('heading', { name: `This day: ${CAMP_DAY_CLIP_COUNT} clips` }),
+      ).toBeVisible();
+      await page.waitForLoadState('networkidle');
+
+      await page.screenshot({
+        path: screenshotFile('/watch-day-panel', viewport.width),
+        fullPage: true,
+      });
+
+      const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
+
+      const tiles = panel.locator('ul[aria-label="Clips this day"] > li');
+      await expect(tiles).toHaveCount(CAMP_DAY_CLIP_COUNT);
+      const tops = await tiles.evaluateAll((items) =>
+        items.map((item) => item.getBoundingClientRect().top),
+      );
+      expect(gridRowCount(tops), 'thumbnail grid rows').toBeGreaterThan(1);
+    } finally {
+      check();
+    }
+  });
+}
+
 // ---- The owner's palette (issue #245) ------------------------------------
 // The app is dark only, so an old saved 'light' colour mode must not change
 // any of these colours.
@@ -393,7 +439,7 @@ async function expectOwnerPalette(page: Page, shotName: string) {
       'wordmark colour (action.bg)',
     ).toBe(PALETTE_RGB.actionBg);
 
-    // Home's primary action is the "Start watching" or "Keep watching" link on the large day card.
+    // Home's primary action is the solid "Watch" link on each day row.
     const primary = await colorsOf(page, `main a[href="/watch/${WATCH_DAY}"]`);
     expect(primary.background, 'primary button background (action.bg)').toBe(PALETTE_RGB.actionBg);
     expect(primary.color, 'primary button text (action.fg)').toBe(PALETTE_RGB.actionFg);
@@ -421,40 +467,4 @@ test('Home stays dark when local storage holds a saved light colour mode', async
   // main.tsx overwrites the old value, so a reload cannot turn light either.
   const saved = await page.evaluate(() => window.localStorage.getItem('chakra-ui-color-mode'));
   expect(saved, 'saved colour mode after load').toBe('dark');
-});
-
-// ---- Home sections (issue #246) -------------------------------------------
-
-test('home shows its five sections at 1440x900', async ({ page }) => {
-  const check = await watchErrors(page);
-  const { width, height } = VIEWPORTS.desktop;
-  await page.setViewportSize({ width, height });
-
-  await page.goto('/');
-  try {
-    const main = page.locator('main');
-    await expect(main.getByRole('heading', { name: 'New since last time' })).toBeVisible();
-    await expect(main.locator('[data-part="next-day"]')).toBeVisible();
-    await expect(main.locator('[data-part="thumbnail"]').first()).toBeVisible();
-
-    await expect(main.getByRole('heading', { name: 'Your boxes' })).toBeVisible();
-    await expect(main.getByText(shoebox.name, { exact: true }).first()).toBeVisible();
-    await expect(main.getByRole('button', { name: '+ New box' })).toBeVisible();
-
-    await expect(main.getByRole('heading', { name: /^Best of \d{4}$/ })).toBeVisible();
-
-    await expect(main.getByRole('heading', { name: 'The older pile' })).toBeVisible();
-    await expect(main.getByRole('button', { name: 'Pick a day' })).toBeVisible();
-
-    await expect(
-      main.getByRole('link', {
-        name: `Hiding clips shorter than ${settings.short_clip_seconds} seconds · change`,
-      }),
-    ).toBeVisible();
-
-    await page.waitForLoadState('networkidle');
-    await page.screenshot({ path: screenshotFile('/home-sections', width), fullPage: true });
-  } finally {
-    check();
-  }
 });

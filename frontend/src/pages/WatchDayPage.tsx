@@ -271,6 +271,8 @@ const WatchDayPage: React.FC = () => {
   const [phase, setPhase] = useState<Phase>('loading');
   const [clips, setClips] = useState<Clip[]>([]);
   const [shortClips, setShortClips] = useState<Clip[]>([]);
+  // Clips the day response lists as already thrown out: shown in This day, not openable.
+  const [thrownOutBefore, setThrownOutBefore] = useState<Clip[]>([]);
   const [index, setIndex] = useState(0);
   const [allBoxes, setAllBoxes] = useState<Shoebox[]>([]);
   const [slotIds, setSlotIds] = useState<string[]>([]);
@@ -318,6 +320,7 @@ const WatchDayPage: React.FC = () => {
         const shorts = detail.short_clips;
         setClips(list);
         setShortClips(shorts);
+        setThrownOutBefore(detail.thrown_out ?? []);
         setNotes(seedNotes(list));
         setAllBoxes(boxes);
         setSlotIds(nextSlots(boxes.map((b) => b.id), []));
@@ -372,6 +375,7 @@ const WatchDayPage: React.FC = () => {
     setDayEvents(detail.day.events ?? []);
     setClips(list);
     setShortClips(shorts);
+    setThrownOutBefore(detail.thrown_out ?? []);
     setNotes(seedNotes(list));
     setIndex(0);
     setUndoStack([]);
@@ -715,6 +719,10 @@ const WatchDayPage: React.FC = () => {
     .filter((b): b is Shoebox => b !== undefined);
 
   const reviewedIds = new Set(clips.filter((c) => c.reviewed_at).map((c) => c.id));
+  const bestIds = new Set(
+    [...clips, ...thrownOutBefore].filter((c) => c.is_best).map((c) => c.id),
+  );
+  const thrownOutIds = new Set(clips.filter((c) => c.discarded_at).map((c) => c.id));
   const selectClip = (clipId: string) => {
     if (!canRun(busy.current, saving)) return;
     const target = clips.findIndex((c) => c.id === clipId);
@@ -801,7 +809,10 @@ const WatchDayPage: React.FC = () => {
           {strip}
           <ThisDay
             clips={clips}
+            thrownOut={thrownOutBefore}
             currentClipId={clip.id}
+            bestIds={bestIds}
+            thrownOutIds={thrownOutIds}
             reviewedIds={reviewedIds}
             onSelect={selectClip}
           />
