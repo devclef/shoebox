@@ -5,10 +5,13 @@ import {
   SMALL_CONTROL_ALLOWLIST,
   VIDEO_ID,
   WATCH_DAY,
+  PALETTE_HEX,
+  PALETTE_RGB,
   clips,
   colorAlpha,
   dayDetail,
   days,
+  hexToRgb,
   isOpaqueColor,
   resolveFixture,
   screenshotName,
@@ -19,6 +22,7 @@ import {
   wordmarkProblem,
   type WordmarkStyle,
 } from './fixtures';
+import { palette } from '../theme';
 
 describe('resolveFixture', () => {
   it('answers the routes the pages open, with or without the /api prefix', () => {
@@ -192,5 +196,36 @@ describe('screenshotName', () => {
     expect(screenshotName(`/watch/${WATCH_DAY}`, 820)).toBe(`watch-${WATCH_DAY}-820.png`);
     expect(screenshotName('/thrown-out', 1440)).toBe('thrown-out-1440.png');
     expect(screenshotName(`/boxes/${BOX_ID}/`, 820)).toBe(`boxes-${BOX_ID}-820.png`);
+  });
+});
+
+describe('hexToRgb', () => {
+  it('turns a 6-digit hex colour into the computed rgb() form', () => {
+    expect(hexToRgb('#1b1c1e')).toBe('rgb(27, 28, 30)');
+    expect(hexToRgb('#4FB3A9')).toBe('rgb(79, 179, 169)');
+    expect(hexToRgb('e6e6e6')).toBe('rgb(230, 230, 230)');
+  });
+
+  it('throws on anything else', () => {
+    expect(() => hexToRgb('#fff')).toThrow(/hex/);
+    expect(() => hexToRgb('teal')).toThrow(/hex/);
+  });
+});
+
+describe('PALETTE_HEX and PALETTE_RGB', () => {
+  it('match the owner palette in theme.ts', () => {
+    expect(PALETTE_HEX.canvas).toBe(palette['bg.canvas']);
+    expect(PALETTE_HEX.text).toBe(palette['text.primary']);
+    expect(PALETTE_HEX.actionBg).toBe(palette['action.bg']);
+    expect(PALETTE_HEX.actionFg).toBe(palette['action.fg']);
+  });
+
+  it('hold the rgb() values the smoke suite reads', () => {
+    expect(PALETTE_RGB).toEqual({
+      canvas: 'rgb(27, 28, 30)',
+      text: 'rgb(230, 230, 230)',
+      actionBg: 'rgb(79, 179, 169)',
+      actionFg: 'rgb(14, 26, 25)',
+    });
   });
 });
