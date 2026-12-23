@@ -1,3 +1,4 @@
+import { forwardRef } from 'react';
 import { Box, Button, Text } from '@chakra-ui/react';
 import { Link as RouterLink } from 'react-router-dom';
 
@@ -80,9 +81,13 @@ export interface NewBoxCardProps {
 }
 
 /** The dashed "+ New box" card. It is a real button. */
-export function NewBoxCard({ onClick, label = '+ New box' }: NewBoxCardProps) {
+export const NewBoxCard = forwardRef<HTMLButtonElement, NewBoxCardProps>(function NewBoxCard(
+  { onClick, label = '+ New box' },
+  ref,
+) {
   return (
     <Button
+      ref={ref}
       type="button"
       variant="unstyled"
       onClick={onClick}
@@ -103,6 +108,6 @@ export function NewBoxCard({ onClick, label = '+ New box' }: NewBoxCardProps) {
       {label}
     </Button>
   );
-}
+});
 
 export default BoxCard;

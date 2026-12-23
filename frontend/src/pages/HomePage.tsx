@@ -1,18 +1,50 @@
-import { useEffect, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
-import { Box, Button, Flex, Heading, Link, Spinner, Text } from '@chakra-ui/react';
-import { dayApi } from '../api/client';
-import type { DaysResponse } from '../api/client';
-import DayRow from '../components/home/DayRow';
+import { useEffect, useRef, useState } from 'react';
+import { Box, Flex, Heading, Spinner, Stack, Text } from '@chakra-ui/react';
+import { dayApi, settingsApi, shoeboxApi, videoApi } from '../api/client';
+import type { DaysResponse, Shoebox } from '../api/client';
+import BestOfYearPanel from '../components/home/BestOfYearPanel';
+import HomeBoxes from '../components/home/HomeBoxes';
+import NewDayGrid from '../components/home/NewDayGrid';
+import NextDayCard from '../components/home/NextDayCard';
+import OlderPile from '../components/home/OlderPile';
+import ShortClipLine from '../components/home/ShortClipLine';
+import { pickNextDay, sortOldestFirst } from '../components/home/homeHelpers';
 import { localToday } from '../review/format';
 
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+/** Runs `load` once; the value stays null while loading and after a failure. */
+function useOptional<T>(load: () => Promise<T>): [T | null, (value: T) => void] {
+  const [value, setValue] = useState<T | null>(null);
+  const loadRef = useRef(load);
+  useEffect(() => {
+    let cancelled = false;
+    loadRef
+      .current()
+      .then((v) => {
+        if (!cancelled) setValue(v);
+      })
+      .catch(() => {
+        // A failed call hides only its own section.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return [value, setValue];
+}
 
 export default function HomePage() {
   const [data, setData] = useState<DaysResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showOlder, setShowOlder] = useState(false);
+  const year = new Date().getFullYear();
+
+  const [boxes, setBoxes] = useOptional<Shoebox[]>(() => shoeboxApi.getShoeboxes());
+  const [bestCount] = useOptional<number>(() =>
+    videoApi.list({ best: true, year, limit: 1000 }).then((clips) => clips.length),
+  );
+  const [shortSeconds] = useOptional<number>(() =>
+    settingsApi.get().then((s) => s.short_clip_seconds),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -50,76 +82,52 @@ export default function HomePage() {
     );
   }
 
-  const newDays = [...data.new].sort((a, b) => b.date.localeCompare(a.date));
-  const olderDays = [...data.older.days].sort((a, b) => b.date.localeCompare(a.date));
-  const year = new Date().getFullYear();
-  const nothing = newDays.length === 0 && data.older.day_count === 0 && olderDays.length === 0;
+  const newDays = sortOldestFirst(data.new);
+  const nextDay = pickNextDay(newDays);
+  const otherDays = newDays.filter((d) => d.date !== nextDay?.date);
 
+  // m={-4} cancels Layout's <main> p={4}, so the page has 40px on top and 48px at the sides.
   return (
-    <Box>
-      {nothing ? (
-        <Text fontSize="lg" mb={8}>
-          <Link as={RouterLink} to="/boxes">
-            Nothing new to watch.
-          </Link>
-        </Text>
-      ) : (
-        <>
+    <Box m={-4}>
+      <Stack w="100%" maxW="1100px" mx="auto" pt="40px" px="48px" spacing="44px">
+        <Box as="section" aria-labelledby="home-title">
+          <Heading id="home-title" as="h1" fontSize="34px" fontWeight={700} color="text.primary">
+            {newDays.length > 0 ? 'New since last time' : "You're caught up."}
+          </Heading>
           {newDays.length > 0 && (
-            <Box as="section" mb={8}>
-              <Heading as="h2" size="lg" mb={3}>
-                New since last time
-              </Heading>
-              <Box as="ul" m={0} p={0}>
-                {newDays.map((d) => (
-                  <DayRow key={d.date} day={d} />
-                ))}
-              </Box>
-            </Box>
+            <Stack mt="20px" spacing="16px">
+              {nextDay && <NextDayCard day={nextDay} newDays={newDays} />}
+              <NewDayGrid days={otherDays} />
+            </Stack>
           )}
-          {(olderDays.length > 0 || data.older.day_count > 0) && (
-            <Box as="section" mb={8}>
-              <Flex align="center" justify="space-between" gap={4} mb={3}>
-                <Heading as="h2" size="md">
-                  The older pile
-                  <Text as="span" fontWeight={400} color="text.muted" fontSize="md">
-                    {' · '}
-                    {plural(data.older.clip_count, 'clip')} · {plural(data.older.day_count, 'day')}
-                  </Text>
-                </Heading>
-                <Button
-                  size="sm"
-                  onClick={() => setShowOlder((v) => !v)}
-                  aria-expanded={showOlder}
-                  aria-controls="older-pile"
-                >
-                  {showOlder ? 'Hide' : 'Show'}
-                </Button>
-              </Flex>
-              {showOlder && (
-                <Box as="ul" id="older-pile" m={0} p={0}>
-                  {olderDays.map((d) => (
-                    <DayRow key={d.date} day={d} />
-                  ))}
-                </Box>
-              )}
-            </Box>
-          )}
-        </>
-      )}
+        </Box>
 
-      <Box as="nav" aria-label="Boxes and best of">
-        <Flex wrap="wrap" gap={4}>
-          {data.boxes.map((b) => (
-            <Link key={b.id} as={RouterLink} to={`/boxes/${b.id}`}>
-              {b.name} ({b.clip_count})
-            </Link>
-          ))}
-          <Link as={RouterLink} to={`/best/${year}`}>
-            Best of {year}
-          </Link>
-        </Flex>
-      </Box>
+        {boxes && (
+          <Box as="section" aria-labelledby="home-boxes-title">
+            <Heading
+              id="home-boxes-title"
+              as="h2"
+              fontSize="22px"
+              fontWeight={700}
+              color="text.primary"
+              mb="16px"
+            >
+              Your boxes
+            </Heading>
+            <HomeBoxes boxes={boxes} onCreated={(box) => setBoxes([...boxes, box])} />
+          </Box>
+        )}
+
+        {bestCount !== null && <BestOfYearPanel year={year} count={bestCount} />}
+
+        <OlderPile older={data.older} />
+
+        {shortSeconds !== null && (
+          <Box>
+            <ShortClipLine seconds={shortSeconds} />
+          </Box>
+        )}
+      </Stack>
     </Box>
   );
 }
