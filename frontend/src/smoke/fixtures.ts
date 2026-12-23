@@ -5,6 +5,7 @@
 
 import type {
   Clip,
+  ClipState,
   DayDetail,
   DaysResponse,
   DaySummary,
@@ -361,6 +362,113 @@ export function resolveFixture(method: string, pathname: string, search = ''): u
   const path = pathname.replace(/^\/api(?=\/|$)/, '').replace(/\/+$/, '') || '/';
   const handler = routes[`${method.toUpperCase()} ${path}`];
   return handler ? handler(new URLSearchParams(search)) : undefined;
+}
+
+// ---- Box carry-over on the watch page (issue #249) -----------------------
+// A day of two clips nobody has watched, and a small backend that remembers
+// what the page saves, so a Box picked on clip 1 is still there on reload.
+
+/** A day with two not-reviewed clips and no Box yet. */
+export const CARRY_DAY = '2026-12-21';
+
+const carryClipBase = (n: number, id: string): Clip =>
+  clip(n, {
+    id,
+    created_date: `${CARRY_DAY}T10:${String(n).padStart(2, '0')}:00Z`,
+    local_date: CARRY_DAY,
+  });
+
+/** CLIP_0001.MP4 and CLIP_0002.MP4, both unreviewed and in no box. */
+export const carryClips = [
+  carryClipBase(1, '00000000-0000-4000-8000-0000000000c1'),
+  carryClipBase(2, '00000000-0000-4000-8000-0000000000c2'),
+] satisfies Clip[];
+
+/** The Box names the carry-over smoke case selects on clip 1. */
+export const CARRY_BOX_NAMES = shoeboxes.map((b) => b.name);
+
+/** Answers API calls like resolveFixture, and remembers the carry day's saves. */
+export interface CarryBackend {
+  resolve(method: string, pathname: string, search?: string, body?: unknown): unknown;
+  /** The carry day's clips as saved so far. */
+  clips(): Clip[];
+}
+
+/** A fresh backend per test, so no test sees another test's saves. */
+export function createCarryBackend(): CarryBackend {
+  let saved: Clip[] = carryClips.map((c) => ({ ...c, boxes: [...c.boxes] }));
+
+  const refOf = (boxId: string) => {
+    const box = shoeboxes.find((b) => b.id === boxId);
+    return box ? { id: box.id, name: box.name } : undefined;
+  };
+  const update = (id: string, change: (c: Clip) => Clip): Clip | undefined => {
+    const current = saved.find((c) => c.id === id);
+    if (!current) return undefined;
+    const next = change(current);
+    saved = saved.map((c) => (c.id === id ? next : c));
+    return next;
+  };
+  const detail = (): DayDetail => ({
+    ...dayDetail,
+    day: {
+      ...daySummary,
+      date: CARRY_DAY,
+      clip_count: saved.length,
+      short_count: 0,
+      thrown_out_count: 0,
+    },
+    clips: saved,
+    short_clips: [],
+    thrown_out: [],
+  });
+
+  return {
+    clips: () => saved,
+    resolve(method, pathname, search = '', body) {
+      const path = pathname.replace(/^\/api(?=\/|$)/, '').replace(/\/+$/, '') || '/';
+      const verb = method.toUpperCase();
+      const query = new URLSearchParams(search);
+
+      if (verb === 'GET' && path === `/days/${CARRY_DAY}`) return detail();
+      if (verb === 'GET' && path === '/videos' && query.get('day') === CARRY_DAY) {
+        return Number(query.get('offset') ?? '0') > 0 ? [] : saved;
+      }
+
+      const inBox = /^\/shoeboxes\/([^/]+)\/videos\/([^/]+)$/.exec(path);
+      if (inBox && (verb === 'PUT' || verb === 'DELETE')) {
+        const [, boxId, videoId] = inBox;
+        const ref = refOf(boxId);
+        const changed = update(videoId, (c) => {
+          const rest = c.boxes.filter((b) => b.id !== boxId);
+          return { ...c, boxes: verb === 'PUT' && ref ? [...rest, ref] : rest };
+        });
+        if (changed) return null;
+      }
+
+      const reviewed = /^\/videos\/([^/]+)\/reviewed$/.exec(path);
+      if (reviewed && verb === 'POST') {
+        const changed = update(reviewed[1], (c) => ({ ...c, reviewed_at: STAMP }));
+        if (changed) return changed;
+      }
+
+      const state = /^\/videos\/([^/]+)\/state$/.exec(path);
+      if (state && verb === 'PUT') {
+        const s = body as ClipState;
+        const changed = update(state[1], (c) => ({
+          ...c,
+          boxes: s.box_ids.map(refOf).filter((b): b is NonNullable<typeof b> => b !== undefined),
+          is_best: s.is_best,
+          description: s.note ?? undefined,
+          discarded_at: s.discarded ? STAMP : null,
+          reviewed_at: s.reviewed_at,
+        }));
+        if (changed) return changed;
+      }
+
+      return resolveFixture(method, pathname, search);
+    },
+  };
 }
 
 // ---- Computed-style checks (issue #243) ----------------------------------

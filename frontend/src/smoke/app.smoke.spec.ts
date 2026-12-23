@@ -6,6 +6,8 @@ import type { Clip } from '../api/client';
 import {
   BEST_YEAR,
   BOX_ID,
+  CARRY_BOX_NAMES,
+  CARRY_DAY,
   HEADER_NAV,
   MIN_MAIN_WIDTH_PX,
   MIN_WATCH_PLAYER_WIDTH_PX,
@@ -14,7 +16,9 @@ import {
   VIDEO_ID,
   VIEWPORTS,
   WATCH_DAY,
+  carryClips,
   clips,
+  createCarryBackend,
   dayDetail,
   fitsInViewport,
   isOpaqueColor,
@@ -29,6 +33,7 @@ import {
   undersizedButtons,
   video,
   wordmarkProblem,
+  type CarryBackend,
   type MeasuredButton,
   type WordmarkStyle,
 } from './fixtures';
@@ -47,8 +52,10 @@ const TINY_PNG = Buffer.from(
  * (issue #242) and return the list of calls that had none, so a new route
  * fails the test by name instead of getting a body the page cannot read.
  */
-async function mockBackend(page: Page): Promise<string[]> {
+async function mockBackend(page: Page, backend?: CarryBackend): Promise<string[]> {
   const unmockedRoutes: string[] = [];
+  const resolve = (method: string, pathname: string, search: string, body: unknown) =>
+    backend ? backend.resolve(method, pathname, search, body) : resolveFixture(method, pathname, search);
 
   await page.route('**/api/**', (route) => {
     const request = route.request();
@@ -59,7 +66,13 @@ async function mockBackend(page: Page): Promise<string[]> {
       return route.fulfill({ status: 200, contentType: 'video/mp4', body: '' });
     }
 
-    const body = resolveFixture(request.method(), url.pathname, url.search);
+    const sent = request.postData();
+    const body = resolve(
+      request.method(),
+      url.pathname,
+      url.search,
+      sent ? (JSON.parse(sent) as unknown) : undefined,
+    );
     if (body === undefined) {
       unmockedRoutes.push(`${request.method()} ${url.pathname}`);
       return route.fulfill({
@@ -86,7 +99,7 @@ async function mockBackend(page: Page): Promise<string[]> {
 }
 
 /** Collect console and page errors, and mock the backend, for one test. */
-async function watchErrors(page: Page) {
+async function watchErrors(page: Page, backend?: CarryBackend) {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
 
@@ -99,7 +112,7 @@ async function watchErrors(page: Page) {
     pageErrors.push(error.message);
   });
 
-  const unmockedRoutes = await mockBackend(page);
+  const unmockedRoutes = await mockBackend(page, backend);
 
   // Check the errors even when nothing rendered, so a blank page reports
   // the error that caused it instead of only a missing element.
@@ -323,6 +336,52 @@ test('the watch page has a large player and reachable actions at 1440x900', asyn
     ).toBe(true);
 
     await expect(page.getByRole('link', { name: 'Stop watching', exact: true })).toBeVisible();
+  } finally {
+    check();
+  }
+});
+
+// ---- Box carry-over (issue #249) ------------------------------------------
+
+test('boxes picked on one clip stay selected on the next clip', async ({ page }) => {
+  const backend = createCarryBackend();
+  const check = await watchErrors(page, backend);
+  const viewport = VIEWPORTS.desktop;
+  await page.setViewportSize(viewport);
+
+  await page.goto(`/watch/${CARRY_DAY}`);
+  try {
+    const [first, second] = carryClips;
+    await expect(page.getByText(first.file_name, { exact: true }).first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    // Box buttons are named "<slot> <box name>"; the slot can change between clips.
+    const boxButton = (name: string) =>
+      page.getByRole('button', { name: new RegExp(`^\\d+ ${name}$`) });
+
+    for (const name of CARRY_BOX_NAMES) {
+      await boxButton(name).click();
+      await expect(boxButton(name)).toHaveAttribute('aria-pressed', 'true');
+    }
+
+    // The This day strip marks the clip on screen with aria-current.
+    const current = page.locator('button[aria-current="true"]');
+    await expect(current).toHaveAttribute('aria-label', first.file_name);
+
+    await page.getByRole('button', { name: 'Next clip', exact: true }).click();
+    await expect(current).toHaveAttribute('aria-label', second.file_name);
+
+    for (const name of CARRY_BOX_NAMES) {
+      await expect(boxButton(name)).toHaveAttribute('aria-pressed', 'true');
+    }
+    await expect(
+      page.getByText('A clip can go in several boxes. Boxes stay selected from the last clip.', {
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/watch-box-carry', viewport.width), fullPage: true });
   } finally {
     check();
   }

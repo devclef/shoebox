@@ -9,8 +9,12 @@ import {
   WATCH_DAY,
   PALETTE_HEX,
   PALETTE_RGB,
+  CARRY_BOX_NAMES,
+  CARRY_DAY,
+  carryClips,
   clips,
   colorAlpha,
+  createCarryBackend,
   dayDetail,
   days,
   fitsInViewport,
@@ -19,6 +23,7 @@ import {
   resolveFixture,
   screenshotName,
   shoebox,
+  shoeboxes,
   showsAppHeader,
   system,
   undersizedButtons,
@@ -26,6 +31,7 @@ import {
   wordmarkProblem,
   type WordmarkStyle,
 } from './fixtures';
+import type { Clip, ClipState, DayDetail } from '../api/client';
 import { palette } from '../theme';
 
 describe('resolveFixture', () => {
@@ -64,6 +70,62 @@ describe('resolveFixture', () => {
     expect(video.id).toBe(VIDEO_ID);
     expect(video.shoeboxes).toContain(BOX_ID);
     expect(dayDetail.day.events[0].id).toBe(EVENT_ID);
+  });
+});
+
+describe('createCarryBackend', () => {
+  const [first, second] = carryClips;
+  const boxIds = shoeboxes.map((b) => b.id);
+
+  it('serves a day of two unreviewed clips in no box', () => {
+    const backend = createCarryBackend();
+    const detail = backend.resolve('GET', `/api/days/${CARRY_DAY}`) as DayDetail;
+    expect(detail.day.date).toBe(CARRY_DAY);
+    expect(detail.clips.map((c) => c.file_name)).toEqual(['CLIP_0001.MP4', 'CLIP_0002.MP4']);
+    expect(detail.clips.every((c) => c.reviewed_at === null && c.boxes.length === 0)).toBe(true);
+    expect(CARRY_BOX_NAMES).toContain('Sample Lake Trip');
+    expect(CARRY_BOX_NAMES).toHaveLength(2);
+  });
+
+  it('remembers boxes added and removed, and lists them on the next load', () => {
+    const backend = createCarryBackend();
+    for (const id of boxIds) {
+      expect(backend.resolve('PUT', `/api/shoeboxes/${id}/videos/${first.id}`)).toBeNull();
+    }
+    const listed = backend.resolve('GET', '/api/videos', `day=${CARRY_DAY}&offset=0`) as Clip[];
+    expect(listed[0].boxes.map((b) => b.id)).toEqual(boxIds);
+    expect(backend.resolve('GET', '/api/videos', `day=${CARRY_DAY}&offset=100`)).toEqual([]);
+
+    backend.resolve('DELETE', `/api/shoeboxes/${boxIds[0]}/videos/${first.id}`);
+    expect(backend.clips()[0].boxes.map((b) => b.id)).toEqual([boxIds[1]]);
+  });
+
+  it('marks a clip reviewed and applies a saved state', () => {
+    const backend = createCarryBackend();
+    const reviewed = backend.resolve('POST', `/api/videos/${first.id}/reviewed`) as Clip;
+    expect(reviewed.reviewed_at).not.toBeNull();
+
+    const state: ClipState = {
+      box_ids: boxIds,
+      is_best: true,
+      note: 'fake note',
+      discarded: false,
+      reviewed_at: '2026-12-21T12:00:00Z',
+    };
+    const saved = backend.resolve('PUT', `/api/videos/${second.id}/state`, '', state) as Clip;
+    expect(saved.boxes.map((b) => b.id)).toEqual(boxIds);
+    expect(saved.is_best).toBe(true);
+    expect(saved.description).toBe('fake note');
+    expect(saved.reviewed_at).toBe('2026-12-21T12:00:00Z');
+  });
+
+  it('starts fresh per backend and falls back to the shared fixtures', () => {
+    const one = createCarryBackend();
+    one.resolve('PUT', `/api/shoeboxes/${BOX_ID}/videos/${first.id}`);
+    expect(createCarryBackend().clips()[0].boxes).toEqual([]);
+    expect(carryClips[0].boxes).toEqual([]);
+    expect(one.resolve('GET', '/api/shoeboxes')).toBe(shoeboxes);
+    expect(one.resolve('PUT', `/api/shoeboxes/${BOX_ID}/videos/not-a-clip`)).toBeUndefined();
   });
 });
 
