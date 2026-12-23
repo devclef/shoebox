@@ -26,6 +26,7 @@ export default defineConfig({
   },
   test: {
     // Playwright runs the browser smoke spec (yarn test:smoke), not vitest.
-    exclude: [...configDefaults.exclude, 'src/smoke/**'],
+    // Plain unit tests in src/smoke (such as fixtures.test.ts) still run here.
+    exclude: [...configDefaults.exclude, 'src/smoke/**/*.spec.ts'],
   },
 });
