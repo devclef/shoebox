@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 import type { Clip } from '../api/client';
@@ -161,7 +162,9 @@ for (const { path, text } of pages) {
 /** Screenshots land beside test-results, in git-ignored node_modules. */
 function screenshotFile(pagePath: string, width: number): string {
   const playwrightDir = path.dirname(test.info().project.outputDir);
-  return path.join(playwrightDir, 'screenshots', screenshotName(pagePath, width));
+  const dir = path.join(playwrightDir, 'screenshots');
+  mkdirSync(dir, { recursive: true });
+  return path.join(dir, screenshotName(pagePath, width));
 }
 
 /** Open a page at a viewport size and wait until its data has rendered. */

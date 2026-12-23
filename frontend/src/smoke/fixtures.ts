@@ -413,7 +413,11 @@ export const SMALL_CONTROL_ALLOWLIST: readonly SmallControl[] = [
     name: 'Decrease short clip seconds',
     reason: 'NumberInput stepper arrow on /system; the arrow keys on the field do the same',
   },
-  { role: 'tab', reason: 'Chakra Tabs on /manage keep their own size scale, not Button sizes' },
+  ...['Tags', 'Locations', 'Shoeboxes', 'Events'].map((name) => ({
+    name,
+    role: 'tab',
+    reason: 'Chakra Tab on /manage; Tabs keep their own size scale, not Button sizes',
+  })),
 ];
 
 function isAllowedSmall(button: MeasuredButton, allowlist: readonly SmallControl[]): boolean {

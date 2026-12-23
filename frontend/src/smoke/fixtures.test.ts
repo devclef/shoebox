@@ -96,11 +96,16 @@ describe('undersizedButtons', () => {
     ).toHaveLength(1);
   });
 
-  it('gives a reason for every allowlist entry', () => {
+  it('gives an accessible name and a reason for every allowlist entry', () => {
     for (const entry of SMALL_CONTROL_ALLOWLIST) {
       expect(entry.reason.length).toBeGreaterThan(0);
-      expect(entry.name !== undefined || entry.role !== undefined).toBe(true);
+      expect(entry.name?.length ?? 0).toBeGreaterThan(0);
     }
+  });
+
+  it('allows only the named /manage tabs, not every small tab', () => {
+    expect(undersizedButtons([{ name: 'Tags', role: 'tab', height: 40 }])).toEqual([]);
+    expect(undersizedButtons([{ name: 'Other tab', role: 'tab', height: 40 }])).toHaveLength(1);
   });
 
   it('allows the named NumberInput steppers but not unnamed buttons', () => {
