@@ -33,6 +33,7 @@ pub fn router(app_state: AppState) -> Router {
         .route("/missing", get(list_missing_videos))
         // Static routes must stay ahead of `/{id}` so the id cannot take them.
         .route("/best-years", get(list_best_years))
+        .route("/best-count", get(best_count))
         .route("/{id}", get(get_video))
         .route("/{id}", put(update_video))
         .route("/{id}", delete(delete_video))
@@ -135,6 +136,37 @@ async fn list_best_years(State(state): State<AppState>) -> Result<Json<Vec<i32>>
 
     let years = video_service.best_years().await?;
     Ok(Json(years))
+}
+
+#[derive(Debug, Deserialize)]
+struct BestCountQuery {
+    year: i32,
+}
+
+#[derive(Debug, Serialize)]
+struct BestCountResponse {
+    year: i32,
+    count: i64,
+}
+
+/// Number of Best, not-thrown-out clips in one year, without listing them.
+async fn best_count(
+    State(state): State<AppState>,
+    Query(query): Query<BestCountQuery>,
+) -> Result<Json<BestCountResponse>> {
+    let video_service = VideoService::new(
+        state.db.clone(),
+        crate::services::TagService::new(state.db.clone()),
+        crate::services::PersonService::new(state.db.clone()),
+        crate::services::ThumbnailService::new(&state.config),
+        crate::services::ShoeboxService::new(state.db.clone()),
+    );
+
+    let count = video_service.best_count(query.year).await?;
+    Ok(Json(BestCountResponse {
+        year: query.year,
+        count,
+    }))
 }
 
 async fn get_video(
@@ -1109,5 +1141,67 @@ mod tests {
                 "{method} /best-years"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn best_count_path_is_not_captured_by_the_video_id_route() {
+        // Same check as `/best-years`: only GET exists on `/best-count`, so
+        // PUT and DELETE must answer 405 instead of reaching `/{id}`.
+        for method in [Method::PUT, Method::DELETE] {
+            let response = router(test_app_state())
+                .oneshot(
+                    Request::builder()
+                        .method(method.clone())
+                        .uri("/best-count?year=2026")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+
+            assert_eq!(
+                response.status(),
+                StatusCode::METHOD_NOT_ALLOWED,
+                "{method} /best-count"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn best_count_rejects_a_missing_or_non_numeric_year_with_400() {
+        for uri in ["/best-count", "/best-count?year=nope", "/best-count?year="] {
+            let response = router(test_app_state())
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+
+            // Query<BestCountQuery> rejects these before the handler runs,
+            // so the fake database is never touched.
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
+        }
+    }
+
+    #[test]
+    fn best_count_query_reads_the_year() {
+        let query: BestCountQuery = serde_json::from_value(json!({ "year": 2026 })).unwrap();
+
+        assert_eq!(query.year, 2026);
+    }
+
+    #[test]
+    fn best_count_response_serializes_a_zero_count() {
+        let value = serde_json::to_value(BestCountResponse {
+            year: 2026,
+            count: 0,
+        })
+        .unwrap();
+
+        assert_eq!(value, json!({ "year": 2026, "count": 0 }));
     }
 }

@@ -95,10 +95,6 @@ const BEST_YEARS_SQL: &str = "SELECT DISTINCT EXTRACT(YEAR FROM local_date)::INT
 
 /// How many Best, not-thrown-out clips one year has. Same filter as
 /// `BEST_YEARS_SQL`; the year is bound as `$1`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by GET /videos/best-count in the next step")
-)]
 const BEST_COUNT_SQL: &str = "SELECT COUNT(*)
      FROM videos
      WHERE is_best AND discarded_at IS NULL
@@ -383,7 +379,6 @@ impl VideoService {
     }
 
     /// Number of Best, not-thrown-out clips in `year`; 0 when there are none.
-    #[expect(dead_code, reason = "used by GET /videos/best-count in the next step")]
     pub async fn best_count(&self, year: i32) -> Result<i64> {
         sqlx::query_scalar::<_, i64>(BEST_COUNT_SQL)
             .bind(year)
