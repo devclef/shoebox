@@ -33,13 +33,18 @@ import {
   strip,
   system,
   undersizedButtons,
+  unnamedButtons,
   video,
   wordmarkProblem,
+  BOX_FILTER_PATH,
+  BOX_GROUP_HEADING,
   type WordmarkStyle,
 } from './fixtures';
 import { palette } from '../theme';
 import { summaryText } from '../components/watch/AroundThisDay';
 import { dayClips } from '../components/watch/ThisDay';
+import type { Clip, EventSpan } from '../api/client';
+import { filterClips, formatGroupHeading, groupClips, parseBoxFilter } from '../pages/boxHelpers';
 
 describe('resolveFixture', () => {
   it('answers the routes the pages open, with or without the /api prefix', () => {
@@ -137,6 +142,38 @@ describe('undersizedButtons', () => {
       ]),
     ).toEqual([]);
     expect(undersizedButtons([{ name: '', role: 'button', height: 19 }])).toHaveLength(1);
+  });
+});
+
+describe('unnamedButtons', () => {
+  it('reports buttons with an empty or blank name and passes named ones', () => {
+    expect(
+      unnamedButtons([
+        { name: 'Play the box', role: 'button', height: 44 },
+        { name: '', role: 'button', height: 44 },
+        { name: '   ', role: 'tab', height: 40 },
+      ]),
+    ).toEqual([
+      'button with no accessible name (44px high)',
+      'tab with no accessible name (40px high)',
+    ]);
+  });
+});
+
+describe('the filtered Box page fixtures', () => {
+  it('opens the fixture event with Best only on', () => {
+    const url = new URL(BOX_FILTER_PATH, 'http://localhost');
+    expect(url.pathname).toBe(`/boxes/${BOX_ID}`);
+    expect(parseBoxFilter(url.searchParams)).toEqual({ event: EVENT_ID, year: null, best: true });
+  });
+
+  it('expects the group heading the page builds from the fixture replies', () => {
+    const boxClips = resolveFixture('GET', '/api/videos', `box=${BOX_ID}&order=oldest`) as Clip[];
+    const spans = resolveFixture('GET', '/api/events') as EventSpan[];
+    const filter = parseBoxFilter(new URL(BOX_FILTER_PATH, 'http://localhost').searchParams);
+    const groups = groupClips(filterClips(boxClips, filter), spans);
+    expect(groups.map(formatGroupHeading)).toEqual([BOX_GROUP_HEADING]);
+    expect(groups[0].clips).toEqual([clips.boxed]);
   });
 });
 
