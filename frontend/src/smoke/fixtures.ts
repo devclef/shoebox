@@ -362,3 +362,140 @@ export function resolveFixture(method: string, pathname: string, search = ''): u
   const handler = routes[`${method.toUpperCase()} ${path}`];
   return handler ? handler(new URLSearchParams(search)) : undefined;
 }
+
+// ---- Computed-style checks (issue #243) ----------------------------------
+// Pure helpers for the smoke suite's layout checks, so their rules are unit
+// tested without a browser. The browser side only reads computed styles.
+
+/** Touch targets must be at least this tall (WCAG 2.5.5). */
+export const MIN_BUTTON_HEIGHT_PX = 44;
+
+/** At 1440px wide, `main` must use at least this much of the page. */
+export const MIN_MAIN_WIDTH_PX = 1200;
+
+export const VIEWPORTS = {
+  desktop: { width: 1440, height: 900 },
+  tablet: { width: 820, height: 1180 },
+} as const;
+
+/** A visible button as the browser measured it. */
+export interface MeasuredButton {
+  /** aria-label, or the trimmed text when there is none. */
+  name: string;
+  /** The ARIA role, e.g. 'button' or 'tab'. */
+  role: string;
+  height: number;
+}
+
+/** A control that is meant to be smaller than MIN_BUTTON_HEIGHT_PX. */
+export interface SmallControl {
+  /** Match by accessible name. */
+  name?: string;
+  /** Match every control with this role. */
+  role?: string;
+  reason: string;
+}
+
+export const SMALL_CONTROL_ALLOWLIST: readonly SmallControl[] = [
+  {
+    name: 'Show as normal',
+    reason: 'size="xs" row action in the Hidden clip list, one per clip',
+  },
+  { name: 'Throw out', reason: 'size="xs" row action in the Hidden clip list, one per clip' },
+  { name: 'Put in Box', reason: 'size="xs" row action in the Loose clip list, one per clip' },
+  { name: 'Restore', reason: 'size="xs" row action in the Thrown out clip list, one per clip' },
+  { name: 'Edit note', reason: 'size="xs" inline icon next to a clip note on the Box page' },
+  {
+    name: 'Increase short clip seconds',
+    reason: 'NumberInput stepper arrow on /system; the arrow keys on the field do the same',
+  },
+  {
+    name: 'Decrease short clip seconds',
+    reason: 'NumberInput stepper arrow on /system; the arrow keys on the field do the same',
+  },
+  ...['Tags', 'Locations', 'Shoeboxes', 'Events'].map((name) => ({
+    name,
+    role: 'tab',
+    reason: 'Chakra Tab on /manage; Tabs keep their own size scale, not Button sizes',
+  })),
+];
+
+function isAllowedSmall(button: MeasuredButton, allowlist: readonly SmallControl[]): boolean {
+  return allowlist.some(
+    (entry) =>
+      (entry.name === undefined || entry.name === button.name) &&
+      (entry.role === undefined || entry.role === button.role) &&
+      (entry.name !== undefined || entry.role !== undefined),
+  );
+}
+
+/** Buttons shorter than the minimum that the allowlist does not name. */
+export function undersizedButtons(
+  buttons: readonly MeasuredButton[],
+  allowlist: readonly SmallControl[] = SMALL_CONTROL_ALLOWLIST,
+  minHeight = MIN_BUTTON_HEIGHT_PX,
+): string[] {
+  return buttons
+    .filter((b) => b.height < minHeight && !isAllowedSmall(b, allowlist))
+    .map((b) => `${b.role} "${b.name}" is ${b.height}px high`);
+}
+
+/**
+ * The alpha of a computed CSS colour: 0 for `transparent`, the `/ a` or
+ * fourth argument when there is one, and 1 otherwise. NaN when unreadable.
+ */
+export function colorAlpha(color: string): number {
+  const value = color.trim().toLowerCase();
+  if (value === '') return Number.NaN;
+  if (value === 'transparent') return 0;
+  const args = /^[a-z-]+\((.*)\)$/.exec(value)?.[1];
+  if (args === undefined) return Number.NaN;
+  let alpha: string | undefined;
+  if (args.includes('/')) {
+    alpha = args.split('/')[1];
+  } else if (args.includes(',')) {
+    alpha = args.split(',')[3];
+  }
+  if (alpha === undefined) return 1;
+  const text = alpha.trim();
+  return text.endsWith('%') ? Number(text.slice(0, -1)) / 100 : Number(text);
+}
+
+export function isOpaqueColor(color: string): boolean {
+  return colorAlpha(color) === 1;
+}
+
+/** The computed styles that decide whether the wordmark text shows. */
+export interface WordmarkStyle {
+  backgroundImage: string;
+  backgroundClip: string;
+  webkitBackgroundClip: string;
+  webkitTextFillColor: string;
+  color: string;
+  width: number;
+  height: number;
+}
+
+/** Why the wordmark is invisible, or undefined when it shows. */
+export function wordmarkProblem(style: WordmarkStyle): string | undefined {
+  if (!(style.width > 0 && style.height > 0)) {
+    return `wordmark has no size (${style.width}x${style.height})`;
+  }
+  const clipped = [style.backgroundClip, style.webkitBackgroundClip].includes('text');
+  const gradientText = clipped && style.backgroundImage !== '' && style.backgroundImage !== 'none';
+  // With no -webkit-text-fill-color the browser fills text with `color`.
+  const fill = style.webkitTextFillColor || style.color;
+  const solidText = colorAlpha(fill) > 0;
+  if (gradientText || solidText) return undefined;
+  return `wordmark text is transparent with no clipped background image (fill ${fill}, background-image ${style.backgroundImage})`;
+}
+
+/** File name for a page screenshot: `/watch/2026-12-19` at 1440 -> `watch-2026-12-19-1440.png`. */
+export function screenshotName(pagePath: string, width: number): string {
+  const slug =
+    pagePath
+      .replace(/^\/+|\/+$/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'home';
+  return `${slug}-${width}.png`;
+}

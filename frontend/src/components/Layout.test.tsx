@@ -7,7 +7,15 @@ vi.mock('../contexts/ScanContext', () => ({
   useScanContext: () => ({ scanStatus: { is_scanning: false } }),
 }));
 
-import Layout, { DrawerNavList, moreNavFooterItems, moreNavItems, primaryNavItems } from './Layout';
+import Layout, {
+  DrawerNavList,
+  moreNavFooterItems,
+  moreNavItems,
+  primaryNavItems,
+  scanBannerBorder,
+  scanBannerGradient,
+  wordmarkGradient,
+} from './Layout';
 
 // No DOM runner is installed, so render to static markup. Each call builds its own tree.
 const render = (path = '/') =>
@@ -108,5 +116,38 @@ describe('Layout drawer', () => {
       </ChakraProvider>
     );
     expect(html).toContain('href="/boxes"');
+  });
+});
+
+// Emotion writes the generated CSS into <style> tags in the static markup.
+const cssFor = (html: string, tag: string) => {
+  const cls = html.match(new RegExp(`<${tag}[^>]*class="([^"]+)"`))?.[1] ?? '';
+  return cls
+    .split(' ')
+    .map((c) => html.match(new RegExp(`\\.${c}\\{([^}]*)\\}`))?.[1] ?? '')
+    .join(';');
+};
+
+describe('Layout styles', () => {
+  it('gives the main element full width and column direction', () => {
+    const css = cssFor(render(), 'main');
+    expect(css).toContain('width:100%');
+    expect(css).toContain('flex-direction:column');
+    expect(css).toContain('margin:0 auto');
+  });
+
+  it('uses CSS variables, not bare brand tokens, in the wordmark gradient', () => {
+    expect(wordmarkGradient).toContain('var(--chakra-colors-brand-500)');
+    expect(wordmarkGradient).toContain('var(--chakra-colors-brand-700)');
+    expect(wordmarkGradient).not.toMatch(/(^|[\s(,])brand\./);
+    const css = cssFor(render(), 'h1');
+    expect(css).toContain('var(--chakra-colors-brand-500)');
+    expect(css).toMatch(/background-clip:text/);
+    expect(css).not.toMatch(/[\s(,]brand\./);
+  });
+
+  it('uses no bare brand tokens in the scan banner strings', () => {
+    expect(scanBannerGradient).not.toMatch(/brand\./);
+    expect(scanBannerBorder).not.toMatch(/brand\./);
   });
 });
