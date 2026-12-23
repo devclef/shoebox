@@ -26,6 +26,7 @@ import {
   ModalFooter,
   ModalHeader,
   ModalOverlay,
+  Portal,
   Spinner,
   Text,
   useToast,
@@ -190,14 +191,17 @@ const BoxesPage: React.FC = () => {
         _hover={{ bg: 'bg.canvas', color: 'text.primary' }}
         _focusVisible={focusRing}
       />
-      <MenuList bg="bg.surface" borderColor="border.subtle" minW="160px">
-        <MenuItem minH="44px" bg="bg.surface" color="text.primary" onClick={() => startRename(box)}>
-          Rename
-        </MenuItem>
-        <MenuItem minH="44px" bg="bg.surface" color="discard.fg" onClick={() => setBoxToDelete(box)}>
-          Delete
-        </MenuItem>
-      </MenuList>
+      {/* Portal keeps the closed menu's hidden positioner out of the page's layout width. */}
+      <Portal>
+        <MenuList bg="bg.surface" borderColor="border.subtle" minW="160px">
+          <MenuItem minH="44px" bg="bg.surface" color="text.primary" onClick={() => startRename(box)}>
+            Rename
+          </MenuItem>
+          <MenuItem minH="44px" bg="bg.surface" color="discard.fg" onClick={() => setBoxToDelete(box)}>
+            Delete
+          </MenuItem>
+        </MenuList>
+      </Portal>
     </Menu>
   );
 
