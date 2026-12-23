@@ -134,6 +134,13 @@ describe('nextDaySubtitle', () => {
     );
   });
 
+  it('has no hidden part when the day has no short clips', () => {
+    const day = makeDay('2026-07-04', { short_count: 0 });
+    const subtitle = nextDaySubtitle(day, [day]);
+    expect(subtitle).toBe('26 clips');
+    expect(subtitle).not.toContain('hidden');
+  });
+
   it('never counts below zero visible clips', () => {
     const day = makeDay('2026-07-04', { clip_count: 2, unreviewed_count: 2, short_count: 5 });
     expect(nextDaySubtitle(day, [day])).toBe('0 clips · 5 short clips hidden');
@@ -181,6 +188,18 @@ describe('hiddenCount', () => {
   it('is undefined when every clip is shown', () => {
     expect(hiddenCount(3, 3)).toBeUndefined();
     expect(hiddenCount(0, 3)).toBeUndefined();
+  });
+
+  it('counts only visible clips on a day with short clips, like the subtitle', () => {
+    const day = makeDay('2026-07-04', { short_count: 3 });
+    const visible = day.clip_count - day.short_count;
+    expect(hiddenCount(visible, 3)).toBe(20);
+    expect(nextDaySubtitle(day, [day])).toBe(`${visible} clips · 3 short clips hidden`);
+  });
+
+  it('is undefined when only short clips go past the thumbnails', () => {
+    const day = makeDay('2026-07-04', { clip_count: 5, unreviewed_count: 5, short_count: 2 });
+    expect(hiddenCount(day.clip_count - day.short_count, 3)).toBeUndefined();
   });
 });
 
