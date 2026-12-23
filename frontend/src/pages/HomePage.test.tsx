@@ -178,6 +178,24 @@ describe('HomePage', () => {
     await waitForSections();
   });
 
+  it('leaves hidden short clips out of "+N" and names them in the subtitle', async () => {
+    const date = `${year}-05-02`;
+    const summary = day(date, { clip_count: 11, unreviewed_count: 11, short_count: 3 });
+    mockAll(response([summary]));
+    const clips = Array.from({ length: 8 }, (_, i) => clip(`v${i}`));
+    const shorts = Array.from({ length: 3 }, (_, i) => clip(`s${i}`));
+    mockedDay.mockResolvedValue({ ...detail(summary, clips), short_clips: shorts } as DayDetail);
+    renderHome();
+
+    expect(await screen.findByText('8 clips · 3 short clips hidden')).toBeTruthy();
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-part="thumbnail"]')).toHaveLength(6),
+    );
+    expect(document.querySelector('[data-part="more"]')?.textContent).toBe('+2');
+    expect(document.querySelector('[data-part="more-narrow"]')?.textContent).toBe('+5');
+    await waitForSections();
+  });
+
   it('says only "26 clips" when there is one new day', async () => {
     mockAll(response([day(`${year}-06-01`, { clip_count: 26, unreviewed_count: 26 })]));
     renderHome();

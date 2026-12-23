@@ -103,10 +103,90 @@ const olderDay = {
   review_state: 'not_started',
 } satisfies DaySummary;
 
+// ---- Home's next day with hidden short clips (issue #274) ----------------
+// The oldest new day, so Home shows it on the large card. It has more
+// visible clips than thumbnails, and short clips the card must not count.
+
+export const HOME_DAY = '2026-12-12';
+export const HOME_DAY_VISIBLE_CLIPS = 9;
+export const HOME_DAY_SHORT_CLIPS = 2;
+
+/** Clip n of HOME_DAY, filmed one minute apart from 10:00. */
+function homeClip(n: number, overrides: Partial<Clip> = {}): Clip {
+  const time = `10:${String(n).padStart(2, '0')}`;
+  const fileName = `HOME_${String(n).padStart(4, '0')}.MP4`;
+  return {
+    ...clip(1),
+    id: `00000000-0000-4000-8000-0000000d${String(n).padStart(4, '0')}`,
+    file_path: `/media/fake/${fileName}`,
+    file_name: fileName,
+    title: `Fake home clip ${n}`,
+    created_date: `${HOME_DAY}T${time}:00Z`,
+    file_size: 3_000_000 + n,
+    local_date: HOME_DAY,
+    time_of_day: time,
+    is_best: false,
+    boxes: [],
+    events: [],
+    ...overrides,
+  };
+}
+
+const homeVisible: Clip[] = Array.from({ length: HOME_DAY_VISIBLE_CLIPS }, (_, i) =>
+  homeClip(i + 1),
+);
+const homeShort: Clip[] = Array.from({ length: HOME_DAY_SHORT_CLIPS }, (_, i) =>
+  homeClip(HOME_DAY_VISIBLE_CLIPS + i + 1, { duration: 2, is_short: true }),
+);
+// clip_count keeps the short clips, as the backend's DAY_AGGREGATES_SQL does.
+// Nothing is reviewed yet, so the subtitle has no "done" part.
+export const homeDaySummary = {
+  ...daySummary,
+  date: HOME_DAY,
+  clip_count: HOME_DAY_VISIBLE_CLIPS + HOME_DAY_SHORT_CLIPS,
+  unreviewed_count: HOME_DAY_VISIBLE_CLIPS + HOME_DAY_SHORT_CLIPS,
+  reviewed_count: 0,
+  best_count: 0,
+  short_count: HOME_DAY_SHORT_CLIPS,
+  thrown_out_count: 0,
+  total_duration_ms: (HOME_DAY_VISIBLE_CLIPS * 12 + HOME_DAY_SHORT_CLIPS * 2) * 1000,
+  events: [],
+  has_note: false,
+  review_state: 'not_started',
+} satisfies DaySummary;
+
+export const homeDayDetail = {
+  day: homeDaySummary,
+  note: null,
+  clips: homeVisible,
+  short_clips: homeShort,
+  thrown_out: [],
+  summary: {
+    reviewed: 0,
+    boxed: [],
+    best: 0,
+    with_note: 0,
+    thrown_out: 0,
+    still_unreviewed: HOME_DAY_VISIBLE_CLIPS + HOME_DAY_SHORT_CLIPS,
+  },
+  next_day: WATCH_DAY,
+  previous_day: null,
+} satisfies DayDetail;
+
+/** The large card's subtitle for HOME_DAY: visible clips, then the hidden short clips. */
+export const HOME_DAY_SUBTITLE =
+  '9 clips · 2 short clips hidden · the first of 2 new days, oldest first';
+
+/** "+N" on the sixth thumbnail at 1440px: 9 visible clips, 6 thumbnails. */
+export const HOME_DAY_MORE = '+3';
+
+/** "+N" on the third thumbnail below the lg breakpoint: 9 visible clips, 3 shown. */
+export const HOME_DAY_MORE_NARROW = '+6';
+
 export const days = {
   today: TODAY,
   window_days: 14,
-  new: [daySummary],
+  new: [homeDaySummary, daySummary],
   older: { day_count: 1, clip_count: 1, days: [olderDay] },
   boxes: [{ ...boxRef, clip_count: 1 }],
   best_years: [BEST_YEAR],
@@ -436,6 +516,7 @@ const routes: Record<string, Handler> = {
   'GET /days/strip': (search) => (search.get('around') === CAMP_DAY ? campStrip : strip),
   [`GET /days/${WATCH_DAY}`]: () => dayDetail,
   [`GET /days/${CAMP_DAY}`]: () => campDayDetail,
+  [`GET /days/${HOME_DAY}`]: () => homeDayDetail,
   'GET /shoeboxes': () => shoeboxes,
   'GET /shoeboxes/usage': () => shoeboxUsage,
   [`GET /shoeboxes/${BOX_ID}`]: () => shoebox,
