@@ -613,10 +613,14 @@ describe('WatchDayPage keyboard-only review', () => {
     expect(videoApi.discard).toHaveBeenCalledWith('CLIP_0002');
     await waitFor(() => expect(statusText()).toBe('Thrown out'));
 
-    // The last key ends the day.
+    // The last key ends the day. Clip 3 carries clip 1's Box (Throw out keeps
+    // the carry), so it is saved with that Box and reviewed in one request.
     await user.keyboard('{ArrowRight}');
     expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
-    expect(videoApi.markReviewed).toHaveBeenCalledWith('CLIP_0003');
+    expect(videoApi.setState).toHaveBeenCalledWith(
+      'CLIP_0003',
+      expect.objectContaining({ box_ids: [LAKE.id], reviewed_at: expect.any(String) }),
+    );
   });
 
   it('counts the clip in a Box made from "+ New box"', async () => {
@@ -667,5 +671,173 @@ describe('WatchDayPage keyboard-only review', () => {
       expect(statusText()).toBe('Could not throw out the clip. The clip is still here.'),
     );
     expect(screen.getByTestId('player').textContent).toBe('CLIP_0001.mp4');
+  });
+});
+
+const BEACH = {
+  id: 'box-beach',
+  name: 'Fake Beach Day',
+  clip_count: 0,
+  best_count: 0,
+} as unknown as Shoebox;
+
+describe('WatchDayPage Box carry-over', () => {
+  // A tiny fake server: every request reads and writes this map.
+  let server: Map<string, Clip>;
+  const put = (c: Clip) => {
+    server.set(c.id, c);
+    return c;
+  };
+  const get = (id: string) => server.get(id) as Clip;
+  const boxRef = (id: string) => ({ id, name: id === LAKE.id ? LAKE.name : BEACH.name });
+
+  const boxButton = (name: string) =>
+    screen.getByRole('button', { name: new RegExp(`^\\d ${name}$`) });
+  const pressed = (name: string) => boxButton(name).getAttribute('aria-pressed');
+  const idle = () =>
+    waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Next clip' })).toHaveProperty('disabled', false),
+    );
+  const setStateCalls = (id: string) =>
+    vi.mocked(videoApi.setState).mock.calls.filter(([videoId]) => videoId === id);
+
+  /** Open the day, put clip 1 in both Boxes and press Next once. */
+  const startOnClip2 = async () => {
+    const user = renderPage();
+    await onClip('CLIP_0001.mp4');
+    await user.click(boxButton(LAKE.name));
+    await waitFor(() => expect(pressed(LAKE.name)).toBe('true'));
+    await idle();
+    await user.click(boxButton(BEACH.name));
+    await waitFor(() => expect(pressed(BEACH.name)).toBe('true'));
+    await idle();
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await onClip('CLIP_0002.mp4');
+    await idle();
+    return user;
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    controls.real = true;
+    server = new Map();
+    const clips = [mk('CLIP_0001'), mk('CLIP_0002'), mk('CLIP_0003')];
+    clips.forEach(put);
+    vi.mocked(dayApi.get).mockResolvedValue(detail(clips, []));
+    vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([LAKE, BEACH]);
+    vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
+    vi.mocked(shoeboxApi.addVideoToShoebox).mockImplementation(async (boxId, videoId) => {
+      const c = get(videoId);
+      put({ ...c, boxes: [...c.boxes, boxRef(boxId)] } as Clip);
+      return undefined as never;
+    });
+    vi.mocked(shoeboxApi.removeVideoFromShoebox).mockImplementation(async (boxId, videoId) => {
+      const c = get(videoId);
+      put({ ...c, boxes: c.boxes.filter((b) => b.id !== boxId) } as Clip);
+      return undefined as never;
+    });
+    vi.mocked(videoApi.list).mockImplementation(async () => [...server.values()] as never);
+    vi.mocked(videoApi.markReviewed).mockImplementation(async (id: string) =>
+      put({ ...get(id), reviewed_at: '2026-01-02T10:00:00Z' }),
+    );
+    vi.mocked(videoApi.discard).mockImplementation(async (id: string) =>
+      put({ ...get(id), discarded_at: '2026-01-02T10:00:00Z' }),
+    );
+    vi.mocked(videoApi.setState).mockImplementation(async (id, state) =>
+      put({
+        ...get(id),
+        boxes: state.box_ids.map(boxRef),
+        is_best: state.is_best,
+        description: state.note ?? undefined,
+        discarded_at: state.discarded ? '2026-01-02T10:00:00Z' : null,
+        reviewed_at: state.reviewed_at,
+      } as unknown as Clip),
+    );
+  });
+  afterEach(() => {
+    controls.real = false;
+    cleanup();
+  });
+
+  it('saves the next clip with both carried Boxes in one setState call', async () => {
+    const user = await startOnClip2();
+    expect(
+      screen.getByText('A clip can go in several boxes. Boxes stay selected from the last clip.'),
+    ).toBeTruthy();
+    expect(pressed(LAKE.name)).toBe('true');
+    expect(pressed(BEACH.name)).toBe('true');
+    // Showing the carry sends nothing.
+    expect(setStateCalls('CLIP_0002')).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await onClip('CLIP_0003.mp4');
+
+    const calls = setStateCalls('CLIP_0002');
+    expect(calls).toHaveLength(1);
+    const state = calls[0][1];
+    expect([...state.box_ids].sort()).toEqual([BEACH.id, LAKE.id]);
+    expect(state).toMatchObject({ is_best: false, note: '', discarded: false });
+    expect(typeof state.reviewed_at).toBe('string');
+    expect(shoeboxApi.addVideoToShoebox).not.toHaveBeenCalledWith(expect.anything(), 'CLIP_0002');
+  });
+
+  it('Undo after Next puts clip 2 back with no carried Boxes and not reviewed', async () => {
+    const user = await startOnClip2();
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await onClip('CLIP_0003.mp4');
+    await idle();
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await onClip('CLIP_0002.mp4');
+
+    const calls = setStateCalls('CLIP_0002');
+    expect(calls).toHaveLength(2);
+    expect(calls[1][1]).toMatchObject({ box_ids: [], reviewed_at: null, discarded: false });
+    await waitFor(() => expect(pressed(LAKE.name)).toBe('false'));
+    expect(pressed(BEACH.name)).toBe('false');
+  });
+
+  it('keeps clip 2 and its selection when the save fails', async () => {
+    const user = await startOnClip2();
+    vi.mocked(videoApi.setState).mockRejectedValue(new Error('offline'));
+
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await waitFor(() => expect(statusText()).toBe('Could not save. The clip is still here.'));
+
+    expect(screen.getByTestId('player').textContent).toBe('CLIP_0002.mp4');
+    expect(pressed(LAKE.name)).toBe('true');
+    expect(pressed(BEACH.name)).toBe('true');
+  });
+
+  it('Throw out saves no Box and carries the last kept clip\'s Boxes on', async () => {
+    const user = await startOnClip2();
+
+    await user.click(screen.getByRole('button', { name: 'Throw out' }));
+    await onClip('CLIP_0003.mp4');
+
+    expect(videoApi.discard).toHaveBeenCalledWith('CLIP_0002');
+    expect(setStateCalls('CLIP_0002')).toHaveLength(0);
+    expect(get('CLIP_0002').boxes).toEqual([]);
+    await waitFor(() => expect(pressed(LAKE.name)).toBe('true'));
+    expect(pressed(BEACH.name)).toBe('true');
+  });
+
+  it('turns a carried Box off and shows the saved Boxes after going back', async () => {
+    const user = await startOnClip2();
+
+    // A carried Box turns off on screen only.
+    await user.click(boxButton(BEACH.name));
+    expect(pressed(BEACH.name)).toBe('false');
+    expect(shoeboxApi.removeVideoFromShoebox).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await onClip('CLIP_0003.mp4');
+    expect(setStateCalls('CLIP_0002')[0][1].box_ids).toEqual([LAKE.id]);
+    await idle();
+
+    await user.click(screen.getByRole('button', { name: 'Previous' }));
+    await onClip('CLIP_0002.mp4');
+    expect(pressed(LAKE.name)).toBe('true');
+    expect(pressed(BEACH.name)).toBe('false');
   });
 });

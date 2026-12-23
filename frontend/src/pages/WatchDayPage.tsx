@@ -39,15 +39,21 @@ import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPl
 import { applyClipCounts, nextSlots } from '../review/boxSlots';
 import {
   canRun,
+  carriedBoxes,
   createSerialQueue,
   durationLabel,
   fetchAllClips,
   moveTo,
   nextAnnouncement,
+  nextCarry,
+  nextSavePayload,
+  NO_CARRY,
   noteFor,
   seedNotes,
   snapshotOf,
+  toggleSelected,
   type Announcement,
+  type BoxCarry,
   runDecision,
   slotsOnClipChange,
   type UndoEntry,
@@ -264,6 +270,27 @@ export function loadAroundStrip(
   return dayApi.strip(day, 14);
 }
 
+interface Preselect {
+  clipId: string;
+  ids: string[];
+}
+
+const NO_PRESELECT: Preselect = { clipId: '', ids: [] };
+
+/** The carried boxes `clip` shows as selected on top of its saved ones. */
+function preselectFor(clip: Clip | undefined, carry: BoxCarry): Preselect {
+  if (!clip) return NO_PRESELECT;
+  const own = clip.boxes.map((b) => b.id);
+  return { clipId: clip.id, ids: carriedBoxes(clip, carry).filter((id) => !own.includes(id)) };
+}
+
+/** Box ids shown as selected: the saved ones plus any unsaved carried ones. */
+function shownBoxIds(clip: Clip, pre: Preselect): string[] {
+  const own = clip.boxes.map((b) => b.id);
+  if (clip.reviewed_at || pre.clipId !== clip.id) return own;
+  return [...own, ...pre.ids.filter((id) => !own.includes(id))];
+}
+
 const WatchDayPage: React.FC = () => {
   const { day = '' } = useParams<{ day: string }>();
   const toast = useToast();
@@ -301,6 +328,18 @@ const WatchDayPage: React.FC = () => {
   const notesRef = useRef<Record<string, string>>({});
   notesRef.current = notes;
 
+  // Boxes carried from the last kept clip (not drawn, so a ref).
+  const carryRef = useRef<BoxCarry>(NO_CARRY);
+  // Carried boxes shown as selected on one clip but not saved yet.
+  const [preselect, setPreselect] = useState<Preselect>(NO_PRESELECT);
+  const preselectRef = useRef<Preselect>(NO_PRESELECT);
+  preselectRef.current = preselect;
+  const clearCarry = () => {
+    carryRef.current = nextCarry(carryRef.current, { type: 'newDay' });
+    preselectRef.current = NO_PRESELECT;
+    setPreselect(NO_PRESELECT);
+  };
+
   const serial = useRef(createSerialQueue(setSaving));
   const enqueue = serial.current.enqueue;
   const busy = { get current() { return serial.current.isBusy(); } };
@@ -324,6 +363,10 @@ const WatchDayPage: React.FC = () => {
         setIndex(0);
         setUndoStack([]);
         usedBoxes.current = [];
+        // Opening another day clears the carry.
+        carryRef.current = nextCarry(carryRef.current, { type: 'newDay' });
+        preselectRef.current = NO_PRESELECT;
+        setPreselect(NO_PRESELECT);
         setPhase(
           list.length > 0 ? 'watching' : shorts.length > 0 ? 'short' : 'end',
         );
@@ -376,6 +419,7 @@ const WatchDayPage: React.FC = () => {
     setIndex(0);
     setUndoStack([]);
     usedBoxes.current = [];
+    clearCarry();
     setSlotIds(nextSlots(allBoxes.map((b) => b.id), []));
     setPhase(list.length > 0 ? 'watching' : 'short');
   };
@@ -390,12 +434,16 @@ const WatchDayPage: React.FC = () => {
   );
 
   /** Move to another clip; Box slots change only here. */
-  const goTo = useCallback((target: number) => {
+  const goTo = useCallback((target: number, carry: BoxCarry) => {
     const landing = moveTo(target, clips.length);
     // Read now: React may run the updater after the ref is cleared below.
     const used = usedBoxes.current;
     setSlotIds((prev) => slotsOnClipChange(prev, used, index, landing.index));
     if (landing.index !== index) usedBoxes.current = [];
+    carryRef.current = carry;
+    const pre = preselectFor(clipsRef.current[landing.index], carry);
+    preselectRef.current = pre;
+    setPreselect(pre);
     setPickerOpen(false);
     setPhase(landing.phase === 'end' && shortClips.length > 0 ? 'short' : landing.phase);
     setIndex(landing.index);
@@ -442,8 +490,16 @@ const WatchDayPage: React.FC = () => {
   const toggleBest = () =>
     decide('save Best', 'Saved', (c) => videoApi.setBest(c.id, !c.is_best), refreshStrip);
 
-  const toggleBoxById = (box: Shoebox) =>
-    decide('save the Box', 'Saved', async (c) => {
+  const toggleBoxById = (box: Shoebox) => {
+    const pre = preselectRef.current;
+    if (clip && pre.clipId === clip.id && pre.ids.includes(box.id)) {
+      // A carried box is not saved yet, so turning it off sends nothing.
+      const next = { ...pre, ids: toggleSelected(pre.ids, box.id) };
+      preselectRef.current = next;
+      setPreselect(next);
+      return Promise.resolve();
+    }
+    return decide('save the Box', 'Saved', async (c) => {
       if (c.boxes.some((b) => b.id === box.id)) {
         await shoeboxApi.removeVideoFromShoebox(box.id, c.id);
       } else {
@@ -454,6 +510,7 @@ const WatchDayPage: React.FC = () => {
     }).then((ok) => {
       if (ok) usedBoxes.current = [box.id, ...usedBoxes.current];
     });
+  };
 
   const boxForSlot = (slot: number): Shoebox | undefined => {
     const id = slotIds[slot - 1];
@@ -475,20 +532,38 @@ const WatchDayPage: React.FC = () => {
 
   const keepAndNext = () => {
     if (!clip) return;
+    const carryOn = (boxIds: string[]) =>
+      goTo(index + 1, nextCarry(carryRef.current, { type: 'next', boxIds }));
     if (clip.reviewed_at) {
-      goTo(index + 1);
+      carryOn(clip.boxes.map((b) => b.id));
       return;
     }
-    void decide('save', 'Saved', (c) => videoApi.markReviewed(c.id), () =>
-      goTo(index + 1),
+    let saved: string[] = [];
+    void decide(
+      'save',
+      'Saved',
+      (c) => {
+        saved = shownBoxIds(c, preselectRef.current);
+        const own = c.boxes.map((b) => b.id);
+        if (saved.length === own.length) return videoApi.markReviewed(c.id);
+        // Carried boxes, Best, Note and reviewed go in one request.
+        const { state } = nextSavePayload(c, index, saved, notesRef.current, new Date());
+        return videoApi.setState(c.id, state);
+      },
+      () => carryOn(saved),
     );
   };
 
+  // Throw out saves no carried box and keeps the carry as it was.
   const throwOut = () =>
     void decide('throw out the clip', 'Thrown out', (c) => videoApi.discard(c.id), () => {
       refreshStrip();
-      goTo(index + 1);
+      goTo(index + 1, nextCarry(carryRef.current, { type: 'throwOut' }));
     });
+
+  const goBack = () => {
+    if (index > 0) goTo(index - 1, nextCarry(carryRef.current, { type: 'back' }));
+  };
 
   const undo = () => {
     if (undoStack.length === 0) return;
@@ -506,7 +581,8 @@ const WatchDayPage: React.FC = () => {
         say('Undone');
         if (entry.index !== index || phase === 'end' || phase === 'short') {
           setPhase('watching');
-          goTo(entry.index);
+          // Undo moves back, so the carry is cleared like Back.
+          goTo(entry.index, nextCarry(carryRef.current, { type: 'back' }));
         }
       } catch {
         fail('undo');
@@ -552,7 +628,7 @@ const WatchDayPage: React.FC = () => {
         keepAndNext();
         break;
       case 'previous':
-        if (index > 0) goTo(index - 1);
+        goBack();
         break;
       case 'toggleBest':
         void toggleBest();
@@ -718,7 +794,12 @@ const WatchDayPage: React.FC = () => {
   const selectClip = (clipId: string) => {
     if (!canRun(busy.current, saving)) return;
     const target = clips.findIndex((c) => c.id === clipId);
-    if (target >= 0 && target !== index) goTo(target);
+    if (target < 0 || target === index) return;
+    // A jump to a reviewed clip clears the carry; an unreviewed clip keeps it.
+    const carry = clips[target].reviewed_at
+      ? nextCarry(carryRef.current, { type: 'jump' })
+      : carryRef.current;
+    goTo(target, carry);
   };
 
   return (
@@ -757,9 +838,13 @@ const WatchDayPage: React.FC = () => {
           timeOfDay={clip.time_of_day}
           duration={durationLabel(clip.duration)}
           events={clip.events.map((e) => e.name)}
-          boxes={clip.boxes.map(
-            (b) => allBoxes.find((x) => x.id === b.id) ?? ({ ...b } as Shoebox),
-          )}
+          boxes={shownBoxIds(clip, preselect)
+            .map(
+              (id) =>
+                allBoxes.find((x) => x.id === id) ??
+                (clip.boxes.find((b) => b.id === id) as Shoebox | undefined),
+            )
+            .filter((b): b is Shoebox => b !== undefined)}
           slots={slots}
           allBoxes={allBoxes}
           best={clip.is_best}
@@ -783,7 +868,7 @@ const WatchDayPage: React.FC = () => {
           onEditingChange={setEditingNote}
           onThrowOut={throwOut}
           onNext={keepAndNext}
-          onPrevious={() => index > 0 && goTo(index - 1)}
+          onPrevious={goBack}
           onUndo={undo}
           onToggleHelp={() => setHelpOpen((o) => !o)}
         />
