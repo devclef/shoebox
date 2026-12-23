@@ -289,10 +289,12 @@ async function expectOwnerPalette(page: Page, shotName: string) {
     await expect(header.getByRole('button', { name: /colou?r mode|dark|light/i })).toHaveCount(0);
 
     // Every header link (wordmark and nav) is at least a 44px target.
+    // offsetHeight is the layout height. getBoundingClientRect would include the
+    // 0.8 scale that Chakra puts on the closed gear menu, so a 44px item would read 35.2px.
     const linkHeights = await page.evaluate(() =>
       Array.from(document.querySelectorAll<HTMLElement>('header a')).map((a) => ({
         href: a.getAttribute('href'),
-        height: a.getBoundingClientRect().height,
+        height: a.offsetHeight,
       })),
     );
     expect(linkHeights.length, 'header links').toBeGreaterThan(0);
