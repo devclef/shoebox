@@ -6,7 +6,10 @@ import type { Clip } from '../api/client';
 import {
   BEST_YEAR,
   BOX_ID,
+  HEADER_NAV,
   MIN_MAIN_WIDTH_PX,
+  PALETTE_RGB,
+  SETTINGS_MENU_LABEL,
   VIDEO_ID,
   VIEWPORTS,
   WATCH_DAY,
@@ -248,3 +251,96 @@ for (const { path: pagePath, text } of pages) {
     expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
   });
 }
+
+// ---- The owner's palette (issue #245) ------------------------------------
+// The app is dark only, so an old saved 'light' colour mode must not change
+// any of these colours.
+
+/** The computed colour and background of the first element a locator finds. */
+function colorsOf(page: Page, selector: string) {
+  return page.locator(selector).first().evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { color: style.color, background: style.backgroundColor };
+  });
+}
+
+/**
+ * Open Home at 1440x900 and check the header and the palette's computed
+ * colours, then save a full-page screenshot named after `shotName`.
+ */
+async function expectOwnerPalette(page: Page, shotName: string) {
+  const check = await watchErrors(page);
+  const { width, height } = VIEWPORTS.desktop;
+  await page.setViewportSize({ width, height });
+
+  await page.goto('/');
+  try {
+    // Home's day row shows the fixture's event name once the data loaded.
+    await expect(page.getByText('New since last time', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(dayDetail.day.events[0].name).first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    // The header: Home, Boxes and Loose clips, then the gear menu.
+    const nav = page.locator('header nav');
+    await expect(nav.getByRole('link')).toHaveText([...HEADER_NAV]);
+    const header = page.locator('header');
+    await expect(header.getByRole('link', { name: 'Videos', exact: true })).toHaveCount(0);
+    await expect(header.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+    await expect(header.getByRole('button', { name: /colou?r mode|dark|light/i })).toHaveCount(0);
+
+    // Every header link (wordmark and nav) is at least a 44px target.
+    const linkHeights = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('header a')).map((a) => ({
+        href: a.getAttribute('href'),
+        height: a.getBoundingClientRect().height,
+      })),
+    );
+    expect(linkHeights.length, 'header links').toBeGreaterThan(0);
+    expect(
+      linkHeights.filter((l) => l.height < 44),
+      'header links under 44px',
+    ).toEqual([]);
+
+    const body = await page.evaluate(() => {
+      const style = getComputedStyle(document.body);
+      return { background: style.backgroundColor, color: style.color };
+    });
+    expect(body.background, 'body background (bg.canvas)').toBe(PALETTE_RGB.canvas);
+    expect(body.color, 'body text (text.primary)').toBe(PALETTE_RGB.text);
+
+    const wordmark = page.locator('header h1', { hasText: /^Shoebox$/ }).first();
+    await expect(wordmark).toBeVisible();
+    expect(
+      await wordmark.evaluate((el) => getComputedStyle(el).color),
+      'wordmark colour (action.bg)',
+    ).toBe(PALETTE_RGB.actionBg);
+
+    // Home's primary action is the solid "Watch" link on each day row.
+    const primary = await colorsOf(page, `main a[href="/watch/${WATCH_DAY}"]`);
+    expect(primary.background, 'primary button background (action.bg)').toBe(PALETTE_RGB.actionBg);
+    expect(primary.color, 'primary button text (action.fg)').toBe(PALETTE_RGB.actionFg);
+
+    await page.screenshot({ path: screenshotFile(shotName, width), fullPage: true });
+
+    await page.getByRole('button', { name: SETTINGS_MENU_LABEL }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'System' })).toBeVisible();
+  } finally {
+    check();
+  }
+}
+
+test('Home uses the owner palette and the new header', async ({ page }) => {
+  await expectOwnerPalette(page, '/palette');
+});
+
+test('Home stays dark when local storage holds a saved light colour mode', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('chakra-ui-color-mode', 'light');
+  });
+  await expectOwnerPalette(page, '/palette-saved-light');
+
+  // main.tsx overwrites the old value, so a reload cannot turn light either.
+  const saved = await page.evaluate(() => window.localStorage.getItem('chakra-ui-color-mode'));
+  expect(saved, 'saved colour mode after load').toBe('dark');
+});
