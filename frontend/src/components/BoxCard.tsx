@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import type { ReactNode } from 'react';
 import { Box, Button, Text } from '@chakra-ui/react';
 import { Link as RouterLink } from 'react-router-dom';
 
@@ -10,6 +11,8 @@ export interface BoxCardProps {
   /** When set, the card is a real link to this path. */
   to?: string;
   size?: BoxCardSize;
+  /** A control (such as a menu button) on the card's top right, outside the link. */
+  menu?: ReactNode;
 }
 
 const SIZES: Record<BoxCardSize, { lidHeight: string; lidOut: string; nameSize: string }> = {
@@ -23,7 +26,7 @@ const focusRing = {
 };
 
 /** A shoebox drawn as a lid over a body, with the box name and a detail line. */
-export function BoxCard({ name, detail, to, size = 'md' }: BoxCardProps) {
+export function BoxCard({ name, detail, to, size = 'md', menu }: BoxCardProps) {
   const s = SIZES[size];
   const content = (
     <>
@@ -43,6 +46,7 @@ export function BoxCard({ name, detail, to, size = 'md' }: BoxCardProps) {
           lineHeight="1.1"
           color="text.primary"
           noOfLines={1}
+          pr={menu ? '40px' : undefined}
         >
           {name}
         </Text>
@@ -53,24 +57,32 @@ export function BoxCard({ name, detail, to, size = 'md' }: BoxCardProps) {
     </>
   );
 
-  if (to) {
-    return (
-      <Box
-        as={RouterLink}
-        to={to}
-        display="block"
-        data-size={size}
-        borderRadius="8px"
-        _hover={{ textDecoration: 'none' }}
-        _focusVisible={focusRing}
-      >
-        {content}
-      </Box>
-    );
-  }
-  return (
+  const card = to ? (
+    <Box
+      as={RouterLink}
+      to={to}
+      display="block"
+      data-size={size}
+      borderRadius="8px"
+      _hover={{ textDecoration: 'none' }}
+      _focusVisible={focusRing}
+    >
+      {content}
+    </Box>
+  ) : (
     <Box data-size={size} borderRadius="8px">
       {content}
+    </Box>
+  );
+
+  if (!menu) return card;
+  // The menu sits beside the link, never inside it, so both stay real controls.
+  return (
+    <Box position="relative">
+      {card}
+      <Box data-part="menu" position="absolute" top={s.lidHeight} right="4px">
+        {menu}
+      </Box>
     </Box>
   );
 }
