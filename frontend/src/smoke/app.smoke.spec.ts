@@ -121,6 +121,34 @@ test('the built app renders without console or page errors', async ({ page }) =>
   }
 });
 
+test('the drawer close button and the missing files link are 44px targets', async ({ page }) => {
+  const check = await watchErrors(page);
+  const { width, height } = VIEWPORTS.tablet;
+  await page.setViewportSize({ width, height });
+
+  await page.goto('/');
+  try {
+    // offsetWidth and offsetHeight ignore the drawer's opening animation.
+    const size = (el: HTMLElement) => ({ width: el.offsetWidth, height: el.offsetHeight });
+
+    const missing = page.getByRole('alert').getByRole('link', { name: 'Missing Files' });
+    await expect(missing).toBeVisible();
+    expect((await missing.evaluate(size)).height).toBeGreaterThanOrEqual(44);
+
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    const close = page.getByRole('dialog').getByRole('button', { name: 'Close' });
+    await expect(close).toBeVisible();
+    const closeSize = await close.evaluate(size);
+    expect(closeSize.width).toBeGreaterThanOrEqual(44);
+    expect(closeSize.height).toBeGreaterThanOrEqual(44);
+
+    await close.click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  } finally {
+    check();
+  }
+});
+
 // Clip lists and the video page show the title, or the file name without one.
 const shown = (c: Clip) => c.title || c.file_name;
 
