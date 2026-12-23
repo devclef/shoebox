@@ -5,6 +5,8 @@ import path from 'node:path';
 import type { Clip } from '../api/client';
 import {
   BEST_YEAR,
+  BOX_FILTER_PATH,
+  BOX_GROUP_HEADING,
   BOX_ID,
   CAMP_DAY,
   CAMP_DAY_CLIP_COUNT,
@@ -19,17 +21,21 @@ import {
   WATCH_DAY,
   clips,
   dayDetail,
+  event,
   fitsInViewport,
   gridRowCount,
   isOpaqueColor,
   missingVideos,
   resolveFixture,
   screenshotName,
+  settings,
   shoebox,
+  shoeboxes,
   showsAppHeader,
   system,
   tags,
   undersizedButtons,
+  unnamedButtons,
   video,
   wordmarkProblem,
   type MeasuredButton,
@@ -467,4 +473,118 @@ test('Home stays dark when local storage holds a saved light colour mode', async
   // main.tsx overwrites the old value, so a reload cannot turn light either.
   const saved = await page.evaluate(() => window.localStorage.getItem('chakra-ui-color-mode'));
   expect(saved, 'saved colour mode after load').toBe('dark');
+});
+
+// ---- The Boxes and Box pages (issue #251) ---------------------------------
+
+test('the Boxes page shows a card for every box at 1440x900', async ({ page }) => {
+  const check = await watchErrors(page);
+  const { width, height } = VIEWPORTS.desktop;
+  await page.setViewportSize({ width, height });
+
+  await page.goto('/boxes');
+  try {
+    const main = page.locator('main');
+    await expect(main.getByRole('heading', { level: 1, name: 'Boxes', exact: true })).toBeVisible();
+
+    const grid = main.locator('[data-part="boxes"]');
+    for (const box of shoeboxes) {
+      const card = grid.locator(`a[href="/boxes/${box.id}"]`);
+      await expect(card).toBeVisible();
+      await expect(card.locator('[data-part="name"]')).toHaveText(box.name);
+      await expect(grid.getByRole('button', { name: `More for ${box.name}` })).toBeVisible();
+    }
+    await expect(grid.getByRole('button', { name: '+ New box' })).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/boxes-cards', width), fullPage: true });
+    expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+  } finally {
+    check();
+  }
+});
+
+test('a filtered Box page shows its chip, group and clips, and plays the box', async ({
+  page,
+}) => {
+  const check = await watchErrors(page);
+  const { width, height } = VIEWPORTS.desktop;
+  await page.setViewportSize({ width, height });
+
+  await page.goto(BOX_FILTER_PATH);
+  try {
+    const main = page.locator('main');
+    await expect(main.getByRole('heading', { level: 1, name: shoebox.name })).toBeVisible();
+
+    const chips = main.getByRole('navigation', { name: 'Show' });
+    await expect(chips.getByRole('button', { name: event.name })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(chips.getByRole('button', { name: 'Everything' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await expect(main.getByRole('checkbox', { name: 'Best only' })).toBeChecked();
+
+    await expect(main.getByRole('heading', { level: 2, name: BOX_GROUP_HEADING })).toBeVisible();
+    const card = main.locator(`a[href="/videos/${clips.boxed.id}"]`);
+    await expect(card).toHaveCount(1);
+    const label = await card.getAttribute('aria-label');
+    expect(label?.startsWith(`${clips.boxed.file_name}, `), `clip card label ${label}`).toBe(true);
+    await expect(card.locator('[data-part="best-star"]')).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/box-filtered', width), fullPage: true });
+    expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+
+    await main.getByRole('button', { name: 'Play the box' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(shoebox.name, { exact: true })).toBeVisible();
+    await expect(dialog.getByText('1 of 1', { exact: true })).toBeVisible();
+    await expect(dialog.locator('video')).toHaveCount(1);
+    expect(unnamedButtons(await measureButtons(page)), 'dialog buttons with no name').toEqual([]);
+
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  } finally {
+    check();
+  }
+});
+
+// ---- Home sections (issue #246) -------------------------------------------
+
+test('home shows its five sections at 1440x900', async ({ page }) => {
+  const check = await watchErrors(page);
+  const { width, height } = VIEWPORTS.desktop;
+  await page.setViewportSize({ width, height });
+
+  await page.goto('/');
+  try {
+    const main = page.locator('main');
+    await expect(main.getByRole('heading', { name: 'New since last time' })).toBeVisible();
+    await expect(main.locator('[data-part="next-day"]')).toBeVisible();
+    await expect(main.locator('[data-part="thumbnail"]').first()).toBeVisible();
+
+    await expect(main.getByRole('heading', { name: 'Your boxes' })).toBeVisible();
+    await expect(main.getByText(shoebox.name, { exact: true }).first()).toBeVisible();
+    await expect(main.getByRole('button', { name: '+ New box' })).toBeVisible();
+
+    await expect(main.getByRole('heading', { name: /^Best of \d{4}$/ })).toBeVisible();
+
+    await expect(main.getByRole('heading', { name: 'The older pile' })).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Pick a day' })).toBeVisible();
+
+    await expect(
+      main.getByRole('link', {
+        name: `Hiding clips shorter than ${settings.short_clip_seconds} seconds · change`,
+      }),
+    ).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/home-sections', width), fullPage: true });
+  } finally {
+    check();
+  }
 });
