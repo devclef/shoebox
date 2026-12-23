@@ -234,19 +234,19 @@ describe('BestOfYearPage', () => {
     const { user } = renderPage();
 
     const projectName = await screen.findByRole('textbox', {
-      name: /Project name/,
+      name: /^Folder/,
     });
     expect(projectName).toHaveProperty('value', 'Best of 2026');
 
     const bestOnly = screen.getByRole('checkbox', {
-      name: 'Best clips only',
+      name: 'Only the clips marked best',
     }) as HTMLInputElement;
     expect(bestOnly.checked).toBe(true);
     expect(
-      screen.getByRole('checkbox', { name: 'Use original files' }),
+      screen.getByRole('checkbox', { name: 'Use the original files' }),
     ).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Send to Resolve' }));
+    await user.click(screen.getByRole('button', { name: /^Copy \d+ clips?$/ }));
 
     await waitFor(() => expect(mockedExportVideos).toHaveBeenCalledTimes(1));
     expect(mockedExportVideos).toHaveBeenCalledWith({

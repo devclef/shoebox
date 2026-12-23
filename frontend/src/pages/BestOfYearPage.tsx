@@ -161,9 +161,10 @@ const BestOfYearPage: React.FC = () => {
         <>
           <SendToResolvePanel
             filter={{ year }}
-            projectName={`Best of ${year}`}
-            showBestOnly
-            defaultBestOnly
+            boxName={`Best of ${year}`}
+            clipCount={clips.length}
+            bestClipCount={clips.filter((clip) => clip.is_best).length}
+            bestOnly
             hasOriginals={hasOriginals}
           />
 

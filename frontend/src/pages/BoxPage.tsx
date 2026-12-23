@@ -232,8 +232,11 @@ const BoxPage: React.FC = () => {
 
       <SendToResolvePanel
         filter={{ box: boxId }}
-        projectName={shoebox?.name ?? 'Box'}
-        showBestOnly={false}
+        boxName={shoebox?.name ?? 'Box'}
+        filterLabel={null}
+        clipCount={clips.length}
+        bestClipCount={clips.filter((clip) => clip.is_best).length}
+        bestOnly={false}
         hasOriginals={clips.some((clip) => Boolean(clip.original_file_path))}
       />
 
