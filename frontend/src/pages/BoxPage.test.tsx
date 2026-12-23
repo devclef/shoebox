@@ -184,7 +184,7 @@ describe('BoxPage', () => {
     renderBox();
 
     const project = await screen.findByRole('textbox', {
-      name: /Project name/,
+      name: /^Folder/,
     });
     expect(project).toHaveProperty('value', 'Big Box');
   });
@@ -208,12 +208,13 @@ describe('BoxPage', () => {
     );
     expect(clipLinks()).toEqual(['camp-best.mp4']);
 
-    await user.click(screen.getByRole('button', { name: 'Send to Resolve' }));
+    expect(screen.getByText('Big Box · Fake Camp Week · 1 clip')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Copy 1 clip' }));
     await waitFor(() => expect(mockedExportVideos).toHaveBeenCalledTimes(1));
     expect(mockedExportVideos).toHaveBeenCalledWith(
       expect.objectContaining({
         filter: { box: 'box-3', event: 'ev-camp' },
-        project_name: 'Big Box',
+        project_name: 'Big Box Fake Camp Week',
         best_only: true,
       }),
     );
@@ -350,12 +351,12 @@ describe('BoxPage', () => {
     const { user } = renderBox();
 
     const useOriginals = (await screen.findByRole('checkbox', {
-      name: 'Use original files',
+      name: 'Use the original files',
     })) as HTMLInputElement;
     expect(useOriginals.checked).toBe(false);
 
     await user.click(useOriginals);
-    await user.click(screen.getByRole('button', { name: 'Send to Resolve' }));
+    await user.click(screen.getByRole('button', { name: /^Copy \d+ clips?$/ }));
 
     await waitFor(() => expect(mockedExportVideos).toHaveBeenCalledTimes(1));
     expect(mockedExportVideos).toHaveBeenCalledWith({
@@ -372,9 +373,9 @@ describe('BoxPage', () => {
     mockBox([mk('plain', '2026-03-05'), mk('other', '2026-03-06')]);
     renderBox();
 
-    await screen.findByRole('textbox', { name: /Project name/ });
+    await screen.findByRole('textbox', { name: /^Folder/ });
     expect(
-      screen.queryByRole('checkbox', { name: 'Use original files' })
+      screen.queryByRole('checkbox', { name: 'Use the original files' })
     ).toBeNull();
   });
 
@@ -386,8 +387,8 @@ describe('BoxPage', () => {
     mockBox([mk('a0'), mk('a1')]);
     const { user } = renderBox();
 
-    await screen.findByRole('textbox', { name: /Project name/ });
-    await user.click(screen.getByRole('button', { name: 'Send to Resolve' }));
+    await screen.findByRole('textbox', { name: /^Folder/ });
+    await user.click(screen.getByRole('button', { name: /^Copy \d+ clips?$/ }));
 
     await waitFor(() =>
       expect(mockedExportVideos).toHaveBeenCalledWith({
@@ -412,8 +413,8 @@ describe('BoxPage', () => {
     mockBox([mk('a0')]);
     const { user } = renderBox();
 
-    await screen.findByRole('textbox', { name: /Project name/ });
-    await user.click(screen.getByRole('button', { name: 'Send to Resolve' }));
+    await screen.findByRole('textbox', { name: /^Folder/ });
+    await user.click(screen.getByRole('button', { name: /^Copy \d+ clips?$/ }));
 
     expect(
       await screen.findByText('Export folder is not writable')

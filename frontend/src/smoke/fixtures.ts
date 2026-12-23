@@ -559,6 +559,26 @@ export const BOX_FILTER_PATH = `/boxes/${BOX_ID}?event=${EVENT_ID}&best=1`;
 /** The group heading the filtered Box page shows for the fixture clip. */
 export const BOX_GROUP_HEADING = `${eventRef.name} · 18 to 20 December · 1 clip`;
 
+/** The Send to Resolve summary line on BOX_FILTER_PATH. */
+export const BOX_RESOLVE_SUMMARY = `${boxRef.name} · ${eventRef.name} · 1 clip`;
+
+// ---- Best of year and Send to Resolve (issue #252) ------------------------
+
+/** The Best of year page for the one year that has Best clips. */
+export const BEST_PATH = `/best/${BEST_YEAR}`;
+
+/** The Send to Resolve summary line on BEST_PATH. */
+export const BEST_RESOLVE_SUMMARY = `Best of ${BEST_YEAR} · 1 clip`;
+
+/** The count line under the Best of year heading. */
+export const BEST_COUNT_TEXT = '1 clip, from every box';
+
+/** The month heading for the Best clip, dated WATCH_DAY, in an en-US browser. */
+export const BEST_MONTH_HEADING = 'December';
+
+/** The Copy button for one clip, on both pages. */
+export const COPY_ONE_CLIP = 'Copy 1 clip';
+
 /**
  * The alpha of a computed CSS colour: 0 for `transparent`, the `/ a` or
  * fourth argument when there is one, and 1 otherwise. NaN when unreadable.

@@ -399,11 +399,16 @@ const BoxPage: React.FC = () => {
         top={{ lg: '24px' }}
       >
         <SendToResolvePanel
-          key={filter.best ? 'best' : 'all'}
           filter={exportFilterFor(boxId, filter)}
-          projectName={boxName}
-          showBestOnly
-          defaultBestOnly={filter.best}
+          boxName={boxName}
+          filterLabel={
+            chosenKey === 'everything'
+              ? null
+              : showOptions.find((option) => option.key === chosenKey)?.label ?? null
+          }
+          clipCount={filterClips(clips, { ...filter, best: false }).length}
+          bestClipCount={filterClips(clips, { ...filter, best: true }).length}
+          bestOnly={filter.best}
           hasOriginals={clips.some((clip) => Boolean(clip.original_file_path))}
         />
       </Box>
