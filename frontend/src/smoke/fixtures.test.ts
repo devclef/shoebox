@@ -50,11 +50,13 @@ import {
   HOME_DAY_SHORT_CLIPS,
   HOME_DAY_SUBTITLE,
   HOME_DAY_VISIBLE_CLIPS,
+  HOME_LAYOUT_PX,
   homeDayDetail,
   homeDaySummary,
   type WordmarkStyle,
 } from './fixtures';
 import {
+  HOME_SIDE_PADDING,
   MAX_THUMBNAILS,
   hiddenCount,
   nextDaySubtitle,
@@ -62,7 +64,7 @@ import {
   pickThumbnails,
   sortOldestFirst,
 } from '../components/home/homeHelpers';
-import { palette } from '../theme';
+import theme, { palette } from '../theme';
 import { summaryText } from '../components/watch/AroundThisDay';
 import { dayClips } from '../components/watch/ThisDay';
 import type { Clip, EventSpan } from '../api/client';
@@ -447,5 +449,26 @@ describe('Best of year and Send to Resolve fixtures (issue #252)', () => {
     expect(BEST_RESOLVE_SUMMARY).toBe(`Best of ${BEST_YEAR} · 1 clip`);
     expect(BEST_COUNT_TEXT).toBe('1 clip, from every box');
     expect(BOX_RESOLVE_SUMMARY).toBe(`${shoebox.name} · ${event.name} · 1 clip`);
+  });
+});
+
+describe('Home layout constants (issue #275)', () => {
+  const px = (rem: string) => `${parseFloat(rem) * 16}px`;
+  const lg = parseFloat(theme.breakpoints.lg);
+
+  it('uses a phone viewport below lg and a desktop viewport at lg or wider', () => {
+    expect(VIEWPORTS.phone.width).toBe(390);
+    expect(VIEWPORTS.phone.width).toBeLessThan(lg);
+    expect(VIEWPORTS.desktop.width).toBeGreaterThanOrEqual(lg);
+  });
+
+  it('matches the side padding tokens Home uses', () => {
+    expect(px(theme.space[HOME_SIDE_PADDING.base])).toBe(HOME_LAYOUT_PX.sidePhone);
+    expect(px(theme.space[HOME_SIDE_PADDING.lg])).toBe(HOME_LAYOUT_PX.sideWide);
+  });
+
+  it('keeps the 40px top and the 44px gap between sections', () => {
+    expect(HOME_LAYOUT_PX.top).toBe('40px');
+    expect(HOME_LAYOUT_PX.sectionGap).toBe(44);
   });
 });
