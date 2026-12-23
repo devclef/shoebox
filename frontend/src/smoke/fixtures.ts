@@ -531,3 +531,33 @@ export const HEADER_NAV = ['Home', 'Boxes', 'Loose clips'] as const;
 
 /** aria-label of the header's gear menu button. */
 export const SETTINGS_MENU_LABEL = 'Settings and more';
+
+// ---- The watch page layout (issue #247) ----------------------------------
+
+/** The watch pages (/watch/*) draw their own header, so the app header and wordmark are hidden. */
+export function showsAppHeader(pagePath: string): boolean {
+  return !(pagePath === '/watch' || pagePath.startsWith('/watch/'));
+}
+
+/** At 1440x900 the watch page's player must be at least this wide. */
+export const MIN_WATCH_PLAYER_WIDTH_PX = 850;
+
+/** A box as getBoundingClientRect reports it. */
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** True when the whole box lies inside a viewport of this size. */
+export function fitsInViewport(rect: Rect, viewport: { width: number; height: number }): boolean {
+  return (
+    rect.width > 0 &&
+    rect.height > 0 &&
+    rect.x >= 0 &&
+    rect.y >= 0 &&
+    rect.x + rect.width <= viewport.width &&
+    rect.y + rect.height <= viewport.height
+  );
+}
