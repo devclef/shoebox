@@ -43,6 +43,92 @@ function buttonTheme() {
   };
 }
 
+/** Turns a size token, rem or px value into pixels, or NaN if unknown. */
+function resolveSizePx(value: string): number {
+  const sizes = theme.sizes as Record<string, unknown>;
+  const raw = typeof sizes[value] === 'string' ? (sizes[value] as string) : value;
+  const rem = /^(\d+(?:\.\d+)?)rem$/.exec(raw);
+  if (rem) return Number(rem[1]) * 16;
+  const px = /^(\d+(?:\.\d+)?)px$/.exec(raw);
+  if (px) return Number(px[1]);
+  return Number.NaN;
+}
+
+type Visit = (path: string, key: string, value: unknown) => void;
+
+/** Walks plain objects in a style tree; functions are skipped. */
+function walk(node: unknown, path: string, visit: Visit): void {
+  if (node === null || typeof node !== 'object') return;
+  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+    const childPath = path ? `${path}.${key}` : key;
+    visit(childPath, key, value);
+    walk(value, childPath, visit);
+  }
+}
+
+function styleTrees(): Array<[string, unknown]> {
+  return [
+    ['styles.global', theme.styles.global],
+    ['components', theme.components],
+  ];
+}
+
+describe('theme values Chakra 2 can read', () => {
+  it('uses the space and radii scale keys', () => {
+    expect(theme).toHaveProperty('space');
+    expect(theme).toHaveProperty('radii');
+    expect(theme).not.toHaveProperty('spacing');
+    expect(theme).not.toHaveProperty('borderRadius');
+    expect(theme.radii.xl).toBe('0.75rem');
+    expect(theme.space['4']).toBe('1rem');
+  });
+
+  it('has a sizes scale entry for 11 that is 44px', () => {
+    expect(theme.sizes['11']).toBe('2.75rem');
+    expect(resolveSizePx('11')).toBe(44);
+  });
+
+  it('sets the body bg and color as semantic token strings', () => {
+    const body = (theme.styles.global as Record<string, Record<string, unknown>>)
+      .body;
+    expect(body.bg).toBe('bg.canvas');
+    expect(body.color).toBe('text.primary');
+    expect(semanticColors()).toHaveProperty('bg.canvas');
+    expect(semanticColors()).toHaveProperty('text.primary');
+  });
+
+  it('has no {_light, _dark} objects as style values outside semanticTokens', () => {
+    const bad: string[] = [];
+    for (const [root, tree] of styleTrees()) {
+      walk(tree, root, (path, _key, value) => {
+        if (
+          value !== null &&
+          typeof value === 'object' &&
+          '_light' in (value as object)
+        ) {
+          bad.push(path);
+        }
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('has no bare brand.NNN tokens inside gradient or boxShadow strings', () => {
+    const bad: string[] = [];
+    for (const [root, tree] of styleTrees()) {
+      walk(tree, root, (path, key, value) => {
+        if (typeof value !== 'string') return;
+        const isCompound =
+          value.includes('gradient(') || /shadow/i.test(key);
+        if (isCompound && /\bbrand\.\d+/.test(value)) {
+          bad.push(`${path}: ${value}`);
+        }
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
 describe('D8.1 color tokens', () => {
   it.each(Object.entries(expectedColorTokens))(
     '%s has the specified light and dark values',
@@ -106,12 +192,19 @@ describe('D8.3 focus, size and motion', () => {
     expect(baseStyle._focusVisible).toMatchObject(focusRingStyles);
   });
 
-  it.each([
-    ['sm', { h: '11', minH: '11', minW: '11', fontSize: 'sm', px: '3' }],
-    ['md', { h: '11', minH: '11', minW: '11', fontSize: 'md', px: '4' }],
-  ])('gives the %s Button a 44px target', (size, dimensions) => {
-    expect(buttonTheme().sizes[size]).toMatchObject(dimensions);
-  });
+  it.each(['sm', 'md', 'lg'])(
+    'gives the %s Button at least a 44px target',
+    (size) => {
+      const dimensions = buttonTheme().sizes[size];
+      for (const prop of ['h', 'minH', 'minW']) {
+        expect(dimensions[prop], `${size}.${prop}`).toBeDefined();
+        expect(
+          resolveSizePx(dimensions[prop]),
+          `${size}.${prop} = ${dimensions[prop]}`
+        ).toBeGreaterThanOrEqual(44);
+      }
+    }
+  );
 
   it('wraps the app in MotionConfig with reducedMotion="user"', () => {
     expect(mainSource).toMatch(

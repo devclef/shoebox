@@ -115,7 +115,7 @@ const theme = extendTheme({
     wider: '0.05em',
     widest: '0.1em',
   },
-  spacing: {
+  space: {
     ...{
       '0': '0px',
       '0.5': '0.125rem',
@@ -159,8 +159,10 @@ const theme = extendTheme({
     'screen-lg': '1024px',
     'screen-xl': '1280px',
     'screen-2xl': '1536px',
+    '11': '2.75rem',
+    '12': '3rem',
   },
-  borderRadius: {
+  radii: {
     none: '0',
     sm: '0.125rem',
     base: '0.25rem',
@@ -223,14 +225,8 @@ const theme = extendTheme({
   styles: {
     global: {
       body: {
-        bg: {
-          _light: 'gray.50',
-          _dark: 'gray.900',
-        },
-        color: {
-          _light: 'gray.900',
-          _dark: 'gray.100',
-        },
+        bg: 'bg.canvas',
+        color: 'text.primary',
       },
       '*::selection': {
         bg: 'brand.500',
@@ -263,10 +259,10 @@ const theme = extendTheme({
     Button: {
       variants: {
         gradient: {
-          bg: 'linear-gradient(135deg, brand.500, brand.700)',
+          bg: 'linear-gradient(135deg, var(--chakra-colors-brand-500), var(--chakra-colors-brand-700))',
           color: 'white',
           _hover: {
-            bg: 'linear-gradient(135deg, brand.600, brand.800)',
+            bg: 'linear-gradient(135deg, var(--chakra-colors-brand-600), var(--chakra-colors-brand-800))',
             transform: 'translateY(-1px)',
             boxShadow: 'glow',
           },
@@ -315,6 +311,7 @@ const theme = extendTheme({
         lg: {
           h: '12',
           minH: '12',
+          minW: '12',
           fontSize: 'lg',
           px: '6',
         },
@@ -327,12 +324,12 @@ const theme = extendTheme({
             borderRadius: 'xl',
             transition: 'all 0.2s ease',
             _focus: {
-              boxShadow: '0 0 0 2px brand.300',
+              boxShadow: '0 0 0 2px var(--chakra-colors-brand-300)',
               borderColor: 'brand.500',
             },
             _dark: {
               _focus: {
-                boxShadow: '0 0 0 2px brand.700',
+                boxShadow: '0 0 0 2px var(--chakra-colors-brand-700)',
               },
             },
           },
@@ -342,13 +339,11 @@ const theme = extendTheme({
         field: {
           borderRadius: 'xl',
           transition: 'all 0.2s ease',
-          bg: {
-            _light: 'white',
-            _dark: 'gray.800',
-          },
-          color: {
-            _light: 'gray.900',
-            _dark: 'gray.100',
+          bg: 'white',
+          color: 'gray.900',
+          _dark: {
+            bg: 'gray.800',
+            color: 'gray.100',
           },
         },
       },
@@ -359,21 +354,17 @@ const theme = extendTheme({
           field: {
             borderRadius: 'xl',
             transition: 'all 0.2s ease',
-            bg: {
-              _light: 'white',
-              _dark: 'gray.800',
-            },
-            color: {
-              _light: 'gray.900',
-              _dark: 'gray.100',
-            },
+            bg: 'white',
+            color: 'gray.900',
             _focus: {
-              boxShadow: '0 0 0 2px brand.300',
+              boxShadow: '0 0 0 2px var(--chakra-colors-brand-300)',
               borderColor: 'brand.500',
             },
             _dark: {
+              bg: 'gray.800',
+              color: 'gray.100',
               _focus: {
-                boxShadow: '0 0 0 2px brand.700',
+                boxShadow: '0 0 0 2px var(--chakra-colors-brand-700)',
               },
             },
           },
@@ -383,13 +374,11 @@ const theme = extendTheme({
         field: {
           borderRadius: 'xl',
           transition: 'all 0.2s ease',
-          bg: {
-            _light: 'white',
-            _dark: 'gray.800',
-          },
-          color: {
-            _light: 'gray.900',
-            _dark: 'gray.100',
+          bg: 'white',
+          color: 'gray.900',
+          _dark: {
+            bg: 'gray.800',
+            color: 'gray.100',
           },
         },
       },
@@ -400,21 +389,17 @@ const theme = extendTheme({
             field: {
               borderRadius: 'xl',
               transition: 'all 0.2s ease',
-              bg: {
-                _light: 'white',
-                _dark: 'gray.800',
-              },
-              color: {
-                _light: 'gray.900',
-                _dark: 'gray.100',
-              },
+              bg: 'white',
+              color: 'gray.900',
               _focus: {
-                boxShadow: '0 0 0 2px brand.300',
+                boxShadow: '0 0 0 2px var(--chakra-colors-brand-300)',
                 borderColor: 'brand.500',
               },
               _dark: {
+                bg: 'gray.800',
+                color: 'gray.100',
                 _focus: {
-                  boxShadow: '0 0 0 2px brand.700',
+                  boxShadow: '0 0 0 2px var(--chakra-colors-brand-700)',
                 },
               },
             },
@@ -424,13 +409,11 @@ const theme = extendTheme({
         field: {
           borderRadius: 'xl',
           transition: 'all 0.2s ease',
-          bg: {
-            _light: 'white',
-            _dark: 'gray.800',
-          },
-          color: {
-            _light: 'gray.900',
-            _dark: 'gray.100',
+          bg: 'white',
+          color: 'gray.900',
+          _dark: {
+            bg: 'gray.800',
+            color: 'gray.100',
           },
         },
       },
@@ -438,7 +421,7 @@ const theme = extendTheme({
     Badge: {
       variants: {
         gradient: {
-          bg: 'linear-gradient(135deg, brand.500, brand.700)',
+          bg: 'linear-gradient(135deg, var(--chakra-colors-brand-500), var(--chakra-colors-brand-700))',
           color: 'white',
           fontWeight: '500',
         },
