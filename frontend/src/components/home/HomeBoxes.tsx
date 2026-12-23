@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Box, Button, Flex, FormControl, FormLabel, Grid, Input, Text } from '@chakra-ui/react';
+import axios from 'axios';
 import { shoeboxApi } from '../../api/client';
 import type { Shoebox } from '../../api/client';
 import { BoxCard, NewBoxCard } from '../BoxCard';
@@ -12,14 +13,45 @@ interface HomeBoxesProps {
   onCreated: (box: Shoebox) => void;
 }
 
+const CREATE_FAILED = 'Could not create the box. Try again.';
+
+/** The server's message for a name already used (409) or too long (400). */
+function createErrorMessage(err: unknown): string {
+  if (!axios.isAxiosError(err)) return CREATE_FAILED;
+  const status = err.response?.status;
+  if (status !== 409 && status !== 400) return CREATE_FAILED;
+  const data: unknown = err.response?.data;
+  if (data && typeof data === 'object') {
+    const obj = data as { error?: unknown; message?: unknown };
+    if (obj.error && typeof obj.error === 'object') {
+      const inner = (obj.error as { message?: unknown }).message;
+      if (typeof inner === 'string' && inner) return inner;
+    }
+    if (typeof obj.error === 'string' && obj.error) return obj.error;
+    if (typeof obj.message === 'string' && obj.message) return obj.message;
+  }
+  return CREATE_FAILED;
+}
+
 /** The box cards and the dashed "+ New box" card, which asks for a name. */
 export default function HomeBoxes({ boxes, onCreated }: HomeBoxesProps) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const newBoxRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+
+  // When the form closes, the "+ New box" button comes back: focus it.
+  useEffect(() => {
+    if (!adding && returnFocus.current) {
+      returnFocus.current = false;
+      newBoxRef.current?.focus();
+    }
+  }, [adding]);
 
   const close = () => {
+    returnFocus.current = true;
     setAdding(false);
     setName('');
     setError(null);
@@ -36,8 +68,8 @@ export default function HomeBoxes({ boxes, onCreated }: HomeBoxesProps) {
       // The server's reply to a create has no counts, and a new box is empty.
       onCreated({ ...box, clip_count: 0, best_count: 0, total_duration_ms: 0, newest_day: null });
       close();
-    } catch {
-      setError('Could not create the box. Try again.');
+    } catch (err) {
+      setError(createErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -103,7 +135,7 @@ export default function HomeBoxes({ boxes, onCreated }: HomeBoxesProps) {
             </Flex>
           </Box>
         ) : (
-          <NewBoxCard onClick={() => setAdding(true)} />
+          <NewBoxCard ref={newBoxRef} onClick={() => setAdding(true)} />
         )}
       </Box>
     </Grid>

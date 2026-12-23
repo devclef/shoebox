@@ -4,6 +4,8 @@ import { ChakraProvider } from '@chakra-ui/react';
 import { MemoryRouter } from 'react-router-dom';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { AxiosError } from 'axios';
+import type { InternalAxiosRequestConfig } from 'axios';
 import type { Clip, DayDetail, DaySummary, DaysResponse, Shoebox } from '../api/client';
 
 vi.mock('../api/client', () => ({
@@ -231,7 +233,7 @@ describe('HomePage', () => {
     // The real server sends no counts for a box it just made.
     mockedCreateBox.mockResolvedValue({
       id: 'box-new',
-      name: 'Test Winter Box',
+      name: 'Sample Lake Trip',
       created_at: STAMP,
       updated_at: STAMP,
     } as Shoebox);
@@ -239,15 +241,84 @@ describe('HomePage', () => {
 
     await waitForSections();
     await user.click(screen.getByRole('button', { name: '+ New box' }));
-    await user.type(screen.getByLabelText('Box name'), '  Test Winter Box ');
+    await user.type(screen.getByLabelText('Box name'), '  Sample Lake Trip ');
     await user.click(screen.getByRole('button', { name: 'Create box' }));
 
-    expect(await screen.findByText('Test Winter Box')).toBeTruthy();
-    expect(mockedCreateBox).toHaveBeenCalledWith('Test Winter Box');
+    expect(await screen.findByText('Sample Lake Trip')).toBeTruthy();
+    expect(mockedCreateBox).toHaveBeenCalledWith('Sample Lake Trip');
     expect(screen.getByText('no clips yet')).toBeTruthy();
     expect(screen.queryByText(/undefined/)).toBeNull();
     expect(screen.getByText('Fake Lake Box')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '+ New box' })).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ New box' })),
+    );
+  });
+
+  it('shows the server message when the box name is already used (409)', async () => {
+    mockAll(response([]));
+    mockedCreateBox.mockRejectedValue(
+      new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+        status: 409,
+        statusText: 'Conflict',
+        headers: {},
+        config: {} as InternalAxiosRequestConfig,
+        data: { error: { message: 'A box named "Sample Lake Trip" already exists' } },
+      }),
+    );
+    const { user } = renderHome();
+
+    await waitForSections();
+    await user.click(screen.getByRole('button', { name: '+ New box' }));
+    await user.type(screen.getByLabelText('Box name'), 'Sample Lake Trip');
+    await user.click(screen.getByRole('button', { name: 'Create box' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'A box named "Sample Lake Trip" already exists',
+    );
+    expect(screen.getByLabelText('Box name')).toBeTruthy();
+  });
+
+  it('shows the general message when the create fails for another reason', async () => {
+    mockAll(response([]));
+    mockedCreateBox.mockRejectedValue(new Error('fake network error'));
+    const { user } = renderHome();
+
+    await waitForSections();
+    await user.click(screen.getByRole('button', { name: '+ New box' }));
+    await user.type(screen.getByLabelText('Box name'), 'Sample Lake Trip');
+    await user.click(screen.getByRole('button', { name: 'Create box' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Could not create the box. Try again.',
+    );
+  });
+
+  it('closes the form with Cancel and focuses "+ New box"', async () => {
+    mockAll(response([]));
+    const { user } = renderHome();
+
+    await waitForSections();
+    await user.click(screen.getByRole('button', { name: '+ New box' }));
+    await user.type(screen.getByLabelText('Box name'), 'Sample Lake Trip');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByLabelText('Box name')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ New box' }));
+    expect(mockedCreateBox).not.toHaveBeenCalled();
+  });
+
+  it('closes the form with Escape and focuses "+ New box"', async () => {
+    mockAll(response([]));
+    const { user } = renderHome();
+
+    await waitForSections();
+    await user.click(screen.getByRole('button', { name: '+ New box' }));
+    await user.type(screen.getByLabelText('Box name'), 'Sample Lake Trip');
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByLabelText('Box name')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ New box' }));
+    expect(mockedCreateBox).not.toHaveBeenCalled();
   });
 
   it('keeps the large card without thumbnails when dayApi.get fails', async () => {
