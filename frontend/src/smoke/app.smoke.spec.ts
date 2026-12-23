@@ -28,6 +28,7 @@ import {
   missingVideos,
   resolveFixture,
   screenshotName,
+  settings,
   shoebox,
   shoeboxes,
   showsAppHeader,
