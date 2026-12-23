@@ -39,9 +39,7 @@ export default function HomePage() {
   const year = new Date().getFullYear();
 
   const [boxes, setBoxes] = useOptional<Shoebox[]>(() => shoeboxApi.getShoeboxes());
-  const [bestCount] = useOptional<number>(() =>
-    videoApi.list({ best: true, year, limit: 1000 }).then((clips) => clips.length),
-  );
+  const [bestCount] = useOptional<number>(() => videoApi.bestCount(year).then((r) => r.count));
   const [shortSeconds] = useOptional<number>(() =>
     settingsApi.get().then((s) => s.short_clip_seconds),
   );
