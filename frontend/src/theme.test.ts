@@ -349,3 +349,47 @@ describe('D8.3 focus, size and motion', () => {
     );
   });
 });
+
+describe('focus ring, selection and menu colours (#245 QA)', () => {
+  it('has no old sky-blue rgba in any shadow', () => {
+    const shadows = theme.shadows as Record<string, string>;
+    const bad = Object.entries(shadows).filter(([, v]) => v.includes('14, 165, 233'));
+    expect(bad).toEqual([]);
+  });
+
+  it('builds the outline shadow from the focus-ring variable', () => {
+    expect((theme.shadows as Record<string, string>).outline).toBe(
+      '0 0 0 3px var(--chakra-colors-focus-ring)'
+    );
+  });
+
+  it('uses action.bg and action.fg for selected text', () => {
+    expect(theme.styles.global).toMatchObject({
+      '*::selection': { bg: 'action.bg', color: 'action.fg' },
+    });
+  });
+
+  it('puts action.fg on action.bg in the gradient Button and Badge variants', () => {
+    const button = (theme.components.Button as { variants: Record<string, Style> }).variants
+      .gradient;
+    const badge = (theme.components.Badge as { variants: Record<string, Style> }).variants
+      .gradient;
+    for (const v of [button, badge]) {
+      expect(v).toMatchObject({ bg: 'action.bg', color: 'action.fg' });
+    }
+  });
+
+  it('puts the menu list and items on bg.surface, raised on hover and focus', () => {
+    const menu = theme.components.Menu as { baseStyle: Record<string, Style> };
+    expect(menu.baseStyle.list).toMatchObject({
+      '--menu-bg': 'var(--chakra-colors-bg-surface)',
+      bg: 'bg.surface',
+      _dark: { '--menu-bg': 'var(--chakra-colors-bg-surface)' },
+    });
+    expect(menu.baseStyle.item).toMatchObject({
+      bg: 'bg.surface',
+      _hover: { bg: 'bg.raised' },
+      _focus: { bg: 'bg.raised' },
+    });
+  });
+});

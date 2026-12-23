@@ -260,3 +260,61 @@ describe('Layout styles', () => {
     expect(css).toContain('var(--chakra-colors-text-primary)');
   });
 });
+
+// Every CSS rule body (any selector suffix, e.g. :focus-visible) for the classes on one element.
+const rulesForTag = (html: string, openTag: string) => {
+  const cls = openTag.match(/class="([^"]+)"/)?.[1] ?? '';
+  return cls
+    .split(' ')
+    .filter((c) => c.startsWith('css-'))
+    .flatMap((c) => [...html.matchAll(new RegExp(`\\.${c}([^{]*)\\{([^}]*)\\}`, 'g'))])
+    .map((m) => ({ selector: m[1], body: m[2] }));
+};
+
+const headerLinks = (html: string) => anchors(html.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '').filter(
+  (a) => !a.includes('role="menuitem"')
+);
+
+describe('Layout focus ring and targets (#245 QA)', () => {
+  it('draws the focus ring from the focus-ring variable on header links', () => {
+    const html = render();
+    const links = headerLinks(html);
+    expect(links.length).toBe(1 + primaryNavItems.length);
+    for (const a of links) {
+      const focus = rulesForTag(html, a).filter((r) => r.selector.includes('focus-visible'));
+      const body = focus.map((r) => r.body).join(';');
+      expect(body, a).toContain('outline:3px solid var(--chakra-colors-focus-ring)');
+      expect(body, a).toContain('outline-offset:2px');
+      expect(body, a).not.toContain('rgba(14, 165, 233');
+    }
+  });
+
+  it('gives the wordmark and nav links a 44px minimum height', () => {
+    const html = render();
+    for (const a of headerLinks(html)) {
+      const base = rulesForTag(html, a)
+        .filter((r) => r.selector === '')
+        .map((r) => r.body)
+        .join(';');
+      expect(base, a).toContain('min-height:44px');
+      expect(base, a).toContain('display:inline-flex');
+      expect(base, a).toContain('align-items:center');
+    }
+  });
+
+  it.each([
+    ['info (scanning)', { inProgress: true, missingCount: 0, newVideosCount: 0, updatedVideosCount: 0 }, 'info'],
+    ['warning (missing files)', { inProgress: false, missingCount: 2, newVideosCount: 0, updatedVideosCount: 0 }, 'warning'],
+  ])('colours the %s banner icon with action.bg', (_name, status, alertStatus) => {
+    scan.status = status;
+    const html = render();
+    expect(html).toContain(`data-status="${alertStatus}"`);
+    const icon = html.match(/<span[^>]*class="[^"]*chakra-alert__icon[^"]*"[^>]*>/)?.[0] ?? '';
+    expect(icon).not.toBe('');
+    const base = rulesForTag(html, icon)
+      .filter((r) => r.selector === '')
+      .map((r) => r.body)
+      .join(';');
+    expect(base).toContain('color:var(--chakra-colors-action-bg)');
+  });
+});

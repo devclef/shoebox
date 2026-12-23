@@ -227,8 +227,8 @@ const theme = extendTheme({
         color: 'text.primary',
       },
       '*::selection': {
-        bg: 'brand.500',
-        color: 'white',
+        bg: 'action.bg',
+        color: 'action.fg',
       },
       '*:focus-visible': {
         outline: '3px solid var(--chakra-colors-focus-ring)',
@@ -244,10 +244,10 @@ const theme = extendTheme({
   shadows: {
     'card': '0 2px 8px rgba(0, 0, 0, 0.08)',
     'card-hover': '0 8px 24px rgba(0, 0, 0, 0.12)',
-    'glow': '0 0 20px rgba(14, 165, 233, 0.3)',
-    'glow-dark': '0 0 20px rgba(14, 165, 233, 0.5)',
+    'glow': '0 0 20px var(--chakra-colors-focus-ring)',
+    'glow-dark': '0 0 24px var(--chakra-colors-action-bg)',
     'inner': 'inset 0 2px 4px 0 rgba(0, 0, 0, 0.06)',
-    'outline': '0 0 0 3px rgba(14, 165, 233, 0.5)',
+    'outline': '0 0 0 3px var(--chakra-colors-focus-ring)',
     'sm': '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
     'md': '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
     'lg': '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
@@ -257,10 +257,10 @@ const theme = extendTheme({
     Button: {
       variants: {
         gradient: {
-          bg: 'linear-gradient(135deg, var(--chakra-colors-brand-500), var(--chakra-colors-brand-700))',
-          color: 'white',
+          bg: 'action.bg',
+          color: 'action.fg',
           _hover: {
-            bg: 'linear-gradient(135deg, var(--chakra-colors-brand-600), var(--chakra-colors-brand-800))',
+            bg: 'action.hover',
             transform: 'translateY(-1px)',
             boxShadow: 'glow',
           },
@@ -452,8 +452,8 @@ const theme = extendTheme({
     Badge: {
       variants: {
         gradient: {
-          bg: 'linear-gradient(135deg, var(--chakra-colors-brand-500), var(--chakra-colors-brand-700))',
-          color: 'white',
+          bg: 'action.bg',
+          color: 'action.fg',
           fontWeight: '500',
         },
         subtle: {
@@ -483,6 +483,22 @@ const theme = extendTheme({
       baseStyle: {
         container: {
           borderRadius: 'xl',
+        },
+      },
+    },
+    Menu: {
+      baseStyle: {
+        list: {
+          '--menu-bg': 'var(--chakra-colors-bg-surface)',
+          bg: 'bg.surface',
+          borderColor: 'border.subtle',
+          _dark: { '--menu-bg': 'var(--chakra-colors-bg-surface)' },
+        },
+        item: {
+          bg: 'bg.surface',
+          color: 'text.primary',
+          _hover: { bg: 'bg.raised' },
+          _focus: { bg: 'bg.raised' },
         },
       },
     },

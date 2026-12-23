@@ -123,7 +123,11 @@ export const DrawerNavList: React.FC<DrawerNavListProps> = ({ pathname, onClick,
 };
 
 const Layout: React.FC<LayoutProps> = ({ children }) => {
-  const focusRing = { boxShadow: 'outline', outline: 'none' };
+  const focusRing = {
+    outline: '3px solid var(--chakra-colors-focus-ring)',
+    outlineOffset: '2px',
+    boxShadow: 'none',
+  };
   const location = useLocation();
   const { scanStatus } = useScanContext();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -166,7 +170,15 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         >
           <FaBars />
         </IconButton>
-        <Link as={RouterLink} to="/" _hover={{ textDecoration: 'none' }} _focusVisible={focusRing}>
+        <Link
+          as={RouterLink}
+          to="/"
+          display="inline-flex"
+          alignItems="center"
+          minH="44px"
+          _hover={{ textDecoration: 'none' }}
+          _focusVisible={focusRing}
+        >
           <Wordmark />
         </Link>
 
@@ -180,6 +192,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 to={item.to}
                 aria-current={active ? 'page' : undefined}
                 _focusVisible={focusRing}
+                display="inline-flex"
+                alignItems="center"
+                minH="44px"
                 fontSize="15px"
                 fontWeight={active ? '700' : '500'}
                 color={active ? 'text.primary' : 'text.muted'}
@@ -249,7 +264,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             color="text.primary"
             mb={4}
           >
-            <AlertIcon />
+            <AlertIcon color="action.bg" />
             {scanStatus.inProgress ? (
               <Flex align="center">
                 <Spinner size="sm" color="action.bg" mr={2} />

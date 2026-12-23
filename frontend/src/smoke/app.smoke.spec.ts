@@ -288,6 +288,19 @@ async function expectOwnerPalette(page: Page, shotName: string) {
     await expect(header.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
     await expect(header.getByRole('button', { name: /colou?r mode|dark|light/i })).toHaveCount(0);
 
+    // Every header link (wordmark and nav) is at least a 44px target.
+    const linkHeights = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('header a')).map((a) => ({
+        href: a.getAttribute('href'),
+        height: a.getBoundingClientRect().height,
+      })),
+    );
+    expect(linkHeights.length, 'header links').toBeGreaterThan(0);
+    expect(
+      linkHeights.filter((l) => l.height < 44),
+      'header links under 44px',
+    ).toEqual([]);
+
     const body = await page.evaluate(() => {
       const style = getComputedStyle(document.body);
       return { background: style.backgroundColor, color: style.color };
