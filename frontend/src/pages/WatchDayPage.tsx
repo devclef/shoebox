@@ -37,7 +37,7 @@ import { EndOfDay } from '../components/watch/EndOfDay';
 import { ShortClipsTray } from '../components/watch/ShortClipsTray';
 import { ThisDay } from '../components/watch/ThisDay';
 import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPlayer';
-import { nextSlots } from '../review/boxSlots';
+import { applyClipCounts, nextSlots } from '../review/boxSlots';
 import {
   canRun,
   createSerialQueue,
@@ -393,6 +393,7 @@ const WatchDayPage: React.FC = () => {
         };
         return runDecision(before, () => request(current), {
           onSuccess: (updated, undoEntry) => {
+            setAllBoxes((prev) => applyClipCounts(prev, current, updated));
             replaceClip(updated);
             setUndoStack((s) => [...s, undoEntry]);
             say(done);
@@ -462,6 +463,8 @@ const WatchDayPage: React.FC = () => {
       const entry = undoStack[undoStack.length - 1];
       try {
         const restored = await videoApi.setState(entry.videoId, entry.state);
+        const before = clipsRef.current.find((c) => c.id === restored.id);
+        if (before) setAllBoxes((prev) => applyClipCounts(prev, before, restored));
         setClips((prev) => prev.map((c) => (c.id === restored.id ? restored : c)));
         notesRef.current = { ...notesRef.current, [restored.id]: entry.state.note ?? '' };
         setNotes((n) => ({ ...n, [restored.id]: entry.state.note ?? '' }));
