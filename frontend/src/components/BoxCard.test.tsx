@@ -44,6 +44,25 @@ describe('BoxCard', () => {
     expect(sm.container.querySelector('[data-size="sm"]')).toBeTruthy();
     expect(sm.container.querySelector('[data-part="lid"]')).toBeTruthy();
   });
+
+  it('draws the menu slot beside the link, not inside it', () => {
+    wrap(
+      <BoxCard
+        name="Sample Lake Trip"
+        detail="1 clip"
+        to="/boxes/box-1"
+        menu={<button type="button">More for Sample Lake Trip</button>}
+      />,
+    );
+    const link = screen.getByRole('link');
+    const button = screen.getByRole('button', { name: 'More for Sample Lake Trip' });
+    expect(link.contains(button)).toBe(false);
+  });
+
+  it('has no menu slot when menu is not set', () => {
+    const { container } = wrap(<BoxCard name="Fake Camp Week" detail="1 clip" to="/boxes/box-2" />);
+    expect(container.querySelector('[data-part="menu"]')).toBeNull();
+  });
 });
 
 describe('NewBoxCard', () => {
