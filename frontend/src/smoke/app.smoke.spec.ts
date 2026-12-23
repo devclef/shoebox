@@ -248,3 +248,53 @@ for (const { path: pagePath, text } of pages) {
     expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
   });
 }
+
+// ---- The owner's palette (issue #245) ------------------------------------
+// The app is dark only, so an old saved 'light' colour mode must not change
+// any of these colours.
+
+/** The computed colour and background of the first element a locator finds. */
+function colorsOf(page: Page, selector: string) {
+  return page.locator(selector).first().evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { color: style.color, background: style.backgroundColor };
+  });
+}
+
+test('Home uses the owner palette even with a saved light colour mode', async ({ page }) => {
+  const check = await watchErrors(page);
+  await page.addInitScript(() => {
+    window.localStorage.setItem('chakra-ui-color-mode', 'light');
+  });
+  const { width, height } = VIEWPORTS.desktop;
+  await page.setViewportSize({ width, height });
+
+  await page.goto('/');
+  try {
+    await expect(page.getByText('New since last time', { exact: true }).first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    const body = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(body, 'body background').toBe('rgb(27, 28, 30)');
+
+    const wordmark = page.locator('h1', { hasText: /^Shoebox$/ }).first();
+    await expect(wordmark).toBeVisible();
+    expect(
+      await wordmark.evaluate((el) => getComputedStyle(el).color),
+      'wordmark colour',
+    ).toBe('rgb(79, 179, 169)');
+
+    // Home's primary action is the solid "Watch" link on each day row.
+    const primary = await colorsOf(page, 'main a[href^="/watch/"]');
+    expect(primary.background, 'primary button background').toBe('rgb(79, 179, 169)');
+    expect(primary.color, 'primary button text').toBe('rgb(14, 26, 25)');
+
+    await page.getByRole('button', { name: 'Settings and more' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await expect(page.getByRole('menuitem').first()).toBeVisible();
+
+    await page.screenshot({ path: screenshotFile('/palette', width), fullPage: true });
+  } finally {
+    check();
+  }
+});

@@ -106,12 +106,6 @@ const theme = extendTheme({
       900: '#7f1d1d',
       950: '#450a0a',
     },
-    gradient: {
-      brand: 'linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%)',
-      accent: 'linear-gradient(135deg, #d946ef 0%, #a21caf 100%)',
-      sunset: 'linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)',
-      ocean: 'linear-gradient(135deg, #0ea5e9 0%, #0c4a6e 100%)',
-    },
   },
   fonts: {
     heading: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif',
