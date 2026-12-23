@@ -56,8 +56,11 @@ const GEAR = 'aria-label="Settings and more"';
 
 describe('Layout header', () => {
   it('shows the Shoebox wordmark as a link to /', () => {
-    const html = render('/boxes').replace(/<style[^>]*>[^<]*<\/style>/g, '');
-    expect(html).toMatch(/<a [^>]*href="\/"[^>]*>\s*<h1[^>]*>Shoebox<\/h1>/);
+    // Emotion may place <style> tags between the link and its heading.
+    const html = render('/boxes');
+    expect(html).toMatch(
+      /<a [^>]*href="\/"[^>]*>(?:\s|<style[^>]*>[^<]*<\/style>)*<h1[^>]*>Shoebox<\/h1>/,
+    );
   });
 
   it('has no logo image', () => {
