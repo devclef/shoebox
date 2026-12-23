@@ -105,4 +105,34 @@ describe('BoxClipCard', () => {
     await user.click(screen.getByRole('button', { name: 'More for CLIP_0001.MP4' }));
     expect(await screen.findByRole('menuitem', { name: 'Unmark best' })).toBeTruthy();
   });
+
+  it('hides Edit note and Take out of this box when no handler is given', async () => {
+    const user = userEvent.setup();
+    render(
+      <ChakraProvider>
+        <MemoryRouter>
+          <BoxClipCard clip={mk()} onToggleBest={vi.fn()} />
+        </MemoryRouter>
+      </ChakraProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'More for CLIP_0001.MP4' }));
+    expect(await screen.findByRole('menuitem', { name: 'Mark best' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Edit note' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Take out of this box' })).toBeNull();
+  });
+
+  it('shows the belowNote content after the note', () => {
+    render(
+      <ChakraProvider>
+        <MemoryRouter>
+          <BoxClipCard clip={mk()} onToggleBest={vi.fn()} belowNote={<p>Sample Lake Trip</p>} />
+        </MemoryRouter>
+      </ChakraProvider>,
+    );
+
+    const note = screen.getByText('Fake note by the lake');
+    const below = screen.getByText('Sample Lake Trip');
+    expect(note.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

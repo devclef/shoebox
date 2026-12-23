@@ -18,10 +18,14 @@ export interface BoxClipCardProps {
   clip: Clip;
   busy?: boolean;
   onToggleBest: (clip: Clip) => void;
-  onEditNote: (clip: Clip) => void;
-  onTakeOut: (clip: Clip) => void;
+  /** Leave out to hide 'Edit note' from the menu. */
+  onEditNote?: (clip: Clip) => void;
+  /** Leave out to hide 'Take out of this box', for a page that is not a Box. */
+  onTakeOut?: (clip: Clip) => void;
   /** Shown in place of the note, such as the note editor. */
   noteSlot?: ReactNode;
+  /** Shown under the note, such as the clip's box names. */
+  belowNote?: ReactNode;
 }
 
 const focusRing = {
@@ -57,6 +61,7 @@ export function BoxClipCard({
   onEditNote,
   onTakeOut,
   noteSlot,
+  belowNote,
 }: BoxClipCardProps) {
   const length = formatDuration(clip.duration);
   return (
@@ -137,12 +142,16 @@ export function BoxClipCard({
             <MenuItem minH="44px" onClick={() => onToggleBest(clip)}>
               {clip.is_best ? 'Unmark best' : 'Mark best'}
             </MenuItem>
-            <MenuItem minH="44px" onClick={() => onEditNote(clip)}>
-              Edit note
-            </MenuItem>
-            <MenuItem minH="44px" color="discard.fg" onClick={() => onTakeOut(clip)}>
-              Take out of this box
-            </MenuItem>
+            {onEditNote && (
+              <MenuItem minH="44px" onClick={() => onEditNote(clip)}>
+                Edit note
+              </MenuItem>
+            )}
+            {onTakeOut && (
+              <MenuItem minH="44px" color="discard.fg" onClick={() => onTakeOut(clip)}>
+                Take out of this box
+              </MenuItem>
+            )}
           </MenuList>
         </Menu>
       </Box>
@@ -160,6 +169,7 @@ export function BoxClipCard({
             {clip.description}
           </Text>
         ) : null)}
+      {belowNote}
     </Box>
   );
 }

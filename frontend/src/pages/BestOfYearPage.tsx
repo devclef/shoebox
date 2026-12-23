@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
   AlertDescription,
@@ -7,16 +7,19 @@ import {
   Box,
   Button,
   Flex,
+  Grid,
   Heading,
   HStack,
-  Image,
-  Link,
   Spinner,
   Text,
   VStack,
+  useToast,
 } from '@chakra-ui/react';
+import { FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 import { Clip, videoApi } from '../api/client';
 import SendToResolvePanel from '../components/SendToResolvePanel';
+import BoxClipCard from '../components/BoxClipCard';
+import BoxPlayerDialog from '../components/BoxPlayerDialog';
 
 interface MonthGroup {
   key: string;
@@ -51,9 +54,27 @@ export function groupClipsByMonth(clips: Clip[]): MonthGroup[] {
     });
 }
 
+/** '1 clip, from every box' or '12 clips, from every box'. */
+export function formatBestCount(count: number): string {
+  return `${count === 1 ? '1 clip' : `${count} clips`}, from every box`;
+}
+
+function nearest(years: number[], year: number, direction: -1 | 1): number | null {
+  return years
+    .filter((candidate) => (direction < 0 ? candidate < year : candidate > year))
+    .reduce<number | null>(
+      (found, candidate) =>
+        found === null || (direction < 0 ? candidate > found : candidate < found)
+          ? candidate
+          : found,
+      null,
+    );
+}
+
 const BestOfYearPage: React.FC = () => {
   const { year: yearParam } = useParams<{ year: string }>();
   const navigate = useNavigate();
+  const toast = useToast();
   const year = Number(yearParam);
   const validYear = yearParam !== undefined && Number.isInteger(year);
 
@@ -61,6 +82,8 @@ const BestOfYearPage: React.FC = () => {
   const [bestYears, setBestYears] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
+  const [playing, setPlaying] = useState(false);
 
   const load = useCallback(async () => {
     if (!validYear) {
@@ -102,164 +125,176 @@ const BestOfYearPage: React.FC = () => {
     void load();
   }, [load]);
 
-  const previousYear = bestYears
-    .filter((candidate) => candidate < year)
-    .reduce<number | null>(
-      (nearest, candidate) =>
-        nearest === null || candidate > nearest ? candidate : nearest,
-      null,
-    );
-  const nextYear = bestYears
-    .filter((candidate) => candidate > year)
-    .reduce<number | null>(
-      (nearest, candidate) =>
-        nearest === null || candidate < nearest ? candidate : nearest,
-      null,
-    );
+  const setBusy = (clipId: string, busy: boolean) => {
+    setBusyIds((prev) => {
+      const next = { ...prev };
+      if (busy) next[clipId] = true;
+      else delete next[clipId];
+      return next;
+    });
+  };
 
+  const handleToggleBest = async (clip: Clip) => {
+    setBusy(clip.id, true);
+    try {
+      const updated = await videoApi.setBest(clip.id, !clip.is_best);
+      setClips((prev) => prev.map((c) => (c.id === clip.id ? { ...c, ...updated } : c)));
+    } catch (err) {
+      toast({
+        title: 'Could not update Best',
+        description: err instanceof Error && err.message ? err.message : undefined,
+        status: 'error',
+        duration: 4000,
+        isClosable: true,
+      });
+    } finally {
+      setBusy(clip.id, false);
+    }
+  };
+
+  const previousYear = nearest(bestYears, year, -1);
+  const nextYear = nearest(bestYears, year, 1);
   const months = groupClipsByMonth(clips);
-  const hasOriginals = clips.some((clip) => Boolean(clip.original_file_path));
+  const ordered = months.flatMap((month) => month.clips);
+  const ready = !loading && !error;
+  const title = `Best of ${yearParam ?? ''}`;
 
   return (
-    <VStack align="stretch" spacing={6}>
-      <Flex align="center" justify="space-between" wrap="wrap" gap={3}>
-        <Heading as="h1" size="lg">Best of {yearParam}</Heading>
-        <HStack>
-          <Button
-            onClick={() =>
-              previousYear !== null && navigate(`/best/${previousYear}`)
-            }
-            isDisabled={previousYear === null}
-          >
-            Previous year
-          </Button>
-          <Button
-            onClick={() =>
-              nextYear !== null && navigate(`/best/${nextYear}`)
-            }
-            isDisabled={nextYear === null}
-          >
-            Next year
-          </Button>
-        </HStack>
-      </Flex>
-
-      {loading ? (
-        <Flex align="center" gap={3} py={12}>
-          <Spinner />
-          <Text>Loading Best clips…</Text>
+    <Flex
+      maxW="1180px"
+      mx="auto"
+      w="100%"
+      gap="40px"
+      direction={{ base: 'column', lg: 'row' }}
+      align={{ base: 'stretch', lg: 'flex-start' }}
+    >
+      <Box flex="1" minW={0}>
+        <Flex justify="space-between" align="flex-end" gap={4} wrap="wrap" mb={5}>
+          <Box>
+            <Text fontSize="14px" color="text.muted">
+              Best of
+            </Text>
+            <Heading
+              as="h1"
+              fontFamily="note"
+              fontSize="60px"
+              fontWeight={600}
+              lineHeight="1"
+              color="action.bg"
+            >
+              {yearParam}
+            </Heading>
+            {ready && (
+              <Text fontSize="15px" color="text.secondary">
+                {formatBestCount(clips.length)}
+              </Text>
+            )}
+          </Box>
+          <HStack spacing={3} wrap="wrap">
+            <Button
+              variant="outline"
+              leftIcon={<FaChevronLeft aria-hidden="true" />}
+              onClick={() => previousYear !== null && navigate(`/best/${previousYear}`)}
+              isDisabled={previousYear === null}
+            >
+              {previousYear ?? (validYear ? year - 1 : 'Previous year')}
+            </Button>
+            <Button
+              variant="outline"
+              rightIcon={<FaChevronRight aria-hidden="true" />}
+              onClick={() => nextYear !== null && navigate(`/best/${nextYear}`)}
+              isDisabled={nextYear === null}
+            >
+              {nextYear ?? (validYear ? year + 1 : 'Next year')}
+            </Button>
+            <Button
+              variant="outline"
+              isDisabled={!ready || ordered.length === 0}
+              onClick={() => setPlaying(true)}
+            >
+              Play them all
+            </Button>
+          </HStack>
         </Flex>
-      ) : error ? (
-        <Alert status="error" borderRadius="md">
-          <AlertIcon />
-          <AlertDescription flex="1">{error}</AlertDescription>
-          <Button size="sm" ml={4} onClick={() => void load()}>
-            Try again
-          </Button>
-        </Alert>
-      ) : (
-        <>
+
+        {loading ? (
+          <Flex align="center" gap={3} py={12}>
+            <Spinner />
+            <Text>Loading Best clips…</Text>
+          </Flex>
+        ) : error ? (
+          <Alert status="error" borderRadius="md">
+            <AlertIcon />
+            <AlertDescription flex="1">{error}</AlertDescription>
+            <Button size="sm" ml={4} onClick={() => void load()}>
+              Try again
+            </Button>
+          </Alert>
+        ) : months.length === 0 ? (
+          <Text color="text.secondary">No clips marked best in {year} yet.</Text>
+        ) : (
+          <VStack align="stretch" spacing={8}>
+            {months.map((month) => (
+              <Box as="section" key={month.key} aria-label={month.label}>
+                <Heading as="h2" fontSize="18px" fontWeight={700} mb={3} color="text.primary">
+                  {month.label}
+                </Heading>
+                <Grid
+                  templateColumns={{ base: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)' }}
+                  rowGap="18px"
+                  columnGap="16px"
+                >
+                  {month.clips.map((clip) => (
+                    <Box key={clip.id} data-clip-id={clip.id}>
+                      <BoxClipCard
+                        clip={clip}
+                        busy={Boolean(busyIds[clip.id])}
+                        onToggleBest={(c) => void handleToggleBest(c)}
+                        belowNote={
+                          clip.boxes.length > 0 ? (
+                            <Text mt="4px" fontSize="13px" color="text.muted">
+                              {clip.boxes.map((box) => box.name).join(', ')}
+                            </Text>
+                          ) : null
+                        }
+                      />
+                    </Box>
+                  ))}
+                </Grid>
+              </Box>
+            ))}
+          </VStack>
+        )}
+      </Box>
+
+      {ready && (
+        <Box
+          as="aside"
+          w={{ base: '100%', lg: '320px' }}
+          minW={{ lg: '320px' }}
+          flexShrink={0}
+          position={{ base: 'static', lg: 'sticky' }}
+          top={{ lg: '24px' }}
+        >
           <SendToResolvePanel
             filter={{ year }}
-            boxName={`Best of ${year}`}
+            boxName={title}
             clipCount={clips.length}
             bestClipCount={clips.filter((clip) => clip.is_best).length}
             bestOnly
-            hasOriginals={hasOriginals}
+            hideBestOnly
+            hasOriginals={clips.some((clip) => Boolean(clip.original_file_path))}
           />
-
-          {months.length === 0 ? (
-            <Text color="text.muted">No Best clips in {year}.</Text>
-          ) : (
-            months.map((month) => (
-              <Box as="section" key={month.key} aria-label={month.label}>
-                <Heading as="h2" size="md" mb={3}>
-                  {month.label}
-                </Heading>
-                <VStack align="stretch" spacing={3}>
-                  {month.clips.map((clip) => (
-                    <Flex
-                      key={clip.id}
-                      data-clip-id={clip.id}
-                      borderWidth="1px"
-                      borderColor="border.subtle"
-                      borderRadius="lg"
-                      bg="bg.surface"
-                      p={3}
-                      gap={4}
-                      align="flex-start"
-                      wrap="wrap"
-                    >
-                      <Link
-                        as={RouterLink}
-                        to={`/videos/${clip.id}`}
-                        flexShrink={0}
-                        minW="96px"
-                        minH="96px"
-                      >
-                        <Image
-                          src={clip.thumbnail_path || '/placeholder-thumbnail.jpg'}
-                          alt={clip.file_name}
-                          boxSize="96px"
-                          objectFit="cover"
-                          borderRadius="md"
-                          fallbackSrc="/placeholder-thumbnail.jpg"
-                        />
-                      </Link>
-
-                      <VStack align="stretch" spacing={1} flex="1" minW="220px">
-                        <Text
-                          display="flex"
-                          alignItems="center"
-                          minH="44px"
-                          fontWeight="semibold"
-                        >
-                          {clip.title || clip.file_name}
-                        </Text>
-                        <Text>{clip.local_date}</Text>
-
-                        <HStack align="baseline" spacing={2} wrap="wrap">
-                          <Text fontWeight="semibold">Events:</Text>
-                          {clip.events.length > 0 ? (
-                            clip.events.map((event) => (
-                              <Text key={event.id}>{event.name}</Text>
-                            ))
-                          ) : (
-                            <Text color="text.muted">—</Text>
-                          )}
-                        </HStack>
-
-                        <HStack align="baseline" spacing={2} wrap="wrap">
-                          <Text fontWeight="semibold">Boxes:</Text>
-                          {clip.boxes.length > 0 ? (
-                            clip.boxes.map((box) => (
-                              <Text key={box.id}>{box.name}</Text>
-                            ))
-                          ) : (
-                            <Text color="text.muted">—</Text>
-                          )}
-                        </HStack>
-
-                        <Box>
-                          <Text fontWeight="semibold">Note:</Text>
-                          <Text
-                            fontFamily="note"
-                            fontSize="xl"
-                            whiteSpace="pre-wrap"
-                          >
-                            {clip.description || '—'}
-                          </Text>
-                        </Box>
-                      </VStack>
-                    </Flex>
-                  ))}
-                </VStack>
-              </Box>
-            ))
-          )}
-        </>
+        </Box>
       )}
-    </VStack>
+
+      <BoxPlayerDialog
+        isOpen={playing}
+        onClose={() => setPlaying(false)}
+        clips={ordered}
+        title={title}
+      />
+    </Flex>
   );
 };
 
