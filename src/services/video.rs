@@ -93,6 +93,17 @@ const BEST_YEARS_SQL: &str = "SELECT DISTINCT EXTRACT(YEAR FROM local_date)::INT
      WHERE is_best AND discarded_at IS NULL
      ORDER BY year DESC";
 
+/// How many Best, not-thrown-out clips one year has. Same filter as
+/// `BEST_YEARS_SQL`; the year is bound as `$1`.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "used by GET /videos/best-count in the next step")
+)]
+const BEST_COUNT_SQL: &str = "SELECT COUNT(*)
+     FROM videos
+     WHERE is_best AND discarded_at IS NULL
+       AND EXTRACT(YEAR FROM local_date)::INTEGER = $1";
+
 /// A filter value bound into the clip list SQL. The pure builder records
 /// these in placeholder order so the service can bind them without ever
 /// formatting user input into SQL.
@@ -367,6 +378,16 @@ impl VideoService {
     pub async fn best_years(&self) -> Result<Vec<i32>> {
         sqlx::query_scalar::<_, i32>(BEST_YEARS_SQL)
             .fetch_all(&self.db)
+            .await
+            .map_err(AppError::Database)
+    }
+
+    /// Number of Best, not-thrown-out clips in `year`; 0 when there are none.
+    #[expect(dead_code, reason = "used by GET /videos/best-count in the next step")]
+    pub async fn best_count(&self, year: i32) -> Result<i64> {
+        sqlx::query_scalar::<_, i64>(BEST_COUNT_SQL)
+            .bind(year)
+            .fetch_one(&self.db)
             .await
             .map_err(AppError::Database)
     }
@@ -1788,6 +1809,31 @@ mod tests {
             "SELECT DISTINCT EXTRACT(YEAR FROM local_date)::INTEGER AS year \
              FROM videos WHERE is_best AND discarded_at IS NULL ORDER BY year DESC"
         );
+    }
+
+    #[test]
+    fn best_count_query_counts_best_kept_clips_of_bound_year() {
+        assert_eq!(
+            normalized_sql(BEST_COUNT_SQL),
+            "SELECT COUNT(*) FROM videos WHERE is_best AND discarded_at IS NULL \
+             AND EXTRACT(YEAR FROM local_date)::INTEGER = $1"
+        );
+    }
+
+    #[test]
+    fn best_count_query_uses_same_filter_as_best_years() {
+        let filter = "WHERE is_best AND discarded_at IS NULL";
+        assert!(normalized_sql(BEST_YEARS_SQL).contains(filter));
+        assert!(normalized_sql(BEST_COUNT_SQL).contains(filter));
+        assert!(normalized_sql(BEST_COUNT_SQL).contains("EXTRACT(YEAR FROM local_date)::INTEGER"));
+    }
+
+    #[test]
+    fn best_count_query_binds_year_and_has_no_limit() {
+        let sql = normalized_sql(BEST_COUNT_SQL);
+        assert!(sql.ends_with("= $1"));
+        assert!(!sql.contains("$2"));
+        assert!(!sql.to_uppercase().contains("LIMIT"));
     }
 
     #[test]
