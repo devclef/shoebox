@@ -3,8 +3,6 @@ import {
   Flex,
   Heading,
   Link,
-  useColorMode,
-  useColorModeValue,
   Alert,
   AlertIcon,
   AlertTitle,
@@ -19,7 +17,6 @@ import {
   DrawerContent,
   DrawerOverlay,
   useDisclosure,
-  Image,
   Menu,
   MenuButton,
   MenuList,
@@ -29,22 +26,11 @@ import {
 } from '@chakra-ui/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
-import { FaSun, FaMoon, FaVideo, FaFileExport, FaTags, FaCog, FaEdit, FaBars, FaExclamationTriangle, FaEllipsisH, FaBoxes, FaBoxOpen, FaEyeSlash, FaBan } from 'react-icons/fa';
+import { FaVideo, FaFileExport, FaTags, FaCog, FaEdit, FaBars, FaExclamationTriangle, FaBoxes, FaBoxOpen, FaEyeSlash, FaBan } from 'react-icons/fa';
 import { useScanContext } from '../contexts/ScanContext';
-import logo from '../assets/logo_large.png';
 
 interface LayoutProps {
   children: React.ReactNode;
-}
-
-interface NavItemProps {
-  to: string;
-  icon: React.ReactNode;
-  label: string;
-  isActive: boolean;
-  mobile?: boolean;
-  onClick?: () => void;
-  focusRing?: Record<string, string>;
 }
 
 interface NavLinkData {
@@ -55,7 +41,7 @@ interface NavLinkData {
 
 // Shared nav data: the desktop bar and the mobile drawer both use these.
 export const primaryNavItems: NavLinkData[] = [
-  { to: '/', icon: <FaVideo />, label: 'Videos' },
+  { to: '/', icon: <FaVideo />, label: 'Home' },
   { to: '/boxes', icon: <FaBoxes />, label: 'Boxes' },
   { to: '/loose', icon: <FaBoxOpen />, label: 'Loose clips' },
 ];
@@ -73,46 +59,22 @@ export const moreNavFooterItems: NavLinkData[] = [
   { to: '/thrown-out', icon: <FaBan />, label: 'Thrown out' },
 ];
 
-// CSS strings are not parsed for tokens, so use the theme's CSS variables.
-export const wordmarkGradient =
-  'linear-gradient(135deg, var(--chakra-colors-brand-500), var(--chakra-colors-brand-700))';
-// brand.500 (#0ea5e9) and brand.700 (#0369a1) at low alpha.
-export const scanBannerGradient =
-  'linear-gradient(135deg, rgba(14, 165, 233, 0.1), rgba(3, 105, 161, 0.1))';
-export const scanBannerBorder = 'rgba(14, 165, 233, 0.3)';
+/** True when `to` is the current page. Home matches only '/'; others match their sub-paths too. */
+export const isNavActive = (to: string, pathname: string): boolean =>
+  to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`);
 
-const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = false, onClick, focusRing }) => {
-  const bgColor = useColorModeValue('brand.50', 'brand.900');
-  const textColor = useColorModeValue('brand.600', 'brand.400');
-
-  return (
-    <Link
-      as={RouterLink}
-      to={to}
-      onClick={onClick}
-      _focusVisible={focusRing}
-      display="flex"
-      alignItems="center"
-      px={mobile ? 4 : 3}
-      py={mobile ? 4 : 2}
-      borderRadius="xl"
-      fontWeight={isActive ? '600' : '500'}
-      color={isActive ? 'brand.500' : textColor}
-      bg={isActive ? bgColor : 'transparent'}
-      transition="all 0.2s ease"
-      _hover={{
-        bg: bgColor,
-        color: 'brand.500',
-        transform: 'translateY(-1px)',
-      }}
-      width={mobile ? '100%' : 'auto'}
-      fontSize={mobile ? 'lg' : 'md'}
-    >
-      <Flex style={{ marginRight: mobile ? '12px' : '8px' }}>{icon}</Flex>
-      <Flex>{label}</Flex>
-    </Link>
-  );
-};
+const Wordmark: React.FC = () => (
+  <Heading
+    as="h1"
+    fontFamily="note"
+    fontSize="34px"
+    fontWeight="600"
+    lineHeight="1"
+    color="action.bg"
+  >
+    Shoebox
+  </Heading>
+);
 
 interface DrawerNavListProps {
   pathname: string;
@@ -122,23 +84,39 @@ interface DrawerNavListProps {
 
 // Mobile drawer list: primary items, the More items, a divider, then the footer items.
 export const DrawerNavList: React.FC<DrawerNavListProps> = ({ pathname, onClick, focusRing }) => {
-  const renderItem = (item: NavLinkData) => (
-    <NavItem
-      key={item.to}
-      to={item.to}
-      icon={item.icon}
-      label={item.label}
-      isActive={pathname === item.to}
-      mobile
-      onClick={onClick}
-      focusRing={focusRing}
-    />
-  );
+  const renderItem = (item: NavLinkData) => {
+    const active = isNavActive(item.to, pathname);
+    return (
+      <Link
+        key={item.to}
+        as={RouterLink}
+        to={item.to}
+        onClick={onClick}
+        aria-current={active ? 'page' : undefined}
+        _focusVisible={focusRing}
+        display="flex"
+        alignItems="center"
+        gap="12px"
+        px={4}
+        py={4}
+        borderRadius="xl"
+        width="100%"
+        fontSize="lg"
+        fontWeight={active ? '700' : '500'}
+        color={active ? 'text.primary' : 'text.muted'}
+        bg={active ? 'bg.raised' : 'transparent'}
+        _hover={{ bg: 'bg.raised', color: 'text.primary', textDecoration: 'none' }}
+      >
+        <Flex>{item.icon}</Flex>
+        <Flex>{item.label}</Flex>
+      </Link>
+    );
+  };
   return (
     <Stack spacing={2}>
       {primaryNavItems.map(renderItem)}
       {moreNavItems.map(renderItem)}
-      <Divider />
+      <Divider borderColor="border.subtle" />
       {moreNavFooterItems.map(renderItem)}
     </Stack>
   );
@@ -146,175 +124,103 @@ export const DrawerNavList: React.FC<DrawerNavListProps> = ({ pathname, onClick,
 
 const Layout: React.FC<LayoutProps> = ({ children }) => {
   const focusRing = { boxShadow: 'outline', outline: 'none' };
-  const { colorMode, toggleColorMode } = useColorMode();
   const location = useLocation();
-  const bgColor = useColorModeValue('white', 'gray.800');
-  const borderColor = useColorModeValue('gray.200', 'gray.700');
   const { scanStatus } = useScanContext();
   const { isOpen, onOpen, onClose } = useDisclosure();
 
+  const renderMenuItem = (item: NavLinkData) => (
+    <MenuItem
+      key={item.to}
+      as={RouterLink}
+      to={item.to}
+      icon={<>{item.icon}</>}
+      _focusVisible={focusRing}
+    >
+      {item.label}
+    </MenuItem>
+  );
 
   return (
     <Flex direction="column" minHeight="100vh">
-      <motion.div
-        initial={{ y: -100 }}
-        animate={{ y: 0 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
+      <Flex
+        as="header"
+        position="sticky"
+        top={0}
+        zIndex={10}
+        align="center"
+        gap="32px"
+        py="20px"
+        px={{ base: '16px', lg: '48px' }}
+        bg="bg.canvas"
+        borderBottom="1px solid"
+        borderColor="border.subtle"
       >
-        <Flex
-          as="header"
-          position="sticky"
-          top={0}
-          zIndex={10}
-          bg={bgColor}
-          borderBottom="1px"
-          borderColor={borderColor}
-          backdropFilter="blur(12px)"
+        <IconButton
+          onClick={onOpen}
+          size="md"
+          borderRadius="full"
+          variant="ghost"
+          display={{ base: 'flex', lg: 'none' }}
+          aria-label="Open menu"
+          color="text.muted"
         >
-          <Flex
-            as="nav"
-            align="center"
-            justify="space-between"
-            wrap="wrap"
-            padding={4}
-            maxW="container.xl"
-            margin="0 auto"
-          >
-            <Flex align="center">
-              <IconButton
-                onClick={onOpen}
-                size="md"
-                borderRadius="full"
-                variant="ghost"
-                display={{ base: 'flex', lg: 'none' }}
-                aria-label="Open menu"
-                color={useColorModeValue('gray.600', 'gray.300')}
+          <FaBars />
+        </IconButton>
+        <Link as={RouterLink} to="/" _hover={{ textDecoration: 'none' }} _focusVisible={focusRing}>
+          <Wordmark />
+        </Link>
+
+        <Flex as="nav" align="center" gap="28px" display={{ base: 'none', lg: 'flex' }}>
+          {primaryNavItems.map((item) => {
+            const active = isNavActive(item.to, location.pathname);
+            return (
+              <Link
+                key={item.to}
+                as={RouterLink}
+                to={item.to}
+                aria-current={active ? 'page' : undefined}
+                _focusVisible={focusRing}
+                fontSize="15px"
+                fontWeight={active ? '700' : '500'}
+                color={active ? 'text.primary' : 'text.muted'}
+                _hover={{ color: 'text.primary', textDecoration: 'none' }}
               >
-                <FaBars />
-              </IconButton>
-              <Link as={RouterLink} to="/" _hover={{ textDecoration: 'none' }} ml={{ base: 2, lg: 0 }}>
-                <motion.div
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  style={{ display: 'flex', alignItems: 'center' }}
-                >
-                  <Image src={logo} alt="Shoebox Logo" height="40px" objectFit="contain" mr={2} />
-                  <Heading
-                    as="h1"
-                    size="lg"
-                    letterSpacing="tight"
-                    bg={wordmarkGradient}
-                    bgClip="text"
-                    textFillColor="transparent"
-                  >
-                    Shoebox
-                  </Heading>
-                </motion.div>
+                {item.label}
               </Link>
-            </Flex>
-
-            <Flex align="center" display={{ base: 'none', lg: 'flex' }}>
-              <Stack direction="row" spacing={1} align="center">
-                {primaryNavItems.map((item) => (
-                  <NavItem
-                    key={item.to}
-                    to={item.to}
-                    icon={item.icon}
-                    label={item.label}
-                    isActive={location.pathname === item.to}
-                  />
-                ))}
-                <Menu>
-                  <MenuButton
-                    as={IconButton}
-                    icon={<FaEllipsisH />}
-                    aria-label="More"
-                    variant="ghost"
-                    borderRadius="xl"
-                  />
-                  <MenuList>
-                    {moreNavItems.map((item) => (
-                      <MenuItem
-                        key={item.to}
-                        as={RouterLink}
-                        to={item.to}
-                        icon={<>{item.icon}</>}
-                        _focusVisible={focusRing}
-                      >
-                        {item.label}
-                      </MenuItem>
-                    ))}
-                    <MenuDivider />
-                    {moreNavFooterItems.map((item) => (
-                      <MenuItem
-                        key={item.to}
-                        as={RouterLink}
-                        to={item.to}
-                        icon={<>{item.icon}</>}
-                        _focusVisible={focusRing}
-                      >
-                        {item.label}
-                      </MenuItem>
-                    ))}
-                  </MenuList>
-                </Menu>
-              </Stack>
-
-              <IconButton
-                onClick={toggleColorMode}
-                size="sm"
-                ml={4}
-                borderRadius="full"
-                variant="ghost"
-                color={colorMode === 'light' ? 'gray.600' : 'gray.300'}
-                _hover={{
-                  bg: useColorModeValue('gray.100', 'gray.700'),
-                }}
-                aria-label="Toggle color mode"
-              >
-                {colorMode === 'light' ? <FaMoon /> : <FaSun />}
-              </IconButton>
-            </Flex>
-
-            <IconButton
-              onClick={toggleColorMode}
-              size="sm"
-              display={{ base: 'flex', lg: 'none' }}
-              borderRadius="full"
-              variant="ghost"
-              color={colorMode === 'light' ? 'gray.600' : 'gray.300'}
-              ml="auto"
-              _hover={{
-                bg: useColorModeValue('gray.100', 'gray.700'),
-              }}
-              aria-label="Toggle color mode"
-            >
-              {colorMode === 'light' ? <FaMoon /> : <FaSun />}
-            </IconButton>
-          </Flex>
+            );
+          })}
         </Flex>
-      </motion.div>
+
+        <Flex ml="auto" align="center">
+          <Menu>
+            <MenuButton
+              as={IconButton}
+              icon={<FaCog />}
+              aria-label="Settings and more"
+              variant="ghost"
+              borderRadius="full"
+              color="text.muted"
+              _hover={{ bg: 'bg.raised', color: 'text.primary' }}
+            />
+            <MenuList bg="bg.surface" borderColor="border.subtle">
+              {moreNavItems.map(renderMenuItem)}
+              <MenuDivider borderColor="border.subtle" />
+              {moreNavFooterItems.map(renderMenuItem)}
+            </MenuList>
+          </Menu>
+        </Flex>
+      </Flex>
 
       {/* Mobile Drawer */}
       <AnimatePresence>
         {isOpen && (
           <Drawer isOpen={isOpen} placement="left" onClose={onClose}>
             <DrawerOverlay />
-            <DrawerContent bg={bgColor}>
+            <DrawerContent bg="bg.surface">
               <DrawerCloseButton />
               <DrawerBody p={6}>
                 <Flex align="center" mb={6}>
-                  <Image src={logo} alt="Shoebox Logo" height="40px" objectFit="contain" mr={2} />
-                  <Heading
-                    as="h1"
-                    size="lg"
-                    letterSpacing="tight"
-                    bg={wordmarkGradient}
-                    bgClip="text"
-                    textFillColor="transparent"
-                  >
-                    Shoebox
-                  </Heading>
+                  <Wordmark />
                 </Flex>
                 <DrawerNavList
                   pathname={location.pathname}
@@ -337,23 +243,25 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             status={scanStatus.missingCount > 0 && !scanStatus.inProgress ? 'warning' : 'info'}
             variant="subtle"
             borderRadius="xl"
-            bg={scanStatus.missingCount > 0 && !scanStatus.inProgress ? 'yellow.50' : scanBannerGradient}
-            borderColor={scanStatus.missingCount > 0 && !scanStatus.inProgress ? 'yellow.200' : scanBannerBorder}
+            bg="bg.surface"
+            border="1px solid"
+            borderColor="border.subtle"
+            color="text.primary"
             mb={4}
           >
             <AlertIcon />
             {scanStatus.inProgress ? (
               <Flex align="center">
-                <Spinner size="sm" color="brand.500" mr={2} />
+                <Spinner size="sm" color="action.bg" mr={2} />
                 <Flex direction="column">
                   <AlertTitle fontSize="sm" fontWeight="600">
                     Scan in progress
                   </AlertTitle>
                   {scanStatus.newVideosCount > 0 || scanStatus.updatedVideosCount > 0 ? (
                     <AlertDescription fontSize="xs" mt={1}>
-                      Found <Badge colorScheme="brand" ml={1}>{scanStatus.newVideosCount} new</Badge>
+                      Found <Badge bg="bg.raised" color="text.primary" ml={1}>{scanStatus.newVideosCount} new</Badge>
                       {' and updated '}
-                      <Badge colorScheme="accent" ml={1}>{scanStatus.updatedVideosCount} videos</Badge>
+                      <Badge bg="bg.raised" color="text.primary" ml={1}>{scanStatus.updatedVideosCount} videos</Badge>
                     </AlertDescription>
                   ) : (
                     <AlertDescription fontSize="xs" ml={2}>
@@ -370,7 +278,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   </AlertTitle>
                   <AlertDescription fontSize="xs" ml={2}>
                     Run a scan or visit the{' '}
-                    <Link as={RouterLink} to="/missing" color="yellow.600" fontWeight="600" _hover={{ textDecoration: 'underline' }}>
+                    <Link as={RouterLink} to="/missing" color="action.bg" fontWeight="600" _hover={{ textDecoration: 'underline' }}>
                       Missing Files
                     </Link>{' '}
                     page for details.
