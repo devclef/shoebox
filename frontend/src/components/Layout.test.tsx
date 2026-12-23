@@ -320,4 +320,18 @@ describe('Layout focus ring and targets (#245 QA)', () => {
       .join(';');
     expect(base).toContain('color:var(--chakra-colors-action-bg)');
   });
+
+  it('gives the missing files link a 44px minimum height and the focus ring', () => {
+    scan.status = { inProgress: false, missingCount: 2, newVideosCount: 0, updatedVideosCount: 0 };
+    const html = render();
+    const link = html.match(/<a [^>]*>(?=Missing Files<)/)?.[0] ?? '';
+    expect(link).toContain('href="/missing"');
+    const rules = rulesForTag(html, link);
+    const body = (pick: (selector: string) => boolean) =>
+      rules.filter((r) => pick(r.selector)).map((r) => r.body).join(';');
+    expect(body((sel) => sel === '')).toContain('min-height:44px');
+    expect(body((sel) => sel.includes('focus-visible'))).toContain(
+      'outline:3px solid var(--chakra-colors-focus-ring)',
+    );
+  });
 });

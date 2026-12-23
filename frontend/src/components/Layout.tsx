@@ -233,7 +233,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           <Drawer isOpen={isOpen} placement="left" onClose={onClose}>
             <DrawerOverlay />
             <DrawerContent bg="bg.surface">
-              <DrawerCloseButton />
+              <DrawerCloseButton boxSize="44px" />
               <DrawerBody p={6}>
                 <Flex align="center" mb={6}>
                   <Wordmark />
@@ -275,9 +275,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   </AlertTitle>
                   {scanStatus.newVideosCount > 0 || scanStatus.updatedVideosCount > 0 ? (
                     <AlertDescription fontSize="xs" mt={1}>
-                      Found <Badge bg="bg.raised" color="text.primary" ml={1}>{scanStatus.newVideosCount} new</Badge>
+                      Found <Badge ml={1}>{scanStatus.newVideosCount} new</Badge>
                       {' and updated '}
-                      <Badge bg="bg.raised" color="text.primary" ml={1}>{scanStatus.updatedVideosCount} videos</Badge>
+                      <Badge ml={1}>{scanStatus.updatedVideosCount} videos</Badge>
                     </AlertDescription>
                   ) : (
                     <AlertDescription fontSize="xs" ml={2}>
@@ -294,7 +294,17 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   </AlertTitle>
                   <AlertDescription fontSize="xs" ml={2}>
                     Run a scan or visit the{' '}
-                    <Link as={RouterLink} to="/missing" color="action.bg" fontWeight="600" _hover={{ textDecoration: 'underline' }}>
+                    <Link
+                      as={RouterLink}
+                      to="/missing"
+                      display="inline-flex"
+                      alignItems="center"
+                      minH="44px"
+                      color="action.bg"
+                      fontWeight="600"
+                      _hover={{ textDecoration: 'underline' }}
+                      _focusVisible={focusRing}
+                    >
                       Missing Files
                     </Link>{' '}
                     page for details.
