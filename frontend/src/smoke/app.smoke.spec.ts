@@ -100,6 +100,8 @@ test('the built app renders without console or page errors', async ({ page }) =>
   await page.goto('/');
   try {
     await expect(page.locator('#root > *').first()).toBeVisible();
+    // Let later requests run, so they count toward the error checks.
+    await page.waitForLoadState('networkidle');
   } finally {
     check();
   }
@@ -133,6 +135,9 @@ for (const { path, text } of pages) {
     await page.goto(path);
     try {
       await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+      // Requests that start later, such as /api/settings on /system or
+      // /api/locations/usage on /export, must also reach the checks.
+      await page.waitForLoadState('networkidle');
     } finally {
       check();
     }
