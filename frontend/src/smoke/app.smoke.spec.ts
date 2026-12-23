@@ -20,6 +20,7 @@ import {
   resolveFixture,
   screenshotName,
   shoebox,
+  showsAppHeader,
   system,
   tags,
   undersizedButtons,
@@ -262,9 +263,14 @@ for (const { path: pagePath, text } of pages) {
     );
     expect(mainWidth, 'main width').toBeGreaterThanOrEqual(MIN_MAIN_WIDTH_PX);
 
+    // The watch pages hide the app header and its wordmark (issue #247).
     const wordmark = await readWordmark(page);
-    expect(wordmark, 'a visible "Shoebox" h1 wordmark').not.toBeNull();
-    expect(wordmarkProblem(wordmark as WordmarkStyle)).toBeUndefined();
+    if (showsAppHeader(pagePath)) {
+      expect(wordmark, 'a visible "Shoebox" h1 wordmark').not.toBeNull();
+      expect(wordmarkProblem(wordmark as WordmarkStyle)).toBeUndefined();
+    } else {
+      expect(wordmark, 'no app wordmark on a watch page').toBeNull();
+    }
   });
 
   test(`page ${pagePath} does not scroll sideways at 820x1180`, async ({ page }) => {

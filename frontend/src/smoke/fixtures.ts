@@ -531,3 +531,10 @@ export const HEADER_NAV = ['Home', 'Boxes', 'Loose clips'] as const;
 
 /** aria-label of the header's gear menu button. */
 export const SETTINGS_MENU_LABEL = 'Settings and more';
+
+// ---- The watch page layout (issue #247) ----------------------------------
+
+/** The watch pages (/watch/*) draw their own header, so the app header and wordmark are hidden. */
+export function showsAppHeader(pagePath: string): boolean {
+  return !(pagePath === '/watch' || pagePath.startsWith('/watch/'));
+}

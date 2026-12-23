@@ -63,6 +63,10 @@ export const moreNavFooterItems: NavLinkData[] = [
 export const isNavActive = (to: string, pathname: string): boolean =>
   to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`);
 
+/** True on the watch pages (/watch/*), which draw their own header. */
+export const isWatchRoute = (pathname: string): boolean =>
+  pathname === '/watch' || pathname.startsWith('/watch/');
+
 const Wordmark: React.FC = () => (
   <Heading
     as="h1"
@@ -131,6 +135,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const location = useLocation();
   const { scanStatus } = useScanContext();
   const { isOpen, onOpen, onClose } = useDisclosure();
+  const showHeader = !isWatchRoute(location.pathname);
 
   const renderMenuItem = (item: NavLinkData) => (
     <MenuItem
@@ -147,89 +152,91 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   return (
     <Flex direction="column" minHeight="100vh">
-      <Flex
-        as="header"
-        position="sticky"
-        top={0}
-        zIndex={10}
-        align="center"
-        gap="32px"
-        py="20px"
-        px={{ base: '16px', lg: '48px' }}
-        bg="bg.canvas"
-        borderBottom="1px solid"
-        borderColor="border.subtle"
-      >
-        <IconButton
-          onClick={onOpen}
-          size="md"
-          borderRadius="full"
-          variant="ghost"
-          display={{ base: 'flex', lg: 'none' }}
-          aria-label="Open menu"
-          color="text.muted"
+      {showHeader && (
+        <Flex
+          as="header"
+          position="sticky"
+          top={0}
+          zIndex={10}
+          align="center"
+          gap="32px"
+          py="20px"
+          px={{ base: '16px', lg: '48px' }}
+          bg="bg.canvas"
+          borderBottom="1px solid"
+          borderColor="border.subtle"
         >
-          <FaBars />
-        </IconButton>
-        <Link
-          as={RouterLink}
-          to="/"
-          display="inline-flex"
-          alignItems="center"
-          minH="44px"
-          _hover={{ textDecoration: 'none' }}
-          _focusVisible={focusRing}
-        >
-          <Wordmark />
-        </Link>
+          <IconButton
+            onClick={onOpen}
+            size="md"
+            borderRadius="full"
+            variant="ghost"
+            display={{ base: 'flex', lg: 'none' }}
+            aria-label="Open menu"
+            color="text.muted"
+          >
+            <FaBars />
+          </IconButton>
+          <Link
+            as={RouterLink}
+            to="/"
+            display="inline-flex"
+            alignItems="center"
+            minH="44px"
+            _hover={{ textDecoration: 'none' }}
+            _focusVisible={focusRing}
+          >
+            <Wordmark />
+          </Link>
 
-        <Flex as="nav" align="center" gap="28px" display={{ base: 'none', lg: 'flex' }}>
-          {primaryNavItems.map((item) => {
-            const active = isNavActive(item.to, location.pathname);
-            return (
-              <Link
-                key={item.to}
-                as={RouterLink}
-                to={item.to}
-                aria-current={active ? 'page' : undefined}
-                _focusVisible={focusRing}
-                display="inline-flex"
-                alignItems="center"
-                minH="44px"
-                fontSize="15px"
-                fontWeight={active ? '700' : '500'}
-                color={active ? 'text.primary' : 'text.muted'}
-                _hover={{ color: 'text.primary', textDecoration: 'none' }}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </Flex>
+          <Flex as="nav" align="center" gap="28px" display={{ base: 'none', lg: 'flex' }}>
+            {primaryNavItems.map((item) => {
+              const active = isNavActive(item.to, location.pathname);
+              return (
+                <Link
+                  key={item.to}
+                  as={RouterLink}
+                  to={item.to}
+                  aria-current={active ? 'page' : undefined}
+                  _focusVisible={focusRing}
+                  display="inline-flex"
+                  alignItems="center"
+                  minH="44px"
+                  fontSize="15px"
+                  fontWeight={active ? '700' : '500'}
+                  color={active ? 'text.primary' : 'text.muted'}
+                  _hover={{ color: 'text.primary', textDecoration: 'none' }}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </Flex>
 
-        <Flex ml="auto" align="center">
-          <Menu>
-            <MenuButton
-              as={IconButton}
-              icon={<FaCog />}
-              aria-label="Settings and more"
-              variant="ghost"
-              borderRadius="full"
-              color="text.muted"
-              _hover={{ bg: 'bg.raised', color: 'text.primary' }}
-            />
-            <MenuList bg="bg.surface" borderColor="border.subtle">
-              {moreNavItems.map(renderMenuItem)}
-              <MenuDivider borderColor="border.subtle" />
-              {moreNavFooterItems.map(renderMenuItem)}
-            </MenuList>
-          </Menu>
+          <Flex ml="auto" align="center">
+            <Menu>
+              <MenuButton
+                as={IconButton}
+                icon={<FaCog />}
+                aria-label="Settings and more"
+                variant="ghost"
+                borderRadius="full"
+                color="text.muted"
+                _hover={{ bg: 'bg.raised', color: 'text.primary' }}
+              />
+              <MenuList bg="bg.surface" borderColor="border.subtle">
+                {moreNavItems.map(renderMenuItem)}
+                <MenuDivider borderColor="border.subtle" />
+                {moreNavFooterItems.map(renderMenuItem)}
+              </MenuList>
+            </Menu>
+          </Flex>
         </Flex>
-      </Flex>
+      )}
 
       {/* Mobile Drawer */}
       <AnimatePresence>
-        {isOpen && (
+        {showHeader && isOpen && (
           <Drawer isOpen={isOpen} placement="left" onClose={onClose}>
             <DrawerOverlay />
             <DrawerContent bg="bg.surface">
