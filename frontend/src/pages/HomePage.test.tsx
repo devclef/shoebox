@@ -169,7 +169,7 @@ describe('HomePage', () => {
     );
     const more = document.querySelectorAll('[data-part="more"]');
     expect(more).toHaveLength(1);
-    expect(more[0].textContent).toBe('+3');
+    expect(more[0].textContent).toBe('+2');
     await waitForSections();
   });
 
@@ -228,7 +228,13 @@ describe('HomePage', () => {
 
   it('shows the new box card after "+ New box" creates one', async () => {
     mockAll(response([]));
-    mockedCreateBox.mockResolvedValue(box('box-new', 'Test Winter Box'));
+    // The real server sends no counts for a box it just made.
+    mockedCreateBox.mockResolvedValue({
+      id: 'box-new',
+      name: 'Test Winter Box',
+      created_at: STAMP,
+      updated_at: STAMP,
+    } as Shoebox);
     const { user } = renderHome();
 
     await waitForSections();
@@ -238,6 +244,8 @@ describe('HomePage', () => {
 
     expect(await screen.findByText('Test Winter Box')).toBeTruthy();
     expect(mockedCreateBox).toHaveBeenCalledWith('Test Winter Box');
+    expect(screen.getByText('no clips yet')).toBeTruthy();
+    expect(screen.queryByText(/undefined/)).toBeNull();
     expect(screen.getByText('Fake Lake Box')).toBeTruthy();
     expect(screen.getByRole('button', { name: '+ New box' })).toBeTruthy();
   });

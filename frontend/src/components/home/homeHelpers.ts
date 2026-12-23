@@ -53,12 +53,12 @@ export interface Thumb {
 
 /**
  * Up to six thumbnails. When there are more clips, the sixth carries "+N",
- * where N counts the clips it stands for (itself and the ones not shown).
+ * where N counts the clips that have no thumbnail: 26 clips give "+20".
  */
 export function pickThumbnails(clips: Clip[], max = MAX_THUMBNAILS): Thumb[] {
   if (clips.length <= max) return clips.map((clip) => ({ clip }));
   const thumbs: Thumb[] = clips.slice(0, max).map((clip) => ({ clip }));
-  thumbs[max - 1] = { clip: clips[max - 1], more: clips.length - (max - 1) };
+  thumbs[max - 1] = { clip: clips[max - 1], more: clips.length - max };
   return thumbs;
 }
 

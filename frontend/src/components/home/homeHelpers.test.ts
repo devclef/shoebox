@@ -130,8 +130,8 @@ describe('pickThumbnails', () => {
     expect(thumbs.every((t) => t.more === undefined)).toBe(true);
   });
 
-  it('puts +20 on the sixth thumbnail with 25 clips', () => {
-    const thumbs = pickThumbnails(clips(25));
+  it('puts +20 on the sixth thumbnail with 26 clips', () => {
+    const thumbs = pickThumbnails(clips(26));
     expect(thumbs).toHaveLength(6);
     expect(thumbs[5].more).toBe(20);
     expect(thumbs[5].clip.file_name).toBe('CLIP_0006.MP4');

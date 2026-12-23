@@ -33,7 +33,8 @@ export default function HomeBoxes({ boxes, onCreated }: HomeBoxesProps) {
     setError(null);
     try {
       const box = await shoeboxApi.createShoebox(trimmed);
-      onCreated(box);
+      // The server's reply to a create has no counts, and a new box is empty.
+      onCreated({ ...box, clip_count: 0, best_count: 0, total_duration_ms: 0, newest_day: null });
       close();
     } catch {
       setError('Could not create the box. Try again.');
