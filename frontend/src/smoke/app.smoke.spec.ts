@@ -25,6 +25,7 @@ import {
   missingVideos,
   resolveFixture,
   screenshotName,
+  settings,
   shoebox,
   showsAppHeader,
   system,
@@ -467,4 +468,40 @@ test('Home stays dark when local storage holds a saved light colour mode', async
   // main.tsx overwrites the old value, so a reload cannot turn light either.
   const saved = await page.evaluate(() => window.localStorage.getItem('chakra-ui-color-mode'));
   expect(saved, 'saved colour mode after load').toBe('dark');
+});
+
+// ---- Home sections (issue #246) -------------------------------------------
+
+test('home shows its five sections at 1440x900', async ({ page }) => {
+  const check = await watchErrors(page);
+  const { width, height } = VIEWPORTS.desktop;
+  await page.setViewportSize({ width, height });
+
+  await page.goto('/');
+  try {
+    const main = page.locator('main');
+    await expect(main.getByRole('heading', { name: 'New since last time' })).toBeVisible();
+    await expect(main.locator('[data-part="next-day"]')).toBeVisible();
+    await expect(main.locator('[data-part="thumbnail"]').first()).toBeVisible();
+
+    await expect(main.getByRole('heading', { name: 'Your boxes' })).toBeVisible();
+    await expect(main.getByText(shoebox.name, { exact: true }).first()).toBeVisible();
+    await expect(main.getByRole('button', { name: '+ New box' })).toBeVisible();
+
+    await expect(main.getByRole('heading', { name: /^Best of \d{4}$/ })).toBeVisible();
+
+    await expect(main.getByRole('heading', { name: 'The older pile' })).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Pick a day' })).toBeVisible();
+
+    await expect(
+      main.getByRole('link', {
+        name: `Hiding clips shorter than ${settings.short_clip_seconds} seconds · change`,
+      }),
+    ).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/home-sections', width), fullPage: true });
+  } finally {
+    check();
+  }
 });
