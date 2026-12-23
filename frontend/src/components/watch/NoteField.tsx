@@ -4,7 +4,11 @@ import { forwardRef } from 'react';
 
 export const MAX_NOTE_LENGTH = 10000;
 
+export const NOTE_PLACEHOLDER = 'A few words, if you want';
+
 interface NoteFieldProps {
+  /** Id for the textarea, so a visible label can point at it. */
+  id?: string;
   value: string;
   onSave: (value: string) => void;
   /** Called with true on focus and false on blur, so the page can suspend the keyboard map. */
@@ -16,7 +20,7 @@ interface NoteFieldProps {
  * editable target); Esc and blur save the text and leave the field.
  */
 export const NoteField = forwardRef<HTMLTextAreaElement, NoteFieldProps>(
-  function NoteField({ value, onSave, onEditingChange }, ref) {
+  function NoteField({ id, value, onSave, onEditingChange }, ref) {
     const [draft, setDraft] = useState(value);
 
     // Last value saved or sent; a repeated save with the same value does nothing.
@@ -36,12 +40,14 @@ export const NoteField = forwardRef<HTMLTextAreaElement, NoteFieldProps>(
     return (
       <Textarea
         ref={ref}
+        id={id}
         value={draft}
         maxLength={MAX_NOTE_LENGTH}
-        placeholder="Add a note"
-        aria-label="Note"
-        fontFamily="Caveat, cursive"
-        fontSize="xl"
+        placeholder={NOTE_PLACEHOLDER}
+        // Without a visible label, the field still has a name.
+        aria-label={id ? undefined : 'Note'}
+        fontFamily="note"
+        fontSize="25px"
         rows={3}
         onChange={(e) => setDraft(e.target.value)}
         onFocus={() => onEditingChange?.(true)}

@@ -8,6 +8,7 @@ import {
   BOX_ID,
   HEADER_NAV,
   MIN_MAIN_WIDTH_PX,
+  MIN_WATCH_PLAYER_WIDTH_PX,
   PALETTE_RGB,
   SETTINGS_MENU_LABEL,
   VIDEO_ID,
@@ -15,6 +16,7 @@ import {
   WATCH_DAY,
   clips,
   dayDetail,
+  fitsInViewport,
   isOpaqueColor,
   missingVideos,
   resolveFixture,
@@ -285,6 +287,45 @@ for (const { path: pagePath, text } of pages) {
     expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
   });
 }
+
+// ---- The watch page layout (issue #247) ----------------------------------
+
+test('the watch page has a large player and reachable actions at 1440x900', async ({ page }) => {
+  const check = await watchErrors(page);
+  const viewport = VIEWPORTS.desktop;
+  const watchPath = `/watch/${WATCH_DAY}`;
+  await page.setViewportSize(viewport);
+
+  await page.goto(watchPath);
+  try {
+    await expect(page.getByText(dayDetail.clips[0].file_name, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(dayDetail.day.events[0].name).first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    await page.screenshot({ path: screenshotFile('/watch-layout', viewport.width), fullPage: true });
+
+    const player = page.locator('section[aria-label="Player"] video');
+    await expect(player).toBeVisible();
+    const playerBox = await player.boundingBox();
+    expect(playerBox, 'player bounding box').not.toBeNull();
+    expect(playerBox?.width ?? 0, 'player width').toBeGreaterThanOrEqual(MIN_WATCH_PLAYER_WIDTH_PX);
+
+    // The sticky mobile bar is not drawn at this width, so only one shows.
+    const next = page.getByRole('button', { name: 'Next clip', exact: true });
+    await expect(next).toHaveCount(1);
+    await expect(next).toBeVisible();
+    const nextBox = await next.boundingBox();
+    expect(nextBox, 'Next clip bounding box').not.toBeNull();
+    expect(
+      fitsInViewport(nextBox ?? { x: 0, y: 0, width: 0, height: 0 }, viewport),
+      `Next clip ${JSON.stringify(nextBox)} inside ${viewport.width}x${viewport.height}`,
+    ).toBe(true);
+
+    await expect(page.getByRole('link', { name: 'Stop watching', exact: true })).toBeVisible();
+  } finally {
+    check();
+  }
+});
 
 // ---- The owner's palette (issue #245) ------------------------------------
 // The app is dark only, so an old saved 'light' colour mode must not change

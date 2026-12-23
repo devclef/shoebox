@@ -35,7 +35,7 @@ vi.mock('react', async () => {
 
 vi.mock('@chakra-ui/react', () => ({ Textarea: () => null }));
 
-import { NoteField } from './NoteField';
+import { NOTE_PLACEHOLDER, NoteField } from './NoteField';
 
 type Props = {
   value: string;
@@ -96,5 +96,37 @@ describe('NoteField save', () => {
     const f = mount('same', onSave);
     f.escape();
     expect(onSave).not.toHaveBeenCalled();
+  });
+});
+
+describe('NoteField looks', () => {
+  const props = (extra: Record<string, unknown>) => {
+    h.slots = [];
+    h.cursor = 0;
+    h.effects = [];
+    h.prevDeps = [];
+    const el = (NoteField as unknown as {
+      render: (p: unknown, r: null) => { props: Record<string, unknown> };
+    }).render({ value: '', onSave: () => {}, ...extra }, null);
+    return el.props;
+  };
+
+  it('shows the placeholder in 3 rows of Caveat 25px', () => {
+    const p = props({});
+    expect(NOTE_PLACEHOLDER).toBe('A few words, if you want');
+    expect(p.placeholder).toBe(NOTE_PLACEHOLDER);
+    expect(p.rows).toBe(3);
+    expect(p.fontFamily).toBe('note');
+    expect(p.fontSize).toBe('25px');
+  });
+
+  it('leaves the name to a visible label when it has an id', () => {
+    const p = props({ id: 'watch-note' });
+    expect(p.id).toBe('watch-note');
+    expect(p['aria-label']).toBeUndefined();
+  });
+
+  it('keeps the name Note when it has no label', () => {
+    expect(props({})['aria-label']).toBe('Note');
   });
 });

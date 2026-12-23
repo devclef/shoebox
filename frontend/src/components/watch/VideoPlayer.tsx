@@ -47,7 +47,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
     }, [videoId, autoPlay]);
 
     return (
-      <Box borderRadius="lg" overflow="hidden" bg="black">
+      <Box borderRadius="10px" overflow="hidden" bg="black" w="full">
         <video
           ref={videoRef}
           key={videoId}
@@ -59,7 +59,13 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           poster={poster}
           aria-label={`Clip ${fileName}`}
           onEnded={onEnded}
-          style={{ width: '100%', maxHeight: '70vh', display: 'block' }}
+          style={{
+            width: '100%',
+            aspectRatio: '16 / 9',
+            maxHeight: 'calc(100vh - 140px)',
+            objectFit: 'contain',
+            display: 'block',
+          }}
         />
       </Box>
     );
