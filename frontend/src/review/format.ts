@@ -23,6 +23,42 @@ export function formatDay(isoDate: string): string {
   });
 }
 
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/**
+ * Long English day from `YYYY-MM-DD`, parsed as a local date:
+ * `Saturday 19 December`, with the year added when it is not `now`'s year.
+ */
+export function formatLongDay(isoDate: string, now: Date = new Date()): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate);
+  if (!match) return isoDate;
+  const year = Number(match[1]);
+  const date = new Date(year, Number(match[2]) - 1, Number(match[3]));
+  const text = `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`;
+  return date.getFullYear() === now.getFullYear() ? text : `${text} ${date.getFullYear()}`;
+}
+
+/** Box counts: `38 clips · 6 best`, `1 clip`, or `no clips yet`. */
+export function formatBoxCounts(clips: number, best: number): string {
+  if (clips <= 0) return 'no clips yet';
+  const clipText = `${clips} ${clips === 1 ? 'clip' : 'clips'}`;
+  return best > 0 ? `${clipText} · ${best} best` : clipText;
+}
+
 /** Today's local date as `YYYY-MM-DD`. */
 export function localToday(): string {
   const now = new Date();
