@@ -30,6 +30,9 @@ function renderFilters(initialFilters?: Partial<VideoSearchParams>) {
 async function openFilters(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('heading', { name: 'Filters' }));
   await waitFor(() => expect(locationApi.getLocationUsage).toHaveBeenCalledTimes(1));
+  // The panel opens with an animation; wait until its buttons are there.
+  await screen.findByRole('button', { name: 'Apply Filters' });
+  await screen.findByRole('button', { name: 'Reset' });
 }
 
 describe('SearchFilters Event filter', () => {
