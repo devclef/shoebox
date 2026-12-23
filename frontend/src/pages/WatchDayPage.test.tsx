@@ -449,6 +449,37 @@ describe('WatchDayPage main area', () => {
     expect(follows(screen.getByTestId('player'), strip)).toBe(true);
   });
 
+  it('passes best, reviewed and the thrown-out list to This day', async () => {
+    const best = { ...mk('CLIP_0001'), is_best: true, reviewed_at: '2026-01-02T09:00:00Z' };
+    const gone = { ...mk('CLIP_0003'), discarded_at: '2026-01-01T09:00:00Z' };
+    vi.mocked(dayApi.get).mockResolvedValue({
+      ...detail([best, mk('CLIP_0002')], []),
+      thrown_out: [gone],
+    });
+    renderPage();
+    await screen.findByText('CLIP_0001.mp4');
+
+    const panel = screen.getByRole('region', { name: 'This day' });
+    expect(within(panel).getByText('This day: 3 clips')).toBeTruthy();
+    expect(
+      within(panel).getByText('1 marked best · 1 thrown out · 1 still to watch'),
+    ).toBeTruthy();
+    const current = within(panel).getByRole('button', { name: 'CLIP_0001.mp4, best, reviewed' });
+    expect(current.getAttribute('aria-current')).toBe('true');
+    const thrown = within(panel).getByRole('button', {
+      name: "CLIP_0003.mp4, thrown out, can't be opened",
+    });
+    expect((thrown as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('jumps to a clip from This day', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001'), mk('CLIP_0002')], []));
+    const user = renderPage();
+    await onClip('CLIP_0001.mp4');
+    await user.click(screen.getByRole('button', { name: 'CLIP_0002.mp4, still to watch' }));
+    await onClip('CLIP_0002.mp4');
+  });
+
   it('shows the shortcut line word for word', async () => {
     vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001')], []));
     renderPage();
