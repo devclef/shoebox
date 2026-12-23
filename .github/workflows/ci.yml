@@ -38,3 +38,15 @@ jobs:
         run: npx --yes yarn@1.22.22 --cwd frontend test:smoke:install
       - name: Frontend smoke test
         run: npx --yes yarn@1.22.22 --cwd frontend test:smoke
+      # Screenshots (#244): upload runs even when the smoke test failed.
+      # A missing folder only warns. include-hidden-files is needed because
+      # the path has a dot folder (.playwright).
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: frontend/node_modules/.playwright/screenshots/
+          retention-days: 14
+          if-no-files-found: warn
+          include-hidden-files: true
