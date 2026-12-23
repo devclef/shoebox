@@ -1,19 +1,58 @@
-import { extendTheme } from '@chakra-ui/react';
+import { extendTheme, type ColorModeProviderProps } from '@chakra-ui/react';
+
+type StorageManager = NonNullable<ColorModeProviderProps['colorModeManager']>;
+
+/** The owner's palette (issue #245). The app is dark only. */
+export const palette = {
+  'bg.canvas': '#1b1c1e',
+  'bg.surface': '#26282b',
+  'bg.raised': '#303236',
+  'box.lid': '#4a4d52',
+  'border.subtle': '#3a3d41',
+  'border.control': '#5a5d63',
+  'text.primary': '#e6e6e6',
+  'text.secondary': '#c2c5ca',
+  'text.muted': '#9a9da3',
+  'action.bg': '#4fb3a9',
+  'action.hover': '#6fd0c5',
+  'action.fg': '#0e1a19',
+  'best.bg': '#1f3b38',
+} as const;
+
+/**
+ * Colour mode manager that always answers 'dark' and stores 'dark', so an
+ * old saved 'light' value in localStorage cannot switch the app to light.
+ */
+export const darkOnlyColorModeManager: StorageManager = {
+  type: 'localStorage',
+  ssr: false,
+  get: () => 'dark',
+  set: () => {
+    try {
+      window.localStorage.setItem('chakra-ui-color-mode', 'dark');
+    } catch {
+      // Storage can be blocked; the manager still answers 'dark'.
+    }
+  },
+};
+
+/** Colour schemes that use the neutral outline instead of a coloured one. */
+const NEUTRAL_SCHEMES = new Set(['brand', 'gray']);
 
 const theme = extendTheme({
   colors: {
     brand: {
-      50: '#f0f9ff',
-      100: '#e0f2fe',
-      200: '#bae6fd',
-      300: '#7dd3fc',
-      400: '#38bdf8',
-      500: '#0ea5e9',
-      600: '#0284c7',
-      700: '#0369a1',
-      800: '#075985',
-      900: '#0c4a6e',
-      950: '#0e384e',
+      50: '#e9f7f5',
+      100: '#cbede9',
+      200: '#a3ded8',
+      300: '#7fd0c7',
+      400: '#66c2b8',
+      500: '#4fb3a9',
+      600: '#40968d',
+      700: '#337a73',
+      800: '#275d58',
+      900: '#1c423e',
+      950: '#12302d',
     },
     accent: {
       50: '#fdf4ff',
@@ -66,12 +105,6 @@ const theme = extendTheme({
       800: '#991b1b',
       900: '#7f1d1d',
       950: '#450a0a',
-    },
-    gradient: {
-      brand: 'linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%)',
-      accent: 'linear-gradient(135deg, #d946ef 0%, #a21caf 100%)',
-      sunset: 'linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)',
-      ocean: 'linear-gradient(135deg, #0ea5e9 0%, #0c4a6e 100%)',
     },
   },
   fonts: {
@@ -176,49 +209,14 @@ const theme = extendTheme({
   },
   semanticTokens: {
     colors: {
-      'bg.canvas': {
-        default: '#FAF7F2',
-        _dark: '#1C1917',
-      },
-      'bg.surface': {
-        default: '#FFFFFF',
-        _dark: '#292524',
-      },
-      'bg.raised': {
-        default: '#F5F0E8',
-        _dark: '#44403C',
-      },
-      'text.primary': {
-        default: '#1C1917',
-        _dark: '#FAFAF9',
-      },
-      'text.muted': {
-        default: '#57534E',
-        _dark: '#D6D3D1',
-      },
-      'box.fg': {
-        default: '#8A5A1F',
-        _dark: '#D6A461',
-      },
-      'box.onSolid': {
-        default: '#FFFFFF',
-        _dark: '#1C1917',
-      },
-      'best.fg': {
-        default: '#A16207',
-        _dark: '#FACC15',
-      },
+      ...palette,
+      'box.fg': palette['action.bg'],
+      'best.fg': palette['action.bg'],
+      'box.onSolid': palette['action.fg'],
+      'focus.ring': '#6fd0c5',
       'discard.fg': {
         default: '#B91C1C',
         _dark: '#F87171',
-      },
-      'focus.ring': {
-        default: '#2563EB',
-        _dark: '#60A5FA',
-      },
-      'border.subtle': {
-        default: '#E7E0D6',
-        _dark: '#44403C',
       },
     },
   },
@@ -229,8 +227,8 @@ const theme = extendTheme({
         color: 'text.primary',
       },
       '*::selection': {
-        bg: 'brand.500',
-        color: 'white',
+        bg: 'action.bg',
+        color: 'action.fg',
       },
       '*:focus-visible': {
         outline: '3px solid var(--chakra-colors-focus-ring)',
@@ -246,10 +244,10 @@ const theme = extendTheme({
   shadows: {
     'card': '0 2px 8px rgba(0, 0, 0, 0.08)',
     'card-hover': '0 8px 24px rgba(0, 0, 0, 0.12)',
-    'glow': '0 0 20px rgba(14, 165, 233, 0.3)',
-    'glow-dark': '0 0 20px rgba(14, 165, 233, 0.5)',
+    'glow': '0 0 20px var(--chakra-colors-focus-ring)',
+    'glow-dark': '0 0 24px var(--chakra-colors-action-bg)',
     'inner': 'inset 0 2px 4px 0 rgba(0, 0, 0, 0.06)',
-    'outline': '0 0 0 3px rgba(14, 165, 233, 0.5)',
+    'outline': '0 0 0 3px var(--chakra-colors-focus-ring)',
     'sm': '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
     'md': '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
     'lg': '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
@@ -259,10 +257,10 @@ const theme = extendTheme({
     Button: {
       variants: {
         gradient: {
-          bg: 'linear-gradient(135deg, var(--chakra-colors-brand-500), var(--chakra-colors-brand-700))',
-          color: 'white',
+          bg: 'action.bg',
+          color: 'action.fg',
           _hover: {
-            bg: 'linear-gradient(135deg, var(--chakra-colors-brand-600), var(--chakra-colors-brand-800))',
+            bg: 'action.hover',
             transform: 'translateY(-1px)',
             boxShadow: 'glow',
           },
@@ -270,19 +268,47 @@ const theme = extendTheme({
             transform: 'translateY(0)',
           },
         },
-        outline: {
-          border: '2px solid',
-          borderColor: 'brand.500',
-          color: 'brand.500',
+        primary: {
+          bg: 'action.bg',
+          color: 'action.fg',
+          fontWeight: '700',
+          borderRadius: '10px',
           _hover: {
-            bg: 'brand.50',
+            bg: 'action.hover',
+            _disabled: { bg: 'action.bg' },
           },
-          _dark: {
-            _hover: {
-              bg: 'brand.900',
-            },
+          _active: { bg: 'action.hover' },
+        },
+        outline: ({ colorScheme }: { colorScheme?: string }) => {
+          const neutral = !colorScheme || NEUTRAL_SCHEMES.has(colorScheme);
+          return {
+            border: '1px solid',
+            borderColor: neutral ? 'border.control' : `${colorScheme}.400`,
+            bg: 'transparent',
+            color: neutral ? 'text.primary' : `${colorScheme}.300`,
+            _hover: { bg: 'bg.raised' },
+            _active: { bg: 'bg.raised' },
+          };
+        },
+        chip: {
+          borderRadius: 'full',
+          border: '2px solid',
+          borderColor: 'border.control',
+          bg: 'transparent',
+          color: 'text.primary',
+          _hover: { bg: 'bg.raised' },
+          '&[aria-pressed="true"]': {
+            bg: 'action.bg',
+            borderColor: 'action.bg',
+            color: 'action.fg',
+            fontWeight: '700',
+            _hover: { bg: 'action.hover', borderColor: 'action.hover' },
           },
         },
+      },
+      defaultProps: {
+        colorScheme: 'brand',
+        variant: 'outline',
       },
       baseStyle: {
         borderRadius: 'xl',
@@ -315,6 +341,11 @@ const theme = extendTheme({
           fontSize: 'lg',
           px: '6',
         },
+      },
+    },
+    Checkbox: {
+      defaultProps: {
+        colorScheme: 'brand',
       },
     },
     Input: {
@@ -421,8 +452,8 @@ const theme = extendTheme({
     Badge: {
       variants: {
         gradient: {
-          bg: 'linear-gradient(135deg, var(--chakra-colors-brand-500), var(--chakra-colors-brand-700))',
-          color: 'white',
+          bg: 'action.bg',
+          color: 'action.fg',
           fontWeight: '500',
         },
         subtle: {
@@ -452,6 +483,22 @@ const theme = extendTheme({
       baseStyle: {
         container: {
           borderRadius: 'xl',
+        },
+      },
+    },
+    Menu: {
+      baseStyle: {
+        list: {
+          '--menu-bg': 'var(--chakra-colors-bg-surface)',
+          bg: 'bg.surface',
+          borderColor: 'border.subtle',
+          _dark: { '--menu-bg': 'var(--chakra-colors-bg-surface)' },
+        },
+        item: {
+          bg: 'bg.surface',
+          color: 'text.primary',
+          _hover: { bg: 'bg.raised' },
+          _focus: { bg: 'bg.raised' },
         },
       },
     },

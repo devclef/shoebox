@@ -5,6 +5,12 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Shoebox</title>
+    <script>
+      // Shoebox is dark only: replace any saved 'light' mode before first paint.
+      try { localStorage.setItem('chakra-ui-color-mode', 'dark'); } catch (e) {}
+      document.documentElement.dataset.theme = 'dark';
+      document.documentElement.style.colorScheme = 'dark';
+    </script>
     <meta name="description" content="A digital shoebox for organizing and preserving your videos" />
   </head>
   <body>

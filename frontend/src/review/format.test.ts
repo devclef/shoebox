@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatDay, formatDuration, localToday } from './format';
+import {
+  formatBoxCounts,
+  formatDay,
+  formatDuration,
+  formatLongDay,
+  localToday,
+} from './format';
 
 describe('formatDuration', () => {
   it('formats hours and minutes', () => {
@@ -30,5 +36,39 @@ describe('localToday', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 0, 5, 23, 59));
     expect(localToday()).toBe('2026-01-05');
+  });
+});
+
+describe('formatLongDay', () => {
+  const now = new Date(2026, 11, 23, 12, 0);
+
+  it('leaves out the year in the current year', () => {
+    expect(formatLongDay('2026-12-19', now)).toBe('Saturday 19 December');
+  });
+  it('adds the year for another year', () => {
+    expect(formatLongDay('2025-12-20', now)).toBe('Saturday 20 December 2025');
+  });
+  it('parses as a local date with no off-by-one day', () => {
+    expect(formatLongDay('2026-01-01', now)).toBe('Thursday 1 January');
+    expect(formatLongDay('2026-03-01', now)).toBe('Sunday 1 March');
+  });
+  it('returns bad input unchanged', () => {
+    expect(formatLongDay('nope', now)).toBe('nope');
+  });
+});
+
+describe('formatBoxCounts', () => {
+  it('shows clips and best', () => {
+    expect(formatBoxCounts(38, 6)).toBe('38 clips · 6 best');
+  });
+  it('drops the best part when best is 0', () => {
+    expect(formatBoxCounts(1, 0)).toBe('1 clip');
+    expect(formatBoxCounts(5, 0)).toBe('5 clips');
+  });
+  it('uses the singular clip', () => {
+    expect(formatBoxCounts(1, 1)).toBe('1 clip · 1 best');
+  });
+  it('says no clips yet for 0 clips', () => {
+    expect(formatBoxCounts(0, 0)).toBe('no clips yet');
   });
 });
