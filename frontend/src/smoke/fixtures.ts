@@ -499,3 +499,35 @@ export function screenshotName(pagePath: string, width: number): string {
       .replace(/^-+|-+$/g, '') || 'home';
   return `${slug}-${width}.png`;
 }
+
+// ---- The owner's palette (issue #245) ------------------------------------
+
+/** `#1b1c1e` -> `rgb(27, 28, 30)`, the form a browser's computed style uses. */
+export function hexToRgb(hex: string): string {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) throw new Error(`not a 6-digit hex colour: ${hex}`);
+  const n = parseInt(match[1], 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}
+
+/** Palette hex values the smoke suite expects; fixtures.test.ts checks them against theme.ts. */
+export const PALETTE_HEX = {
+  canvas: '#1b1c1e',
+  text: '#e6e6e6',
+  actionBg: '#4fb3a9',
+  actionFg: '#0e1a19',
+} as const;
+
+/** The computed colours the browser must report for the palette. */
+export const PALETTE_RGB = {
+  canvas: hexToRgb(PALETTE_HEX.canvas),
+  text: hexToRgb(PALETTE_HEX.text),
+  actionBg: hexToRgb(PALETTE_HEX.actionBg),
+  actionFg: hexToRgb(PALETTE_HEX.actionFg),
+} as const;
+
+/** The header's nav links, in order (issue #245). */
+export const HEADER_NAV = ['Home', 'Boxes', 'Loose clips'] as const;
+
+/** aria-label of the header's gear menu button. */
+export const SETTINGS_MENU_LABEL = 'Settings and more';
