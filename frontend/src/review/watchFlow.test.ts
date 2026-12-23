@@ -3,7 +3,12 @@ import type { Clip, ClipState } from '../api/client';
 import { keyToAction } from './keymap';
 import {
   canRun,
+  carriedBoxes,
   clipLabel,
+  NO_CARRY,
+  nextCarry,
+  nextSavePayload,
+  toggleSelected,
   createSerialQueue,
   dayListParams,
   durationLabel,
@@ -191,5 +196,106 @@ describe('QA blocker regressions', () => {
     expect(notes[c.id]).toBe('server note');
     expect(puts).toHaveLength(2);
     expect(puts[1].state.note).toBe('server note');
+  });
+});
+
+describe('Box carry-over (#249)', () => {
+  const lake = { id: 'box-lake', name: 'Sample Lake Trip' };
+  const home = { id: 'box-home', name: 'Sample Home Clips' };
+  const dog = { id: 'box-dog', name: 'Sample Dog' };
+  const fakeClip = (over: Partial<Clip> = {}): Clip =>
+    ({
+      id: 'clip-0001',
+      filename: 'CLIP_0001.MP4',
+      description: '',
+      boxes: [],
+      is_best: false,
+      discarded_at: null,
+      reviewed_at: null,
+      ...over,
+    }) as Clip;
+
+  it('a not reviewed clip gets its default box plus the carried boxes', () => {
+    const clip = fakeClip({ boxes: [home] });
+    expect(carriedBoxes(clip, [lake.id])).toEqual([home.id, lake.id]);
+    expect(carriedBoxes(clip, [home.id, lake.id])).toEqual([home.id, lake.id]);
+  });
+
+  it('carrying never removes a box the clip already has', () => {
+    const clip = fakeClip({ boxes: [home, dog] });
+    expect(carriedBoxes(clip, NO_CARRY)).toEqual([home.id, dog.id]);
+    expect(carriedBoxes(clip, [lake.id])).toEqual([home.id, dog.id, lake.id]);
+  });
+
+  it('a reviewed clip shows only its saved boxes', () => {
+    const clip = fakeClip({ boxes: [dog], reviewed_at: '2026-06-01T10:00:00Z' });
+    expect(carriedBoxes(clip, [lake.id])).toEqual([dog.id]);
+  });
+
+  it('a preselected box can be toggled off, and the next clip does not get it', () => {
+    const clip = fakeClip();
+    const shown = carriedBoxes(clip, [lake.id, dog.id]);
+    const after = toggleSelected(shown, lake.id);
+    expect(after).toEqual([dog.id]);
+    expect(toggleSelected(after, lake.id)).toEqual([dog.id, lake.id]);
+    expect(nextCarry([lake.id, dog.id], { type: 'next', boxIds: after })).toEqual([dog.id]);
+  });
+
+  it('Best, Note and a box toggle keep the preselection', () => {
+    const carry = [lake.id];
+    const clip = fakeClip({ boxes: [home] });
+    const shown = carriedBoxes(clip, carry);
+    const bested = fakeClip({ boxes: [home], is_best: true, description: 'a note' });
+    expect(carriedBoxes(bested, carry)).toEqual(shown);
+    const toggled = toggleSelected(shown, dog.id);
+    expect(toggled).toEqual([home.id, lake.id, dog.id]);
+    expect(carry).toEqual([lake.id]);
+  });
+
+  it('Next after a kept clip carries its boxes; Throw out keeps the earlier carry', () => {
+    const kept = nextCarry(NO_CARRY, { type: 'next', boxIds: [lake.id] });
+    expect(kept).toEqual([lake.id]);
+    const afterThrow = nextCarry(kept, { type: 'throwOut' });
+    expect(afterThrow).toEqual([lake.id]);
+    expect(carriedBoxes(fakeClip({ id: 'clip-0003' }), afterThrow)).toEqual([lake.id]);
+  });
+
+  it('going back, jumping or opening another day carries nothing', () => {
+    const carry = [lake.id, dog.id];
+    for (const type of ['back', 'jump', 'newDay'] as const) {
+      const out = nextCarry(carry, { type });
+      expect(out).toEqual([]);
+      expect(carriedBoxes(fakeClip({ boxes: [home] }), out)).toEqual([home.id]);
+    }
+    expect(carry).toEqual([lake.id, dog.id]);
+  });
+
+  it('Next saves one state request and an undo snapshot of the clip as it was', () => {
+    const clip = fakeClip({ boxes: [home], is_best: true, description: 'old note' });
+    const shown = carriedBoxes(clip, [lake.id]);
+    const now = new Date('2026-06-01T12:00:00Z');
+    const save = nextSavePayload(clip, 2, shown, { [clip.id]: 'new note' }, now);
+    expect(save).toEqual({
+      videoId: 'clip-0001',
+      state: {
+        box_ids: [home.id, lake.id],
+        is_best: true,
+        note: 'new note',
+        discarded: false,
+        reviewed_at: '2026-06-01T12:00:00.000Z',
+      },
+      undo: {
+        videoId: 'clip-0001',
+        index: 2,
+        state: {
+          box_ids: [home.id],
+          is_best: true,
+          note: 'new note',
+          discarded: false,
+          reviewed_at: null,
+        },
+      },
+    });
+    expect(undoRequest([save.undo])?.state.reviewed_at).toBeNull();
   });
 });
