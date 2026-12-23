@@ -1,0 +1,302 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChakraProvider } from '@chakra-ui/react';
+import { MemoryRouter } from 'react-router-dom';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Clip, DayDetail, DaySummary, DaysResponse, Shoebox } from '../api/client';
+
+vi.mock('../api/client', () => ({
+  dayApi: { list: vi.fn(), get: vi.fn() },
+  shoeboxApi: { getShoeboxes: vi.fn(), createShoebox: vi.fn() },
+  videoApi: { list: vi.fn() },
+  settingsApi: { get: vi.fn() },
+}));
+
+import { dayApi, settingsApi, shoeboxApi, videoApi } from '../api/client';
+import { formatLongDay } from '../review/format';
+import HomePage from './HomePage';
+
+const mockedDays = vi.mocked(dayApi.list);
+const mockedDay = vi.mocked(dayApi.get);
+const mockedBoxes = vi.mocked(shoeboxApi.getShoeboxes);
+const mockedCreateBox = vi.mocked(shoeboxApi.createShoebox);
+const mockedVideos = vi.mocked(videoApi.list);
+const mockedSettings = vi.mocked(settingsApi.get);
+
+const STAMP = '2026-01-01T00:00:00Z';
+
+const day = (date: string, overrides: Partial<DaySummary> = {}): DaySummary => ({
+  date,
+  clip_count: 4,
+  unreviewed_count: 4,
+  reviewed_count: 0,
+  best_count: 0,
+  short_count: 0,
+  thrown_out_count: 0,
+  total_duration_ms: 40_000,
+  events: [],
+  has_note: false,
+  review_state: 'not_started',
+  ...overrides,
+});
+
+const clip = (id: string): Clip =>
+  ({
+    id,
+    file_name: `${id}.mp4`,
+    file_path: `/v/${id}.mp4`,
+    thumbnail_path: `/t/${id}.jpg`,
+    duration: 12,
+    boxes: [],
+    events: [],
+  }) as unknown as Clip;
+
+const detail = (summary: DaySummary, clips: Clip[]): DayDetail =>
+  ({ day: summary, note: null, clips, short_clips: [], thrown_out: [] }) as unknown as DayDetail;
+
+const box = (id: string, name: string): Shoebox => ({
+  id,
+  name,
+  created_at: STAMP,
+  updated_at: STAMP,
+  clip_count: 2,
+  best_count: 1,
+  total_duration_ms: 20_000,
+  newest_day: null,
+});
+
+const emptyOlder = { day_count: 0, clip_count: 0, days: [] };
+
+const response = (newDays: DaySummary[], older: DaysResponse['older'] = emptyOlder): DaysResponse => ({
+  today: '2026-12-23',
+  window_days: 14,
+  new: newDays,
+  older,
+  boxes: [],
+  best_years: [],
+});
+
+/** Gives every call a working answer; each test changes what it needs. */
+function mockAll(days: DaysResponse) {
+  mockedDays.mockResolvedValue(days);
+  mockedDay.mockImplementation(async (date: string) => detail(day(date), [clip(`c-${date}`)]));
+  mockedBoxes.mockResolvedValue([box('box-a', 'Fake Lake Box')]);
+  mockedVideos.mockResolvedValue([clip('best-1'), clip('best-2')]);
+  mockedSettings.mockResolvedValue({ short_clip_seconds: 3 });
+}
+
+function renderHome() {
+  const user = userEvent.setup();
+  render(
+    <ChakraProvider>
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    </ChakraProvider>,
+  );
+  return { user };
+}
+
+const year = new Date().getFullYear();
+const olderPile = { day_count: 1, clip_count: 2, days: [day(`${year}-01-05`, { clip_count: 2 })] };
+
+/** Wait for every optional section the mocks allow to load. */
+async function waitForSections() {
+  await screen.findByText('Fake Lake Box');
+  await screen.findByText(`Best of ${year}`);
+  await screen.findByText('Hiding clips shorter than 3 seconds · change');
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('HomePage', () => {
+  it('shows new days oldest first: the large card, then the grid', async () => {
+    const first = `${year}-03-01`;
+    const second = `${year}-03-02`;
+    const third = `${year}-03-03`;
+    mockAll(response([day(third), day(first), day(second)]));
+    renderHome();
+
+    expect(await screen.findByRole('heading', { name: 'New since last time' })).toBeTruthy();
+    const card = document.querySelector('[data-part="next-day"]') as HTMLElement;
+    expect(within(card).getByRole('heading', { name: formatLongDay(first) })).toBeTruthy();
+
+    const grid = document.querySelector('[data-part="new-days"]') as HTMLElement;
+    const links = within(grid).getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([`/watch/${second}`, `/watch/${third}`]);
+    await waitForSections();
+  });
+
+  it('skips a finished day for the large card', async () => {
+    const done = `${year}-04-01`;
+    const next = `${year}-04-02`;
+    mockAll(
+      response([
+        day(done, { unreviewed_count: 0, reviewed_count: 4, review_state: 'done' }),
+        day(next, { reviewed_count: 1, unreviewed_count: 3 }),
+      ]),
+    );
+    renderHome();
+
+    const card = (await screen.findByText(formatLongDay(next))).closest(
+      '[data-part="next-day"]',
+    ) as HTMLElement;
+    expect(card).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'Keep watching' }).getAttribute('href')).toBe(
+      `/watch/${next}`,
+    );
+    const grid = document.querySelector('[data-part="new-days"]') as HTMLElement;
+    expect(within(grid).getByRole('link').getAttribute('href')).toBe(`/watch/${done}`);
+    await waitForSections();
+  });
+
+  it('puts "+N" on the sixth thumbnail when a day has more clips', async () => {
+    const date = `${year}-05-01`;
+    mockAll(response([day(date, { clip_count: 8, unreviewed_count: 8 })]));
+    const clips = Array.from({ length: 8 }, (_, i) => clip(`t${i}`));
+    mockedDay.mockResolvedValue(detail(day(date), clips));
+    renderHome();
+
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-part="thumbnail"]')).toHaveLength(6),
+    );
+    const more = document.querySelectorAll('[data-part="more"]');
+    expect(more).toHaveLength(1);
+    expect(more[0].textContent).toBe('+3');
+    await waitForSections();
+  });
+
+  it('says only "26 clips" when there is one new day', async () => {
+    mockAll(response([day(`${year}-06-01`, { clip_count: 26, unreviewed_count: 26 })]));
+    renderHome();
+
+    expect(await screen.findByText('26 clips')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Start watching' })).toBeTruthy();
+    expect(document.querySelector('[data-part="new-days"]')).toBeNull();
+    await waitForSections();
+  });
+
+  it('says "You\'re caught up." with no new days and keeps the sections below', async () => {
+    mockAll(response([], olderPile));
+    renderHome();
+
+    expect(await screen.findByRole('heading', { name: "You're caught up." })).toBeTruthy();
+    expect(document.querySelector('[data-part="next-day"]')).toBeNull();
+    await waitForSections();
+    expect(screen.getByRole('heading', { name: 'Your boxes' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'The older pile' })).toBeTruthy();
+    expect(screen.getByText('2 clips on 1 day. Go through a day whenever you feel like it.')).toBeTruthy();
+    expect(mockedDay).not.toHaveBeenCalled();
+  });
+
+  it('leaves out the older pile when it is empty', async () => {
+    mockAll(response([day(`${year}-07-01`)]));
+    renderHome();
+
+    await waitForSections();
+    expect(screen.queryByRole('heading', { name: 'The older pile' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Pick a day' })).toBeNull();
+  });
+
+  it('opens and closes the older list with "Pick a day"', async () => {
+    mockAll(response([], olderPile));
+    const { user } = renderHome();
+
+    const button = await screen.findByRole('button', { name: 'Pick a day' });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById('older-pile')).toBeNull();
+
+    await user.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    const list = document.getElementById('older-pile') as HTMLElement;
+    expect(within(list).getByRole('link', { name: 'Watch' }).getAttribute('href')).toBe(
+      `/watch/${year}-01-05`,
+    );
+
+    await user.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById('older-pile')).toBeNull();
+    await waitForSections();
+  });
+
+  it('shows the new box card after "+ New box" creates one', async () => {
+    mockAll(response([]));
+    mockedCreateBox.mockResolvedValue(box('box-new', 'Test Winter Box'));
+    const { user } = renderHome();
+
+    await waitForSections();
+    await user.click(screen.getByRole('button', { name: '+ New box' }));
+    await user.type(screen.getByLabelText('Box name'), '  Test Winter Box ');
+    await user.click(screen.getByRole('button', { name: 'Create box' }));
+
+    expect(await screen.findByText('Test Winter Box')).toBeTruthy();
+    expect(mockedCreateBox).toHaveBeenCalledWith('Test Winter Box');
+    expect(screen.getByText('Fake Lake Box')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+ New box' })).toBeTruthy();
+  });
+
+  it('keeps the large card without thumbnails when dayApi.get fails', async () => {
+    const date = `${year}-08-01`;
+    mockAll(response([day(date)]));
+    mockedDay.mockRejectedValue(new Error('fake network error'));
+    renderHome();
+
+    expect(await screen.findByRole('heading', { name: formatLongDay(date) })).toBeTruthy();
+    await waitFor(() => expect(mockedDay).toHaveBeenCalledWith(date));
+    await waitForSections();
+    expect(screen.getByRole('link', { name: 'Start watching' })).toBeTruthy();
+    expect(document.querySelector('[data-part="thumbnails"]')).toBeNull();
+  });
+
+  it('hides only the boxes section when the boxes call fails', async () => {
+    mockAll(response([], olderPile));
+    mockedBoxes.mockRejectedValue(new Error('fake boxes error'));
+    renderHome();
+
+    expect(await screen.findByText(`Best of ${year}`)).toBeTruthy();
+    expect(await screen.findByText('Hiding clips shorter than 3 seconds · change')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'The older pile' })).toBeTruthy();
+    await waitFor(() => expect(mockedBoxes).toHaveBeenCalled());
+    expect(screen.queryByRole('heading', { name: 'Your boxes' })).toBeNull();
+  });
+
+  it('hides only Best of year when the best call fails', async () => {
+    mockAll(response([], olderPile));
+    mockedVideos.mockRejectedValue(new Error('fake best error'));
+    renderHome();
+
+    expect(await screen.findByText('Fake Lake Box')).toBeTruthy();
+    expect(await screen.findByText('Hiding clips shorter than 3 seconds · change')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'The older pile' })).toBeTruthy();
+    expect(mockedVideos).toHaveBeenCalledWith({ best: true, year, limit: 1000 });
+    expect(screen.queryByText(`Best of ${year}`)).toBeNull();
+  });
+
+  it('hides only the short-clip line when the settings call fails', async () => {
+    mockAll(response([], olderPile));
+    mockedSettings.mockRejectedValue(new Error('fake settings error'));
+    renderHome();
+
+    expect(await screen.findByText('Fake Lake Box')).toBeTruthy();
+    expect(await screen.findByText(`Best of ${year}`)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'The older pile' })).toBeTruthy();
+    await waitFor(() => expect(mockedSettings).toHaveBeenCalled());
+    expect(screen.queryByText(/short clips|shorter than/)).toBeNull();
+  });
+
+  it('says short clips are not hidden when the setting is 0', async () => {
+    mockAll(response([]));
+    mockedSettings.mockResolvedValue({ short_clip_seconds: 0 });
+    renderHome();
+
+    const line = await screen.findByRole('link', { name: 'Not hiding short clips · change' });
+    expect(line.getAttribute('href')).toBe('/system');
+  });
+});
