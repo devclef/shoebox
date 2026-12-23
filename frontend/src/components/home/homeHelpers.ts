@@ -2,6 +2,9 @@ import type { Clip, DaySummary, DaysResponse } from '../../api/client';
 
 export const MAX_THUMBNAILS = 6;
 
+/** Home side padding: space token 5 (20px) below lg, 12 (48px) at lg and wider. */
+export const HOME_SIDE_PADDING = { base: 5, lg: 12 } as const;
+
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** New days, oldest first. Does not change the input. */

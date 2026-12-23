@@ -561,6 +561,19 @@ export const MIN_MAIN_WIDTH_PX = 1200;
 export const VIEWPORTS = {
   desktop: { width: 1440, height: 900 },
   tablet: { width: 820, height: 1180 },
+  phone: { width: 390, height: 844 },
+} as const;
+
+/**
+ * Home's content Stack as the browser computes it (issue #275): 20px at the
+ * sides below the theme's lg breakpoint, 48px at lg and wider, with the same
+ * 40px top and 44px gap between sections at every width.
+ */
+export const HOME_LAYOUT_PX = {
+  sidePhone: '20px',
+  sideWide: '48px',
+  top: '40px',
+  sectionGap: 44,
 } as const;
 
 /** A visible button as the browser measured it. */

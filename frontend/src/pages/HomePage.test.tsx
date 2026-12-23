@@ -16,7 +16,9 @@ vi.mock('../api/client', () => ({
 }));
 
 import { dayApi, settingsApi, shoeboxApi, videoApi } from '../api/client';
+import { HOME_SIDE_PADDING } from '../components/home/homeHelpers';
 import { formatLongDay } from '../review/format';
+import theme from '../theme';
 import HomePage from './HomePage';
 
 const mockedDays = vi.mocked(dayApi.list);
@@ -389,6 +391,24 @@ describe('HomePage', () => {
     expect(screen.getByRole('heading', { name: 'The older pile' })).toBeTruthy();
     await waitFor(() => expect(mockedSettings).toHaveBeenCalled());
     expect(screen.queryByText(/short clips|shorter than/)).toBeNull();
+  });
+
+  it('uses 20px side padding below lg and 48px at lg', () => {
+    expect(HOME_SIDE_PADDING).toEqual({ base: 5, lg: 12 });
+    expect(theme.space[HOME_SIDE_PADDING.base]).toBe('1.25rem');
+    expect(theme.space[HOME_SIDE_PADDING.lg]).toBe('3rem');
+  });
+
+  it('keeps 40px top padding and 44px section spacing', async () => {
+    mockAll(response([], olderPile));
+    renderHome();
+
+    await waitForSections();
+    const page = document.querySelector('[data-part="home-page"]') as HTMLElement;
+    const style = getComputedStyle(page);
+    expect(style.paddingTop).toBe('40px');
+    // Chakra's Stack puts its spacing in the flex gap.
+    expect(style.getPropertyValue('gap')).toBe('44px');
   });
 
   it('says short clips are not hidden when the setting is 0', async () => {

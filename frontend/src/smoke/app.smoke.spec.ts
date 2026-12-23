@@ -22,6 +22,7 @@ import {
   HOME_DAY_MORE,
   HOME_DAY_MORE_NARROW,
   HOME_DAY_SUBTITLE,
+  HOME_LAYOUT_PX,
   MIN_MAIN_WIDTH_PX,
   MIN_WATCH_PLAYER_WIDTH_PX,
   PALETTE_RGB,
@@ -570,6 +571,56 @@ test('a filtered Box page shows its chip, group and clips, and plays the box', a
 
 // ---- Home sections (issue #246) -------------------------------------------
 
+/**
+ * Read Home's content Stack, the parent of the title section (issue #275):
+ * its computed padding, its CSS gap, and the measured space between the
+ * title section and the next one.
+ */
+async function homeLayout(page: Page) {
+  const title = page.locator('main section[aria-labelledby="home-title"]');
+  await expect(title).toBeVisible();
+  return title.evaluate((section) => {
+    const stack = section.parentElement as HTMLElement;
+    const style = getComputedStyle(stack);
+    const next = section.nextElementSibling as HTMLElement;
+    return {
+      paddingLeft: style.paddingLeft,
+      paddingRight: style.paddingRight,
+      paddingTop: style.paddingTop,
+      rowGap: style.rowGap,
+      sectionGap: Math.round(
+        next.getBoundingClientRect().top - section.getBoundingClientRect().bottom,
+      ),
+    };
+  });
+}
+
+function expectHomeLayout(layout: Awaited<ReturnType<typeof homeLayout>>, side: string) {
+  expect(layout.paddingLeft, 'Home padding-left').toBe(side);
+  expect(layout.paddingRight, 'Home padding-right').toBe(side);
+  expect(layout.paddingTop, 'Home padding-top').toBe(HOME_LAYOUT_PX.top);
+  expect(layout.rowGap, 'Home gap between sections').toBe(`${HOME_LAYOUT_PX.sectionGap}px`);
+  expect(layout.sectionGap, 'Home space below the title section').toBe(HOME_LAYOUT_PX.sectionGap);
+}
+
+test('home has 20px side padding at 390px wide', async ({ page }) => {
+  const check = await watchErrors(page);
+  const { width, height } = VIEWPORTS.phone;
+  await page.setViewportSize({ width, height });
+
+  await page.goto('/');
+  try {
+    await expect(page.locator('main [data-part="next-day"]')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your boxes' })).toBeVisible();
+    expectHomeLayout(await homeLayout(page), HOME_LAYOUT_PX.sidePhone);
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/home-sections', width), fullPage: true });
+  } finally {
+    check();
+  }
+});
+
 test('home shows its five sections at 1440x900', async ({ page }) => {
   const check = await watchErrors(page);
   const { width, height } = VIEWPORTS.desktop;
@@ -596,6 +647,9 @@ test('home shows its five sections at 1440x900', async ({ page }) => {
         name: `Hiding clips shorter than ${settings.short_clip_seconds} seconds · change`,
       }),
     ).toBeVisible();
+
+    // 1440px is above the theme's lg breakpoint, so the sides are 48px.
+    expectHomeLayout(await homeLayout(page), HOME_LAYOUT_PX.sideWide);
 
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: screenshotFile('/home-sections', width), fullPage: true });
