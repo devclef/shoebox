@@ -2,22 +2,30 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import theme from './theme';
+import { describe, expect, it, vi } from 'vitest';
+import theme, { darkOnlyColorModeManager } from './theme';
 
-const expectedColorTokens = {
-  'bg.canvas': { default: '#FAF7F2', _dark: '#1C1917' },
-  'bg.surface': { default: '#FFFFFF', _dark: '#292524' },
-  'bg.raised': { default: '#F5F0E8', _dark: '#44403C' },
-  'text.primary': { default: '#1C1917', _dark: '#FAFAF9' },
-  'text.muted': { default: '#57534E', _dark: '#D6D3D1' },
-  'box.fg': { default: '#8A5A1F', _dark: '#D6A461' },
-  'box.onSolid': { default: '#FFFFFF', _dark: '#1C1917' },
-  'best.fg': { default: '#A16207', _dark: '#FACC15' },
-  'discard.fg': { default: '#B91C1C', _dark: '#F87171' },
-  'focus.ring': { default: '#2563EB', _dark: '#60A5FA' },
-  'border.subtle': { default: '#E7E0D6', _dark: '#44403C' },
+/** The owner's palette table from issue #245. */
+const ticketTokens = {
+  'bg.canvas': '#1b1c1e',
+  'bg.surface': '#26282b',
+  'bg.raised': '#303236',
+  'box.lid': '#4a4d52',
+  'border.subtle': '#3a3d41',
+  'border.control': '#5a5d63',
+  'text.primary': '#e6e6e6',
+  'text.secondary': '#c2c5ca',
+  'text.muted': '#9a9da3',
+  'action.bg': '#4fb3a9',
+  'action.hover': '#6fd0c5',
+  'action.fg': '#0e1a19',
+  'best.bg': '#1f3b38',
 } as const;
+
+const indexHtml = readFileSync(
+  fileURLToPath(new URL('../index.html', import.meta.url)),
+  'utf8'
+);
 
 const focusRingStyles = {
   outline: '3px solid var(--chakra-colors-focus-ring)',
@@ -29,17 +37,22 @@ const mainSource = readFileSync(
   'utf8'
 );
 
-function semanticColors(): Record<string, { default: string; _dark: string }> {
-  return theme.semanticTokens.colors as Record<
-    string,
-    { default: string; _dark: string }
-  >;
+function semanticColors(): Record<string, unknown> {
+  return theme.semanticTokens.colors as Record<string, unknown>;
 }
+
+type Style = Record<string, unknown>;
 
 function buttonTheme() {
   return theme.components.Button as {
-    baseStyle: Record<string, unknown>;
+    baseStyle: Style;
     sizes: Record<string, Record<string, string>>;
+    defaultProps: Record<string, string>;
+    variants: {
+      primary: Style;
+      chip: Style;
+      outline: (props: { colorScheme?: string }) => Style;
+    };
   };
 }
 
@@ -129,13 +142,128 @@ describe('theme values Chakra 2 can read', () => {
   });
 });
 
-describe('D8.1 color tokens', () => {
-  it.each(Object.entries(expectedColorTokens))(
-    '%s has the specified light and dark values',
-    (token, values) => {
-      expect(semanticColors()[token]).toEqual(values);
+describe('owner palette tokens (#245)', () => {
+  it.each(Object.entries(ticketTokens))('%s is %s', (token, value) => {
+    expect(semanticColors()[token]).toBe(value);
+  });
+
+  it('points box.fg and best.fg at action.bg', () => {
+    expect(semanticColors()['box.fg']).toBe(ticketTokens['action.bg']);
+    expect(semanticColors()['best.fg']).toBe(ticketTokens['action.bg']);
+  });
+
+  it('points box.onSolid at action.fg', () => {
+    expect(semanticColors()['box.onSolid']).toBe(ticketTokens['action.fg']);
+  });
+
+  it('uses #6fd0c5 for focus.ring and keeps discard.fg', () => {
+    expect(semanticColors()['focus.ring']).toBe('#6fd0c5');
+    expect(semanticColors()).toHaveProperty('discard.fg');
+  });
+
+  it('centres the brand scale on the action teal', () => {
+    expect((theme.colors.brand as Record<string, string>)['500']).toBe(
+      '#4fb3a9'
+    );
+  });
+
+  it('makes brand the default colorScheme for Button and Checkbox', () => {
+    expect(buttonTheme().defaultProps.colorScheme).toBe('brand');
+    const checkbox = theme.components.Checkbox as {
+      defaultProps: Record<string, string>;
+    };
+    expect(checkbox.defaultProps.colorScheme).toBe('brand');
+  });
+});
+
+describe('Button variants (#245)', () => {
+  it('uses outline as the default variant', () => {
+    expect(buttonTheme().defaultProps.variant).toBe('outline');
+  });
+
+  it('styles primary with the action colours', () => {
+    expect(buttonTheme().variants.primary).toMatchObject({
+      bg: 'action.bg',
+      color: 'action.fg',
+      fontWeight: '700',
+      borderRadius: '10px',
+      _hover: { bg: 'action.hover' },
+    });
+  });
+
+  it('styles outline with a 1px border.control line', () => {
+    expect(buttonTheme().variants.outline({ colorScheme: 'brand' })).toMatchObject(
+      {
+        border: '1px solid',
+        borderColor: 'border.control',
+        bg: 'transparent',
+        color: 'text.primary',
+      }
+    );
+  });
+
+  it('keeps a red outline button visibly red', () => {
+    const red = buttonTheme().variants.outline({ colorScheme: 'red' });
+    expect(red.borderColor).toMatch(/^red\./);
+    expect(red.color).toMatch(/^red\./);
+  });
+
+  it('styles chip as a 2px pill that fills when aria-pressed is true', () => {
+    const chip = buttonTheme().variants.chip;
+    expect(chip).toMatchObject({
+      borderRadius: 'full',
+      border: '2px solid',
+      borderColor: 'border.control',
+      bg: 'transparent',
+    });
+    expect(chip['&[aria-pressed="true"]']).toMatchObject({
+      bg: 'action.bg',
+      color: 'action.fg',
+      fontWeight: '700',
+    });
+  });
+});
+
+describe('dark only (#245)', () => {
+  it('starts dark and ignores the system colour mode', () => {
+    expect(theme.config).toMatchObject({
+      initialColorMode: 'dark',
+      useSystemColorMode: false,
+    });
+  });
+
+  it('answers dark even when light is saved', () => {
+    const store = new Map<string, string>([['chakra-ui-color-mode', 'light']]);
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => store.set(key, value),
+      },
+    });
+    try {
+      expect(darkOnlyColorModeManager.get()).toBe('dark');
+      darkOnlyColorModeManager.set('light');
+      expect(store.get('chakra-ui-color-mode')).toBe('dark');
+    } finally {
+      vi.unstubAllGlobals();
     }
-  );
+  });
+
+  it('uses the dark-only manager and a dark ColorModeScript in main.tsx', () => {
+    expect(mainSource).toMatch(
+      /<ChakraProvider[^>]*colorModeManager=\{darkOnlyColorModeManager\}/
+    );
+    expect(mainSource).toMatch(/<ColorModeScript[^>]*initialColorMode="dark"/);
+    expect(mainSource).toMatch(/darkOnlyColorModeManager\.set\('dark'\)/);
+  });
+
+  it('resets the saved mode to dark in index.html before the app loads', () => {
+    const reset = indexHtml.indexOf(
+      "localStorage.setItem('chakra-ui-color-mode', 'dark')"
+    );
+    expect(reset).toBeGreaterThan(-1);
+    expect(reset).toBeLessThan(indexHtml.indexOf('/src/main.tsx'));
+  });
 });
 
 describe('D8.2 typography', () => {
