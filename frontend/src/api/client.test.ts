@@ -79,6 +79,14 @@ describe('videoApi.bestCount', () => {
     expect(get).toHaveBeenCalledWith('/videos/best-count', { params: { year: 2024 } });
   });
 
+  it('requests /videos/best-count?year=2026 and returns { year, count }', async () => {
+    get.mockResolvedValue({ data: { year: 2026, count: 1500 } });
+
+    await expect(videoApi.bestCount(2026)).resolves.toEqual({ year: 2026, count: 1500 });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith('/videos/best-count', { params: { year: 2026 } });
+  });
+
   it('does not call the clip list endpoint', async () => {
     get.mockResolvedValue({ data: { year: 2023, count: 0 } });
 

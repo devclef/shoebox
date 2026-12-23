@@ -30,6 +30,15 @@ describe('BestOfYearPanel', () => {
     ).toBeTruthy();
   });
 
+  it('renders a count of 1500 exactly', () => {
+    renderPanel(2034, 1500);
+
+    expect(screen.getByRole('heading', { name: 'Best of 2034' })).toBeTruthy();
+    expect(
+      screen.getByText('1500 clips marked best so far, from every box. This is the year-end film.'),
+    ).toBeTruthy();
+  });
+
   it.each([
     [0, '0 clips'],
     [1, '1 clip'],

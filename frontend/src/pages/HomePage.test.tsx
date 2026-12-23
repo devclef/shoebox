@@ -392,6 +392,9 @@ describe('HomePage', () => {
       '[data-part="best-of-year"]',
     ) as HTMLElement;
     expect(within(panel).getByText(/^1500 clips marked best so far/)).toBeTruthy();
+    expect(mockedBestCount).toHaveBeenCalledWith(year);
+    const bestListCalls = mockedVideos.mock.calls.filter(([params]) => params?.best === true);
+    expect(bestListCalls).toEqual([]);
   });
 
   it('shows 1234 for a year with more than 1000 best clips, without listing them', async () => {
