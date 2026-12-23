@@ -44,8 +44,24 @@ import {
   BEST_PATH,
   BEST_RESOLVE_SUMMARY,
   BEST_YEAR,
+  HOME_DAY,
+  HOME_DAY_MORE,
+  HOME_DAY_MORE_NARROW,
+  HOME_DAY_SHORT_CLIPS,
+  HOME_DAY_SUBTITLE,
+  HOME_DAY_VISIBLE_CLIPS,
+  homeDayDetail,
+  homeDaySummary,
   type WordmarkStyle,
 } from './fixtures';
+import {
+  MAX_THUMBNAILS,
+  hiddenCount,
+  nextDaySubtitle,
+  pickNextDay,
+  pickThumbnails,
+  sortOldestFirst,
+} from '../components/home/homeHelpers';
 import { palette } from '../theme';
 import { summaryText } from '../components/watch/AroundThisDay';
 import { dayClips } from '../components/watch/ThisDay';
@@ -88,6 +104,36 @@ describe('resolveFixture', () => {
     expect(video.id).toBe(VIDEO_ID);
     expect(video.shoeboxes).toContain(BOX_ID);
     expect(dayDetail.day.events[0].id).toBe(EVENT_ID);
+  });
+});
+
+describe("Home's next day with hidden short clips", () => {
+  it('is the large card day and answers its day route', () => {
+    expect(pickNextDay(sortOldestFirst(days.new))).toBe(homeDaySummary);
+    expect(resolveFixture('GET', `/api/days/${HOME_DAY}`)).toBe(homeDayDetail);
+    expect(homeDayDetail.day).toBe(homeDaySummary);
+  });
+
+  it('keeps the summary counts in step with the clip lists', () => {
+    expect(homeDayDetail.clips).toHaveLength(HOME_DAY_VISIBLE_CLIPS);
+    expect(homeDayDetail.short_clips).toHaveLength(HOME_DAY_SHORT_CLIPS);
+    expect(homeDayDetail.short_clips.every((c) => c.is_short)).toBe(true);
+    expect(homeDaySummary.short_count).toBe(homeDayDetail.short_clips.length);
+    expect(homeDaySummary.clip_count).toBe(
+      homeDayDetail.clips.length + homeDayDetail.short_clips.length,
+    );
+    const all = [...homeDayDetail.clips, ...homeDayDetail.short_clips];
+    expect(new Set(all.map((c) => c.id)).size).toBe(all.length);
+    expect(all.every((c) => c.local_date === HOME_DAY)).toBe(true);
+    // More visible clips than thumbnails, so the card shows a "+N".
+    expect(HOME_DAY_VISIBLE_CLIPS).toBeGreaterThan(MAX_THUMBNAILS);
+  });
+
+  it('matches the subtitle and "+N" texts the smoke case expects', () => {
+    expect(nextDaySubtitle(homeDaySummary, days.new)).toBe(HOME_DAY_SUBTITLE);
+    const thumbs = pickThumbnails(homeDayDetail.clips);
+    expect(`+${thumbs[thumbs.length - 1].more}`).toBe(HOME_DAY_MORE);
+    expect(`+${hiddenCount(homeDayDetail.clips.length, 3)}`).toBe(HOME_DAY_MORE_NARROW);
   });
 });
 

@@ -18,6 +18,10 @@ import {
   CAMP_DAY_CLIP_COUNT,
   CAMP_EVENT_SUMMARY_TEXT,
   HEADER_NAV,
+  HOME_DAY,
+  HOME_DAY_MORE,
+  HOME_DAY_MORE_NARROW,
+  HOME_DAY_SUBTITLE,
   MIN_MAIN_WIDTH_PX,
   MIN_WATCH_PLAYER_WIDTH_PX,
   PALETTE_RGB,
@@ -47,6 +51,7 @@ import {
   type MeasuredButton,
   type WordmarkStyle,
 } from './fixtures';
+import { MAX_THUMBNAILS } from '../components/home/homeHelpers';
 
 // Loads the built app in a real browser and fails on any console error or
 // uncaught page error, such as React error #527 (issue #224).
@@ -410,9 +415,9 @@ async function expectOwnerPalette(page: Page, shotName: string) {
 
   await page.goto('/');
   try {
-    // Home's day row shows the fixture's event name once the data loaded.
+    // Home's large card shows the next day's subtitle once the data loaded.
     await expect(page.getByText('New since last time', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText(dayDetail.day.events[0].name).first()).toBeVisible();
+    await expect(page.getByText(HOME_DAY_SUBTITLE, { exact: true })).toBeVisible();
     await page.waitForLoadState('networkidle');
 
     // The header: Home, Boxes and Loose clips, then the gear menu.
@@ -452,8 +457,11 @@ async function expectOwnerPalette(page: Page, shotName: string) {
       'wordmark colour (action.bg)',
     ).toBe(PALETTE_RGB.actionBg);
 
-    // Home's primary action is the solid "Watch" link on each day row.
-    const primary = await colorsOf(page, `main a[href="/watch/${WATCH_DAY}"]`);
+    // Home's primary action is the solid watch link on the large next-day card.
+    const primary = await colorsOf(
+      page,
+      `main [data-part="next-day"] a[href="/watch/${HOME_DAY}"]`,
+    );
     expect(primary.background, 'primary button background (action.bg)').toBe(PALETTE_RGB.actionBg);
     expect(primary.color, 'primary button text (action.fg)').toBe(PALETTE_RGB.actionFg);
 
@@ -591,6 +599,57 @@ test('home shows its five sections at 1440x900', async ({ page }) => {
 
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: screenshotFile('/home-sections', width), fullPage: true });
+  } finally {
+    check();
+  }
+});
+
+// ---- Home's next day with hidden short clips (issue #274) -----------------
+// The subtitle and the "+N" count only the visible clips, never the short ones.
+
+test('home counts only visible clips on the next-day card at 1440x900', async ({ page }) => {
+  const check = await watchErrors(page);
+  await page.setViewportSize(VIEWPORTS.desktop);
+
+  await page.goto('/');
+  try {
+    const card = page.locator('main [data-part="next-day"]');
+    await expect(card.getByText(HOME_DAY_SUBTITLE, { exact: true })).toBeVisible();
+    await expect(card.getByRole('link', { name: 'Start watching' })).toHaveAttribute(
+      'href',
+      `/watch/${HOME_DAY}`,
+    );
+
+    const thumbs = card.locator('[data-part="thumbnail"]');
+    await expect(thumbs).toHaveCount(MAX_THUMBNAILS);
+    await expect(thumbs.last().locator('[data-part="more"]')).toHaveText(HOME_DAY_MORE);
+    await expect(card.locator('[data-part="more"]')).toHaveCount(1);
+    await expect(card.locator('[data-part="more-narrow"]')).toBeHidden();
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/home-hidden-short', 1440), fullPage: true });
+  } finally {
+    check();
+  }
+});
+
+test('home counts only visible clips in the narrow "+N" at 820x1180', async ({ page }) => {
+  const check = await watchErrors(page);
+  await page.setViewportSize(VIEWPORTS.tablet);
+
+  await page.goto('/');
+  try {
+    const card = page.locator('main [data-part="next-day"]');
+    await expect(card.getByText(HOME_DAY_SUBTITLE, { exact: true })).toBeVisible();
+
+    const shownThumbs = card.locator('[data-part="thumbnail"]:visible');
+    await expect(shownThumbs).toHaveCount(3);
+    await expect(shownThumbs.last().locator('[data-part="more-narrow"]')).toHaveText(
+      HOME_DAY_MORE_NARROW,
+    );
+    await expect(card.locator('[data-part="more-narrow"]')).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
   } finally {
     check();
   }
