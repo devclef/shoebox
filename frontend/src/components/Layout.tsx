@@ -73,6 +73,14 @@ export const moreNavFooterItems: NavLinkData[] = [
   { to: '/thrown-out', icon: <FaBan />, label: 'Thrown out' },
 ];
 
+// CSS strings are not parsed for tokens, so use the theme's CSS variables.
+export const wordmarkGradient =
+  'linear-gradient(135deg, var(--chakra-colors-brand-500), var(--chakra-colors-brand-700))';
+// brand.500 (#0ea5e9) and brand.700 (#0369a1) at low alpha.
+export const scanBannerGradient =
+  'linear-gradient(135deg, rgba(14, 165, 233, 0.1), rgba(3, 105, 161, 0.1))';
+export const scanBannerBorder = 'rgba(14, 165, 233, 0.3)';
+
 const NavItem: React.FC<NavItemProps> = ({ to, icon, label, isActive, mobile = false, onClick, focusRing }) => {
   const bgColor = useColorModeValue('brand.50', 'brand.900');
   const textColor = useColorModeValue('brand.600', 'brand.400');
@@ -195,8 +203,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     as="h1"
                     size="lg"
                     letterSpacing="tight"
-                    bg="linear-gradient(135deg, brand.500, brand.700)"
-                    backgroundClip="text"
+                    bg={wordmarkGradient}
+                    bgClip="text"
                     textFillColor="transparent"
                   >
                     Shoebox
@@ -301,8 +309,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     as="h1"
                     size="lg"
                     letterSpacing="tight"
-                    bg="linear-gradient(135deg, brand.500, brand.700)"
-                    backgroundClip="text"
+                    bg={wordmarkGradient}
+                    bgClip="text"
                     textFillColor="transparent"
                   >
                     Shoebox
@@ -329,8 +337,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             status={scanStatus.missingCount > 0 && !scanStatus.inProgress ? 'warning' : 'info'}
             variant="subtle"
             borderRadius="xl"
-            bg={scanStatus.missingCount > 0 && !scanStatus.inProgress ? 'yellow.50' : 'linear-gradient(135deg, brand.500.1, brand.700.1)'}
-            borderColor={scanStatus.missingCount > 0 && !scanStatus.inProgress ? 'yellow.200' : 'brand.500.3'}
+            bg={scanStatus.missingCount > 0 && !scanStatus.inProgress ? 'yellow.50' : scanBannerGradient}
+            borderColor={scanStatus.missingCount > 0 && !scanStatus.inProgress ? 'yellow.200' : scanBannerBorder}
             mb={4}
           >
             <AlertIcon />
@@ -374,7 +382,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         </motion.div>
       )}
 
-      <Flex as="main" p={4} maxW="container.xl" margin="0 auto" flex="1">
+      <Flex as="main" direction="column" w="100%" p={4} maxW="container.xl" margin="0 auto" flex="1">
         {children}
       </Flex>
     </Flex>
