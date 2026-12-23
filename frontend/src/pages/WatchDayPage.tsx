@@ -283,6 +283,9 @@ const WatchDayPage: React.FC = () => {
   const [announcement, setAnnouncement] = useState<Announcement>({ text: '', seq: 0 });
   const [stripDays, setStripDays] = useState<StripDay[]>([]);
   const [stripAround, setStripAround] = useState<string | undefined>(undefined);
+  // Bumped after Best, Throw out and Undo so the strip reloads its Event totals.
+  const [stripRefresh, setStripRefresh] = useState(0);
+  const refreshStrip = () => setStripRefresh((n) => n + 1);
   const [dayEvents, setDayEvents] = useState<NamedRef[]>([]);
   const belowLg = useBelowLg();
   const say = useCallback(
@@ -437,7 +440,7 @@ const WatchDayPage: React.FC = () => {
   );
 
   const toggleBest = () =>
-    decide('save Best', 'Saved', (c) => videoApi.setBest(c.id, !c.is_best));
+    decide('save Best', 'Saved', (c) => videoApi.setBest(c.id, !c.is_best), refreshStrip);
 
   const toggleBoxById = (box: Shoebox) =>
     decide('save the Box', 'Saved', async (c) => {
@@ -482,9 +485,10 @@ const WatchDayPage: React.FC = () => {
   };
 
   const throwOut = () =>
-    void decide('throw out the clip', 'Thrown out', (c) => videoApi.discard(c.id), () =>
-      goTo(index + 1),
-    );
+    void decide('throw out the clip', 'Thrown out', (c) => videoApi.discard(c.id), () => {
+      refreshStrip();
+      goTo(index + 1);
+    });
 
   const undo = () => {
     if (undoStack.length === 0) return;
@@ -498,6 +502,7 @@ const WatchDayPage: React.FC = () => {
         notesRef.current = { ...notesRef.current, [restored.id]: entry.state.note ?? '' };
         setNotes((n) => ({ ...n, [restored.id]: entry.state.note ?? '' }));
         setUndoStack((s) => s.slice(0, -1));
+        refreshStrip();
         say('Undone');
         if (entry.index !== index || phase === 'end' || phase === 'short') {
           setPhase('watching');
@@ -602,7 +607,7 @@ const WatchDayPage: React.FC = () => {
     </Box>
   );
 
-  const strip = <AroundThisDay days={stripDays} around={stripAround ?? day} />;
+  const strip = <AroundThisDay days={stripDays} around={stripAround ?? day} refreshKey={stripRefresh} />;
 
   const header = (
     <WatchHeader

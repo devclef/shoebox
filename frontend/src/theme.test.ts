@@ -161,6 +161,10 @@ describe('owner palette tokens (#245)', () => {
     expect(semanticColors()).toHaveProperty('discard.fg');
   });
 
+  it('uses #6d7076 for bar.other (#248)', () => {
+    expect(semanticColors()['bar.other']).toBe('#6d7076');
+  });
+
   it('centres the brand scale on the action teal', () => {
     expect((theme.colors.brand as Record<string, string>)['500']).toBe(
       '#4fb3a9'
