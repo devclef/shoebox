@@ -16,6 +16,7 @@ import {
   resolveFixture,
   screenshotName,
   shoebox,
+  showsAppHeader,
   system,
   undersizedButtons,
   video,
@@ -227,5 +228,18 @@ describe('PALETTE_HEX and PALETTE_RGB', () => {
       actionBg: 'rgb(79, 179, 169)',
       actionFg: 'rgb(14, 26, 25)',
     });
+  });
+});
+
+describe('showsAppHeader', () => {
+  it('hides the app header on /watch and /watch/*', () => {
+    expect(showsAppHeader('/watch')).toBe(false);
+    expect(showsAppHeader(`/watch/${WATCH_DAY}`)).toBe(false);
+  });
+
+  it('shows it everywhere else', () => {
+    expect(showsAppHeader('/')).toBe(true);
+    expect(showsAppHeader('/boxes')).toBe(true);
+    expect(showsAppHeader('/watchlist')).toBe(true);
   });
 });

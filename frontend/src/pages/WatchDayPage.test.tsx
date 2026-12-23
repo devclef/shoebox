@@ -16,7 +16,8 @@ vi.mock('../api/client', () => ({
     setState: vi.fn(),
     restore: vi.fn(),
   },
-  dayApi: { get: vi.fn(), strip: vi.fn(), setNote: vi.fn() },
+  dayApi: { get: vi.fn(), strip: vi.fn(), setNote: vi.fn(), setEvents: vi.fn() },
+  eventSpanApi: { list: vi.fn() },
   shoeboxApi: {
     getShoeboxes: vi.fn(),
     addVideoToShoebox: vi.fn(),
@@ -39,8 +40,8 @@ vi.mock('../components/watch/ControlColumn', () => ({
   ),
 }));
 
-import { dayApi, shoeboxApi, videoApi } from '../api/client';
-import { localToday } from '../review/format';
+import { dayApi, eventSpanApi, shoeboxApi, videoApi } from '../api/client';
+import { formatLongDay, localToday } from '../review/format';
 import WatchDayPage from './WatchDayPage';
 
 const mk = (id: string, short = false): Clip =>
@@ -209,5 +210,163 @@ describe('WatchDayPage short clips phase', () => {
     expect(await screen.findByRole('heading', { name: 'Short clips' })).toBeTruthy();
     expect(screen.getByAltText('tinyLeft.mp4')).toBeTruthy();
     expect(screen.queryByAltText('tinyDone.mp4')).toBeNull();
+  });
+});
+
+const CAMP = { id: 'ev-camp', name: 'Fake Camp Week' };
+const BIRTHDAY = { id: 'ev-birthday', name: 'Test Birthday' };
+const span = (ref: { id: string; name: string }) => ({
+  ...ref,
+  first_day: '2026-01-01',
+  last_day: '2026-01-03',
+});
+
+const withEvents = (d: DayDetail, events: { id: string; name: string }[]): DayDetail => ({
+  ...d,
+  day: { ...d.day, events },
+});
+
+const pageHeader = () => document.querySelector('header') as HTMLElement;
+
+describe('WatchDayPage header', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
+    vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
+    vi.mocked(eventSpanApi.list).mockResolvedValue([span(CAMP), span(BIRTHDAY)]);
+  });
+  afterEach(() => cleanup());
+
+  it('shows the close link, the long day, + Event and the clip line', async () => {
+    const clip = { ...mk('CLIP_0001'), time_of_day: '14:05:30' } as Clip;
+    vi.mocked(dayApi.get).mockResolvedValue(detail([clip, mk('CLIP_0002')], []));
+    renderPage();
+    await screen.findByText('CLIP_0001.mp4');
+
+    const close = screen.getByRole('link', { name: 'Stop watching' });
+    expect(close.getAttribute('href')).toBe('/');
+    expect(pageHeader().contains(close)).toBe(true);
+    expect(screen.getByRole('heading', { level: 1, name: formatLongDay('2026-01-02') })).toBeTruthy();
+    const add = screen.getByRole('button', { name: 'Add Event' });
+    expect(add.textContent).toBe('+ Event');
+    expect(add.getAttribute('aria-haspopup')).toBe('menu');
+    expect(screen.getByText('Clip 1 of 2 · filmed 14:05')).toBeTruthy();
+  });
+
+  it('shows one pill per Event and no + Event when the day has Events', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(withEvents(detail([mk('CLIP_0001')], []), [CAMP, BIRTHDAY]));
+    renderPage();
+    await screen.findByText('CLIP_0001.mp4');
+
+    expect(screen.getByRole('button', { name: 'Fake Camp Week' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test Birthday' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add Event' })).toBeNull();
+  });
+
+  it('shows the header while loading', async () => {
+    vi.mocked(dayApi.get).mockReturnValue(new Promise(() => undefined));
+    renderPage();
+    expect(await screen.findByLabelText('Loading clips')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Stop watching' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: formatLongDay('2026-01-02') })).toBeTruthy();
+  });
+
+  it('shows the header when the day fails to load', async () => {
+    vi.mocked(dayApi.get).mockRejectedValue(new Error('offline'));
+    renderPage();
+    expect(await screen.findByText('Could not load the clips for 2026-01-02.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Stop watching' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add Event' })).toBeTruthy();
+  });
+
+  it('shows the header in the short clips phase', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(withEvents(detail([], [mk('CLIP_0003', true)]), [CAMP]));
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Short clips' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Stop watching' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Fake Camp Week' })).toBeTruthy();
+    expect(screen.queryByText(/^Clip \d+ of \d+ · filmed/)).toBeNull();
+  });
+
+  it('shows the header at the end of the day', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([], []));
+    renderPage();
+    expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Stop watching' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: formatLongDay('2026-01-02') })).toBeTruthy();
+  });
+});
+
+describe('WatchDayPage Event menu', () => {
+  // jsdom has no Element.scrollTo, which Chakra's menu calls when it opens.
+  const originalScrollTo = Element.prototype.scrollTo;
+  beforeEach(() => {
+    Element.prototype.scrollTo = () => undefined;
+  });
+  afterEach(() => {
+    Element.prototype.scrollTo = originalScrollTo;
+  });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
+    vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
+    vi.mocked(eventSpanApi.list).mockResolvedValue([span(CAMP), span(BIRTHDAY)]);
+  });
+  afterEach(() => cleanup());
+
+  it('lists the existing Events and saves the picked one', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001')], []));
+    vi.mocked(dayApi.setEvents).mockResolvedValue([span(CAMP)]);
+    const user = renderPage();
+    await screen.findByText('CLIP_0001.mp4');
+
+    await user.click(screen.getByRole('button', { name: 'Add Event' }));
+    const camp = await screen.findByRole('menuitemcheckbox', { name: 'Fake Camp Week' });
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Test Birthday' })).toBeTruthy();
+    expect(camp.getAttribute('aria-checked')).toBe('false');
+    await user.click(camp);
+
+    expect(dayApi.setEvents).toHaveBeenCalledWith('2026-01-02', ['ev-camp']);
+    expect(await screen.findByRole('button', { name: 'Fake Camp Week' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add Event' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('removes a chosen Event when it is picked again', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(withEvents(detail([mk('CLIP_0001')], []), [CAMP, BIRTHDAY]));
+    vi.mocked(dayApi.setEvents).mockResolvedValue([span(BIRTHDAY)]);
+    const user = renderPage();
+    await screen.findByText('CLIP_0001.mp4');
+
+    await user.click(screen.getByRole('button', { name: 'Fake Camp Week' }));
+    const camp = (await screen.findAllByRole('menuitemcheckbox', { name: 'Fake Camp Week' }))[0];
+    expect(camp.getAttribute('aria-checked')).toBe('true');
+    await user.click(camp);
+
+    expect(dayApi.setEvents).toHaveBeenCalledWith('2026-01-02', ['ev-birthday']);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Fake Camp Week' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Test Birthday' })).toBeTruthy();
+  });
+
+  it("shows the server's text when the save is refused with 409", async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001')], []));
+    const conflict = Object.assign(new Error('Request failed with status code 409'), {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: { error: { message: 'Fake Camp Week does not cover 2026-01-02', code: 409 } },
+      },
+    });
+    vi.mocked(dayApi.setEvents).mockRejectedValue(conflict);
+    const user = renderPage();
+    await screen.findByText('CLIP_0001.mp4');
+
+    await user.click(screen.getByRole('button', { name: 'Add Event' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Fake Camp Week' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Fake Camp Week does not cover 2026-01-02');
+    expect(screen.getByRole('button', { name: 'Add Event' })).toBeTruthy();
   });
 });
