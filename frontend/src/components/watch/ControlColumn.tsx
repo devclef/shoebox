@@ -138,7 +138,12 @@ export const ControlColumn = forwardRef<HTMLTextAreaElement, ControlColumnProps>
           <Heading as="h2" fontSize="20px" fontWeight="700" mb={3}>
             Whose box?
           </Heading>
-          <Stack spacing="8px" maxH="420px" overflowY="auto" data-testid="box-slot-list">
+          <Stack
+            spacing="8px"
+            maxH={{ base: '420px', lg: 'clamp(180px, calc(100vh - 560px), 420px)' }}
+            overflowY="auto"
+            data-testid="box-slot-list"
+          >
             {p.slots.slice(0, 9).map((box, i) => {
               const on = inBox.has(box.id);
               const countId = `box-slot-count-${box.id}`;

@@ -313,7 +313,16 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         </motion.div>
       )}
 
-      <Flex as="main" direction="column" w="100%" p={4} maxW="container.xl" margin="0 auto" flex="1">
+      <Flex
+        as="main"
+        direction="column"
+        w="100%"
+        p={showHeader ? 4 : 0}
+        maxW={showHeader ? 'container.xl' : 'none'}
+        margin="0 auto"
+        flex="1"
+        data-width={showHeader ? undefined : 'full'}
+      >
         {children}
       </Flex>
     </Flex>

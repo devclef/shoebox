@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChakraProvider } from '@chakra-ui/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Clip, DayDetail } from '../api/client';
+import type { Clip, DayDetail, Shoebox } from '../api/client';
+import type { ControlColumnProps } from '../components/watch/ControlColumn';
 
 vi.mock('../api/client', () => ({
   videoApi: {
@@ -30,19 +31,30 @@ vi.mock('../api/client', () => ({
 vi.mock('../components/watch/VideoPlayer', () => ({
   VideoPlayer: ({ fileName }: { fileName: string }) => <p data-testid="player">{fileName}</p>,
 }));
-vi.mock('../components/watch/AroundThisDay', () => ({ AroundThisDay: () => null }));
-vi.mock('../components/watch/ControlColumn', () => ({
-  ControlColumn: ({ onNext, position, total }: { onNext: () => void; position: number; total: number }) => (
-    <div>
-      <span>{`Clip ${position} of ${total}`}</span>
-      <button onClick={onNext}>Next clip</button>
-    </div>
-  ),
+vi.mock('../components/watch/AroundThisDay', () => ({
+  AroundThisDay: () => <div data-testid="around-this-day" />,
 }));
+// Most tests use a small stand-in; `controls.real` switches to the real column.
+const controls = vi.hoisted(() => ({ real: false }));
+vi.mock('../components/watch/ControlColumn', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../components/watch/ControlColumn')>();
+  const { forwardRef } = await import('react');
+  const ControlColumn = forwardRef<HTMLTextAreaElement, ControlColumnProps>((props, ref) =>
+    controls.real ? (
+      <actual.ControlColumn ref={ref} {...props} />
+    ) : (
+      <div data-testid="controls">
+        <span>{`Clip ${props.position} of ${props.total}`}</span>
+        <button onClick={props.onNext}>Next clip</button>
+      </div>
+    ),
+  );
+  return { ...actual, ControlColumn };
+});
 
 import { dayApi, eventSpanApi, shoeboxApi, videoApi } from '../api/client';
 import { formatLongDay, localToday } from '../review/format';
-import WatchDayPage from './WatchDayPage';
+import WatchDayPage, { SHORTCUT_LINE } from './WatchDayPage';
 
 const mk = (id: string, short = false): Clip =>
   ({
@@ -368,5 +380,257 @@ describe('WatchDayPage Event menu', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('Fake Camp Week does not cover 2026-01-02');
     expect(screen.getByRole('button', { name: 'Add Event' })).toBeTruthy();
+  });
+});
+
+const LAKE = {
+  id: 'box-lake',
+  name: 'Sample Lake Trip',
+  clip_count: 0,
+  best_count: 0,
+} as unknown as Shoebox;
+
+const follows = (a: Node, b: Node) =>
+  (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+/** The page's own live region; a failure toast adds a later status of its own. */
+const liveRegion = () => screen.getAllByRole('status')[0];
+const statusText = () => liveRegion().textContent;
+
+/** Wait until the player shows this file (the real column also shows the name). */
+const onClip = (fileName: string) =>
+  waitFor(() => expect(screen.getByTestId('player').textContent).toBe(fileName));
+
+describe('WatchDayPage main area', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    controls.real = false;
+    vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
+    vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
+    vi.mocked(videoApi.markReviewed).mockImplementation(async (id: string) => ({
+      ...mk(id),
+      reviewed_at: '2026-01-02T10:00:00Z',
+    }));
+  });
+  afterEach(() => {
+    controls.real = false;
+    cleanup();
+  });
+
+  it('puts the player first, then the controls, then the day panel and the shortcut line', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001'), mk('CLIP_0002')], []));
+    renderPage();
+    await screen.findByText('CLIP_0001.mp4');
+
+    const player = screen.getByRole('region', { name: 'Player' });
+    const column = screen.getByTestId('controls');
+    const panel = screen.getByRole('region', { name: 'This day' });
+    const line = screen.getByText(SHORTCUT_LINE);
+
+    expect(player.contains(screen.getByTestId('player'))).toBe(true);
+    expect(follows(player, column)).toBe(true);
+    expect(follows(column, panel)).toBe(true);
+    expect(follows(panel, line)).toBe(true);
+    expect(follows(pageHeader(), player)).toBe(true);
+  });
+
+  it('holds the day strip and then the thumbnails in the panel, not above the player', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001'), mk('CLIP_0002')], []));
+    renderPage();
+    await screen.findByText('CLIP_0001.mp4');
+
+    const panel = screen.getByRole('region', { name: 'This day' });
+    const strip = screen.getByTestId('around-this-day');
+    const thumbs = screen.getByRole('list', { name: 'Clips this day' });
+    expect(panel.contains(strip)).toBe(true);
+    expect(panel.contains(thumbs)).toBe(true);
+    expect(follows(strip, thumbs)).toBe(true);
+    expect(screen.getAllByTestId('around-this-day')).toHaveLength(1);
+    expect(follows(screen.getByTestId('player'), strip)).toBe(true);
+  });
+
+  it('shows the shortcut line word for word', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001')], []));
+    renderPage();
+    await screen.findByText('CLIP_0001.mp4');
+    expect(
+      screen.getByText(
+        'Space to pause · arrow keys for previous and next · F for best · 1 to 9 to put in a box · N to write a note · X to throw out · U to undo · ? for all',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('shows no debug block of clip facts with the real controls', async () => {
+    controls.real = true;
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001')], []));
+    renderPage();
+    await onClip('CLIP_0001.mp4');
+
+    expect(screen.getByRole('button', { name: 'Next clip' })).toBeTruthy();
+    for (const old of [/^Events: /, /^Boxes: /, /^Best: (yes|no)$/, /^Note: /, /^10:00 · /]) {
+      expect(screen.queryByText(old)).toBeNull();
+    }
+  });
+
+  it('has no sticky bar when the screen is lg or wider', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001')], []));
+    renderPage();
+    await onClip('CLIP_0001.mp4');
+    expect(screen.queryByRole('toolbar', { name: 'Quick actions' })).toBeNull();
+  });
+});
+
+describe('WatchDayPage sticky bar below lg', () => {
+  const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+  beforeEach(() => {
+    vi.resetAllMocks();
+    controls.real = false;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes('max-width'),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }),
+    });
+    vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
+    vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
+    vi.mocked(videoApi.markReviewed).mockImplementation(async (id: string) => ({
+      ...mk(id),
+      reviewed_at: '2026-01-02T10:00:00Z',
+    }));
+  });
+  afterEach(() => {
+    if (original) Object.defineProperty(window, 'matchMedia', original);
+    else delete (window as { matchMedia?: unknown }).matchMedia;
+    cleanup();
+  });
+
+  it('shows Best, Throw out and Next clip in a bar that works', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001'), mk('CLIP_0002')], []));
+    vi.mocked(videoApi.setBest).mockImplementation(async (id: string, best: boolean) => ({
+      ...mk(id),
+      is_best: best,
+    }));
+    const user = renderPage();
+    await onClip('CLIP_0001.mp4');
+
+    const bar = within(screen.getByRole('toolbar', { name: 'Quick actions' }));
+    expect(bar.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Best',
+      'Throw out',
+      'Next clip',
+    ]);
+
+    await user.click(bar.getByRole('button', { name: 'Best' }));
+    expect(videoApi.setBest).toHaveBeenCalledWith('CLIP_0001', true);
+    await waitFor(() =>
+      expect(bar.getByRole('button', { name: 'Best' }).getAttribute('aria-pressed')).toBe('true'),
+    );
+
+    await user.click(bar.getByRole('button', { name: 'Next clip' }));
+    await onClip('CLIP_0002.mp4');
+    expect(videoApi.markReviewed).toHaveBeenCalledWith('CLIP_0001');
+  });
+});
+
+describe('WatchDayPage keyboard-only review', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    controls.real = true;
+    vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([LAKE]);
+    vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
+    vi.mocked(videoApi.markReviewed).mockImplementation(async (id: string) => ({
+      ...mk(id),
+      reviewed_at: '2026-01-02T10:00:00Z',
+    }));
+    vi.mocked(videoApi.setBest).mockImplementation(async (id: string, best: boolean) => ({
+      ...mk(id),
+      is_best: best,
+    }));
+    vi.mocked(videoApi.discard).mockImplementation(async (id: string) => ({
+      ...mk(id),
+      discarded_at: '2026-01-02T10:00:00Z',
+    }));
+    vi.mocked(videoApi.setState).mockImplementation(async (id: string, state) => ({
+      ...mk(id),
+      note: state.note,
+    }) as unknown as Clip);
+    vi.mocked(shoeboxApi.addVideoToShoebox).mockResolvedValue(undefined as never);
+    vi.mocked(videoApi.list).mockResolvedValue([
+      { ...mk('CLIP_0001'), boxes: [{ id: LAKE.id, name: LAKE.name }] } as unknown as Clip,
+    ]);
+  });
+  afterEach(() => {
+    controls.real = false;
+    cleanup();
+  });
+
+  it('reviews a whole day with keys only and announces each step', async () => {
+    const day = detail([mk('CLIP_0001'), mk('CLIP_0002'), mk('CLIP_0003')], []);
+    vi.mocked(dayApi.get).mockResolvedValue(day);
+    const user = renderPage();
+    await onClip('CLIP_0001.mp4');
+
+    // F marks Best.
+    await user.keyboard('f');
+    expect(videoApi.setBest).toHaveBeenCalledWith('CLIP_0001', true);
+    await waitFor(() => expect(statusText()).toBe('Saved'));
+
+    // 1 puts the clip in the first Box.
+    await user.keyboard('1');
+    expect(shoeboxApi.addVideoToShoebox).toHaveBeenCalledWith(LAKE.id, 'CLIP_0001');
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: `1 ${LAKE.name}` }).getAttribute('aria-pressed'),
+      ).toBe('true'),
+    );
+
+    // Right arrow keeps it and moves on.
+    await user.keyboard('{ArrowRight}');
+    await onClip('CLIP_0002.mp4');
+    expect(videoApi.markReviewed).toHaveBeenCalledWith('CLIP_0001');
+
+    // N opens the note; Esc saves it and gives the keys back.
+    await user.keyboard('n');
+    const note = screen.getByLabelText('Write on the back');
+    expect(document.activeElement).toBe(note);
+    await user.keyboard('Fake note{Escape}');
+    expect(document.activeElement).not.toBe(note);
+    await waitFor(() =>
+      expect(videoApi.setState).toHaveBeenCalledWith(
+        'CLIP_0002',
+        expect.objectContaining({ note: 'Fake note' }),
+      ),
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next clip' })).toHaveProperty('disabled', false));
+
+    // X throws it out and moves on.
+    await user.keyboard('x');
+    await onClip('CLIP_0003.mp4');
+    expect(videoApi.discard).toHaveBeenCalledWith('CLIP_0002');
+    await waitFor(() => expect(statusText()).toBe('Thrown out'));
+
+    // The last key ends the day.
+    await user.keyboard('{ArrowRight}');
+    expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
+    expect(videoApi.markReviewed).toHaveBeenCalledWith('CLIP_0003');
+  });
+
+  it('announces a failed save in the live region and keeps the clip', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('CLIP_0001'), mk('CLIP_0002')], []));
+    vi.mocked(videoApi.discard).mockRejectedValue(new Error('offline'));
+    const user = renderPage();
+    await onClip('CLIP_0001.mp4');
+
+    const live = liveRegion();
+    expect(live.getAttribute('aria-live')).toBe('polite');
+    await user.keyboard('x');
+    await waitFor(() =>
+      expect(statusText()).toBe('Could not throw out the clip. The clip is still here.'),
+    );
+    expect(screen.getByTestId('player').textContent).toBe('CLIP_0001.mp4');
   });
 });

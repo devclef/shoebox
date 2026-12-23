@@ -12,7 +12,6 @@ import {
   MenuItem,
   MenuItemOption,
   MenuList,
-  SimpleGrid,
   Spinner,
   Text,
   useToast,
@@ -231,6 +230,33 @@ export const WatchHeader: React.FC<WatchHeaderProps> = ({
   );
 };
 
+/** The one-line shortcut hint under the context panel. */
+export const SHORTCUT_LINE =
+  'Space to pause · arrow keys for previous and next · F for best · 1 to 9 to put in a box · N to write a note · X to throw out · U to undo · ? for all';
+
+/** Narrower than the theme's lg breakpoint (1024px). */
+export const BELOW_LG_QUERY = '(max-width: 1023.98px)';
+
+/** True below lg; false where matchMedia is missing. */
+const belowLgQuery = (): MediaQueryList | null =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(BELOW_LG_QUERY)
+    : null;
+
+export function useBelowLg(): boolean {
+  const query = belowLgQuery;
+  const [below, setBelow] = useState(() => query()?.matches ?? false);
+  useEffect(() => {
+    const mql = query();
+    if (!mql) return;
+    setBelow(mql.matches);
+    const onChange = (e: MediaQueryListEvent) => setBelow(e.matches);
+    mql.addEventListener?.('change', onChange);
+    return () => mql.removeEventListener?.('change', onChange);
+  }, []);
+  return below;
+}
+
 /** Load the 14-day strip centred on the route day. */
 export function loadAroundStrip(
   day: string,
@@ -258,6 +284,7 @@ const WatchDayPage: React.FC = () => {
   const [stripDays, setStripDays] = useState<StripDay[]>([]);
   const [stripAround, setStripAround] = useState<string | undefined>(undefined);
   const [dayEvents, setDayEvents] = useState<NamedRef[]>([]);
+  const belowLg = useBelowLg();
   const say = useCallback(
     (text: string) => setAnnouncement((a) => nextAnnouncement(a, text)),
     [],
@@ -683,25 +710,31 @@ const WatchDayPage: React.FC = () => {
   return (
     <>
     {header}
-    <Box p={4}>
+    <Box
+      display="grid"
+      w="full"
+      px="32px"
+      pb={belowLg ? '96px' : '24px'}
+      gap="28px"
+      gridTemplateColumns={{ base: 'minmax(0, 1fr)', lg: 'minmax(0, 2fr) minmax(320px, 1fr)' }}
+      gridTemplateRows={{ base: 'auto', lg: 'auto 1fr' }}
+      gridTemplateAreas={{
+        base: '"player" "controls" "context"',
+        lg: '"player controls" "context controls"',
+      }}
+      alignItems="start"
+    >
       {status}
-      {strip}
-      <ThisDay
-        clips={clips}
-        currentClipId={clip.id}
-        reviewedIds={reviewedIds}
-        onSelect={selectClip}
-      />
-      <SimpleGrid columns={{ base: 1, lg: 3 }} spacing={4}>
-        <Box gridColumn={{ lg: 'span 2' }}>
-          <VideoPlayer
-            ref={playerRef}
-            videoId={clip.id}
-            fileName={clip.file_name}
-            poster={clip.thumbnail_path}
-            onEnded={() => undefined}
-          />
-        </Box>
+      <Box as="section" aria-label="Player" gridArea="player" minW={0}>
+        <VideoPlayer
+          ref={playerRef}
+          videoId={clip.id}
+          fileName={clip.file_name}
+          poster={clip.thumbnail_path}
+          onEnded={() => undefined}
+        />
+      </Box>
+      <Box gridArea="controls" minW={0}>
         <ControlColumn
           ref={noteRef}
           position={index + 1}
@@ -740,8 +773,64 @@ const WatchDayPage: React.FC = () => {
           onUndo={undo}
           onToggleHelp={() => setHelpOpen((o) => !o)}
         />
-      </SimpleGrid>
+      </Box>
+      <Box gridArea="context" minW={0}>
+        <Box
+          as="section"
+          aria-label="This day"
+          bg="bg.surface"
+          border="1px solid"
+          borderColor="border.subtle"
+          borderRadius="10px"
+          p="16px 18px"
+        >
+          {strip}
+          <ThisDay
+            clips={clips}
+            currentClipId={clip.id}
+            reviewedIds={reviewedIds}
+            onSelect={selectClip}
+          />
+        </Box>
+        <Text mt="12px" fontSize="13px" color="text.muted">
+          {SHORTCUT_LINE}
+        </Text>
+      </Box>
     </Box>
+    {belowLg && (
+      <Flex
+        role="toolbar"
+        aria-label="Quick actions"
+        position="fixed"
+        bottom={0}
+        left={0}
+        right={0}
+        zIndex="sticky"
+        gap="12px"
+        px="16px"
+        py="12px"
+        bg="bg.surface"
+        borderTop="1px solid"
+        borderColor="border.subtle"
+      >
+        <Button
+          flex="1"
+          minH="52px"
+          variant="outline"
+          aria-pressed={clip.is_best}
+          isDisabled={saving}
+          onClick={() => void toggleBest()}
+        >
+          Best
+        </Button>
+        <Button flex="1" minH="52px" variant="outline" isDisabled={saving} onClick={throwOut}>
+          Throw out
+        </Button>
+        <Button flex="2" minH="52px" variant="primary" isDisabled={saving} onClick={keepAndNext}>
+          Next clip
+        </Button>
+      </Flex>
+    )}
     </>
   );
 };

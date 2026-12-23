@@ -137,12 +137,14 @@ describe('Layout header on watch pages', () => {
     expect(html).not.toContain('aria-label="Open menu"');
     expect(html).not.toContain(GEAR);
     expect(html).toContain('<main');
+    expect(html).toContain('data-width="full"');
   });
 
   it.each(['/', '/boxes', '/loose', '/watchlist', '/system'])('shows the app header on %s', (path) => {
     const html = render(path);
     expect(html).toContain('<header');
     expect(html).toContain('>Shoebox</h1>');
+    expect(html).not.toContain('data-width="full"');
   });
 
   it('matches only /watch and its sub-paths', () => {
