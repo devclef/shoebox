@@ -214,6 +214,8 @@ const theme = extendTheme({
       'best.fg': palette['action.bg'],
       'box.onSolid': palette['action.fg'],
       'focus.ring': '#6fd0c5',
+      /** Around this day bars for days outside the current Event (#248). */
+      'bar.other': '#6d7076',
       'discard.fg': {
         default: '#B91C1C',
         _dark: '#F87171',
