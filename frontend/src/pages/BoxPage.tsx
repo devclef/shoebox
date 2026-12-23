@@ -1,17 +1,16 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Link as RouterLink, useParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   AlertDescription,
   AlertIcon,
   Box,
   Button,
+  Checkbox,
   Flex,
+  Grid,
   Heading,
   HStack,
-  IconButton,
-  Image,
-  Link,
   Spinner,
   Text,
   Textarea,
@@ -19,10 +18,23 @@ import {
   useToast,
 } from '@chakra-ui/react';
 import axios from 'axios';
-import { FaEdit, FaRegStar, FaStar, FaTimes } from 'react-icons/fa';
-import { Clip, Shoebox, shoeboxApi, videoApi } from '../api/client';
+import { Clip, EventSpan, Shoebox, eventSpanApi, shoeboxApi, videoApi } from '../api/client';
 import SendToResolvePanel from '../components/SendToResolvePanel';
-import { formatDuration, groupByDayOldest } from './boxHelpers';
+import BoxClipCard from '../components/BoxClipCard';
+import BoxPlayerDialog from '../components/BoxPlayerDialog';
+import {
+  BoxFilter,
+  EVERYTHING,
+  buildShowOptions,
+  exportFilterFor,
+  filterClips,
+  formatClipCount,
+  formatGroupHeading,
+  groupClips,
+  parseBoxFilter,
+  serializeBoxFilter,
+  showOptionKey,
+} from './boxHelpers';
 
 export const BOX_CLIPS_PAGE = 100;
 
@@ -42,6 +54,16 @@ export async function fetchAllBoxClips(boxId: string): Promise<Clip[]> {
     offset += BOX_CLIPS_PAGE;
   }
   return all;
+}
+
+/** Event spans give group headings their real day range. Missing spans are fine. */
+async function fetchSpans(): Promise<EventSpan[]> {
+  try {
+    const spans = await eventSpanApi.list();
+    return Array.isArray(spans) ? spans : [];
+  } catch {
+    return [];
+  }
 }
 
 function errorMessage(err: unknown): string {
@@ -65,15 +87,19 @@ const BoxPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const boxId = id ?? '';
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filter = useMemo(() => parseBoxFilter(searchParams), [searchParams]);
 
   const [shoebox, setShoebox] = useState<Shoebox | null>(null);
   const [clips, setClips] = useState<Clip[]>([]);
+  const [spans, setSpans] = useState<EventSpan[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [playing, setPlaying] = useState(false);
 
   const load = useCallback(async () => {
     if (!boxId) {
@@ -85,12 +111,14 @@ const BoxPage: React.FC = () => {
     setError(null);
     setNotFound(false);
     try {
-      const [box, boxClips] = await Promise.all([
+      const [box, boxClips, eventSpans] = await Promise.all([
         shoeboxApi.getShoebox(boxId),
         fetchAllBoxClips(boxId),
+        fetchSpans(),
       ]);
       setShoebox(box);
       setClips(boxClips);
+      setSpans(eventSpans);
     } catch (err) {
       const status = axios.isAxiosError(err) ? err.response?.status : undefined;
       if (status === 404) {
@@ -115,6 +143,8 @@ const BoxPage: React.FC = () => {
     void load();
   }, [load]);
 
+  const setFilter = (next: BoxFilter) => setSearchParams(serializeBoxFilter(next));
+
   const setBusy = (clipId: string, busy: boolean) => {
     setBusyIds((prev) => {
       const next = { ...prev };
@@ -128,9 +158,7 @@ const BoxPage: React.FC = () => {
     setBusy(clip.id, true);
     try {
       const updated = await videoApi.setBest(clip.id, !clip.is_best);
-      setClips((prev) =>
-        prev.map((c) => (c.id === clip.id ? { ...c, ...updated } : c))
-      );
+      setClips((prev) => prev.map((c) => (c.id === clip.id ? { ...c, ...updated } : c)));
     } catch (err) {
       toast({
         title: 'Could not update Best',
@@ -162,8 +190,8 @@ const BoxPage: React.FC = () => {
         prev.map((c) =>
           c.id === clip.id
             ? { ...c, description: updated.description, title: updated.title ?? c.title }
-            : c
-        )
+            : c,
+        ),
       );
       setEditingId(null);
       setNoteDraft('');
@@ -198,6 +226,13 @@ const BoxPage: React.FC = () => {
     }
   };
 
+  const showOptions = useMemo(() => buildShowOptions(clips, spans), [clips, spans]);
+  const groups = useMemo(
+    () => groupClips(filterClips(clips, filter), spans),
+    [clips, filter, spans],
+  );
+  const showing = useMemo(() => groups.flatMap((group) => group.clips), [groups]);
+
   if (loading) {
     return (
       <Flex justify="center" py={12}>
@@ -224,134 +259,167 @@ const BoxPage: React.FC = () => {
     );
   }
 
-  const days = groupByDayOldest(clips);
+  const boxName = shoebox?.name ?? 'Box';
+  const chosenKey = showOptionKey(filter);
+
+  const noteEditor = (clip: Clip) => {
+    const busy = Boolean(busyIds[clip.id]);
+    return (
+      <VStack align="stretch" mt="6px" spacing={2}>
+        <Textarea
+          aria-label={`Note for ${clip.file_name}`}
+          size="sm"
+          value={noteDraft}
+          onChange={(e) => setNoteDraft(e.target.value)}
+          placeholder="Note"
+          autoFocus
+        />
+        <HStack>
+          <Button size="sm" variant="primary" isLoading={busy} onClick={() => void handleSaveNote(clip)}>
+            Save
+          </Button>
+          <Button size="sm" variant="ghost" onClick={cancelEdit}>
+            Cancel
+          </Button>
+        </HStack>
+      </VStack>
+    );
+  };
 
   return (
-    <VStack align="stretch" spacing={6}>
-      <Heading size="lg">{shoebox?.name ?? 'Box'}</Heading>
-
-      <SendToResolvePanel
-        filter={{ box: boxId }}
-        boxName={shoebox?.name ?? 'Box'}
-        filterLabel={null}
-        clipCount={clips.length}
-        bestClipCount={clips.filter((clip) => clip.is_best).length}
-        bestOnly={false}
-        hasOriginals={clips.some((clip) => Boolean(clip.original_file_path))}
-      />
-
-      {days.length === 0 ? (
-        <Text color="gray.500">No clips in this Box yet.</Text>
-      ) : (
-        days.map(({ day, clips: dayClips }) => (
-          <Box key={day}>
-            <Heading size="md" mb={3}>
-              {day}
+    <Flex
+      maxW="1180px"
+      mx="auto"
+      w="100%"
+      gap="40px"
+      direction={{ base: 'column', lg: 'row' }}
+      align={{ base: 'stretch', lg: 'flex-start' }}
+    >
+      <Box flex="1" minW={0}>
+        <Flex justify="space-between" align="flex-end" gap={4} wrap="wrap" mb={5}>
+          <Box>
+            <Text fontSize="14px" color="text.muted">
+              Box
+            </Text>
+            <Heading
+              as="h1"
+              fontFamily="note"
+              fontSize="60px"
+              fontWeight={600}
+              lineHeight="1"
+              color="action.bg"
+            >
+              {boxName}
             </Heading>
-            <VStack align="stretch" spacing={3}>
-              {dayClips.map((clip) => {
-                const busy = Boolean(busyIds[clip.id]);
-                const isEditing = editingId === clip.id;
-                return (
-                  <Flex
-                    key={clip.id}
-                    borderWidth="1px"
-                    borderRadius="md"
-                    p={3}
-                    gap={4}
-                    align="center"
-                    wrap="wrap"
-                  >
-                    <Link
-                      as={RouterLink}
-                      to={`/videos/${clip.id}`}
-                      flexShrink={0}
-                    >
-                      <Image
-                        src={clip.thumbnail_path || '/placeholder-thumbnail.jpg'}
-                        alt={clip.file_name}
-                        boxSize="96px"
-                        objectFit="cover"
-                        borderRadius="md"
-                        fallbackSrc="/placeholder-thumbnail.jpg"
-                      />
-                    </Link>
-
-                    <Box minW="120px" flex="1">
-                      <Text fontWeight="semibold" noOfLines={1}>
-                        {clip.title || clip.file_name}
-                      </Text>
-                      <Text fontSize="sm" color="gray.500">
-                        {formatDuration(clip.duration)}
-                      </Text>
-                    </Box>
-
-                    <Button
-                      size="sm"
-                      variant={clip.is_best ? 'solid' : 'outline'}
-                      colorScheme="yellow"
-                      leftIcon={clip.is_best ? <FaStar /> : <FaRegStar />}
-                      aria-pressed={clip.is_best}
-                      isDisabled={busy}
-                      onClick={() => void handleToggleBest(clip)}
-                    >
-                      {clip.is_best ? 'Best' : 'Not best'}
-                    </Button>
-
-                    <Box minW="220px" flex="2">
-                      {isEditing ? (
-                        <HStack align="flex-start">
-                          <Textarea
-                            size="sm"
-                            value={noteDraft}
-                            onChange={(e) => setNoteDraft(e.target.value)}
-                            placeholder="Note"
-                          />
-                          <Button
-                            size="sm"
-                            colorScheme="blue"
-                            isLoading={busy}
-                            onClick={() => void handleSaveNote(clip)}
-                          >
-                            Save
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={cancelEdit}>
-                            Cancel
-                          </Button>
-                        </HStack>
-                      ) : (
-                        <HStack align="center">
-                          <Text fontSize="sm" flex="1" noOfLines={3}>
-                            {clip.description || ''}
-                          </Text>
-                          <IconButton
-                            aria-label="Edit note"
-                            icon={<FaEdit />}
-                            size="xs"
-                            variant="ghost"
-                            onClick={() => startEdit(clip)}
-                          />
-                        </HStack>
-                      )}
-                    </Box>
-
-                    <IconButton
-                      aria-label="Take out of box"
-                      icon={<FaTimes />}
-                      size="sm"
-                      variant="ghost"
-                      colorScheme="red"
-                      isDisabled={busy}
-                      onClick={() => void handleTakeOut(clip)}
-                    />
-                  </Flex>
-                );
-              })}
-            </VStack>
+            <Text fontSize="15px" color="text.secondary">
+              {formatClipCount(clips)}
+            </Text>
           </Box>
-        ))
-      )}
-    </VStack>
+          <HStack spacing={4}>
+            <Checkbox
+              isChecked={filter.best}
+              onChange={(e) => setFilter({ ...filter, best: e.target.checked })}
+            >
+              Best only
+            </Checkbox>
+            <Button
+              variant="outline"
+              isDisabled={showing.length === 0}
+              onClick={() => setPlaying(true)}
+            >
+              Play the box
+            </Button>
+          </HStack>
+        </Flex>
+
+        {clips.length > 0 && (
+          <HStack as="nav" aria-label="Show" spacing={2} wrap="wrap" mb={6}>
+            <Text as="span" fontSize="14px" color="text.muted" mr={1}>
+              Show
+            </Text>
+            {showOptions.map((option) => (
+              <Button
+                key={option.key}
+                size="sm"
+                variant="chip"
+                aria-pressed={option.key === chosenKey}
+                onClick={() =>
+                  setFilter({ event: option.event, year: option.year, best: filter.best })
+                }
+              >
+                {option.label}
+              </Button>
+            ))}
+          </HStack>
+        )}
+
+        {clips.length === 0 ? (
+          <Text color="text.secondary">Nothing in this box yet.</Text>
+        ) : groups.length === 0 ? (
+          <VStack align="flex-start" spacing={3}>
+            <Text color="text.secondary">No clips here.</Text>
+            <Button onClick={() => setFilter(EVERYTHING)}>Back to Everything</Button>
+          </VStack>
+        ) : (
+          <VStack align="stretch" spacing={8}>
+            {groups.map((group) => (
+              <Box as="section" key={group.key}>
+                <Heading as="h2" fontSize="18px" fontWeight={700} mb={3} color="text.primary">
+                  {formatGroupHeading(group)}
+                </Heading>
+                <Grid
+                  templateColumns={{ base: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)' }}
+                  rowGap="18px"
+                  columnGap="16px"
+                >
+                  {group.clips.map((clip) => (
+                    <BoxClipCard
+                      key={clip.id}
+                      clip={clip}
+                      busy={Boolean(busyIds[clip.id])}
+                      onToggleBest={(c) => void handleToggleBest(c)}
+                      onEditNote={startEdit}
+                      onTakeOut={(c) => void handleTakeOut(c)}
+                      noteSlot={editingId === clip.id ? noteEditor(clip) : undefined}
+                    />
+                  ))}
+                </Grid>
+              </Box>
+            ))}
+          </VStack>
+        )}
+      </Box>
+
+      <Box
+        as="aside"
+        w={{ base: '100%', lg: '320px' }}
+        minW={{ lg: '320px' }}
+        flexShrink={0}
+        position={{ base: 'static', lg: 'sticky' }}
+        top={{ lg: '24px' }}
+      >
+        <SendToResolvePanel
+          filter={exportFilterFor(boxId, filter)}
+          boxName={boxName}
+          filterLabel={
+            chosenKey === 'everything'
+              ? null
+              : showOptions.find((option) => option.key === chosenKey)?.label ?? null
+          }
+          clipCount={filterClips(clips, { ...filter, best: false }).length}
+          bestClipCount={filterClips(clips, { ...filter, best: true }).length}
+          bestOnly={filter.best}
+          hasOriginals={clips.some((clip) => Boolean(clip.original_file_path))}
+        />
+      </Box>
+
+      <BoxPlayerDialog
+        isOpen={playing}
+        onClose={() => setPlaying(false)}
+        clips={showing}
+        title={boxName}
+      />
+    </Flex>
   );
 };
 

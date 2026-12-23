@@ -544,6 +544,21 @@ export function undersizedButtons(
     .map((b) => `${b.role} "${b.name}" is ${b.height}px high`);
 }
 
+/** Buttons with no aria-label and no text, so a screen reader cannot name them. */
+export function unnamedButtons(buttons: readonly MeasuredButton[]): string[] {
+  return buttons
+    .filter((b) => b.name.trim() === '')
+    .map((b) => `${b.role} with no accessible name (${b.height}px high)`);
+}
+
+// ---- The Boxes and Box pages (issue #251) ---------------------------------
+
+/** The Box page opened on the fixture event with Best only on. */
+export const BOX_FILTER_PATH = `/boxes/${BOX_ID}?event=${EVENT_ID}&best=1`;
+
+/** The group heading the filtered Box page shows for the fixture clip. */
+export const BOX_GROUP_HEADING = `${eventRef.name} · 18 to 20 December · 1 clip`;
+
 /**
  * The alpha of a computed CSS colour: 0 for `transparent`, the `/ a` or
  * fourth argument when there is one, and 1 otherwise. NaN when unreadable.
