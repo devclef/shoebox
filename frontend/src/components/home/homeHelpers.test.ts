@@ -110,6 +110,34 @@ describe('nextDaySubtitle', () => {
     const day = makeDay('2026-07-04', { clip_count: 1, unreviewed_count: 1 });
     expect(nextDaySubtitle(day, [day])).toBe('1 clip');
   });
+
+  it('counts only visible clips and says how many short clips are hidden', () => {
+    const day = makeDay('2026-07-04', { short_count: 3 });
+    expect(nextDaySubtitle(day, [day])).toBe('23 clips · 3 short clips hidden');
+  });
+
+  it('uses one short clip for a single hidden short clip', () => {
+    const day = makeDay('2026-07-04', { short_count: 1 });
+    expect(nextDaySubtitle(day, [day])).toBe('25 clips · 1 short clip hidden');
+  });
+
+  it('puts the hidden part before events and keeps progress on every clip', () => {
+    const day = makeDay('2026-07-04', {
+      short_count: 3,
+      reviewed_count: 5,
+      unreviewed_count: 21,
+      review_state: 'in_progress',
+      events: [{ id: 'e1', name: 'Fake Camp Week' }],
+    });
+    expect(nextDaySubtitle(day, [day])).toBe(
+      '23 clips · 3 short clips hidden · Fake Camp Week · 5 of 26 done'
+    );
+  });
+
+  it('never counts below zero visible clips', () => {
+    const day = makeDay('2026-07-04', { clip_count: 2, unreviewed_count: 2, short_count: 5 });
+    expect(nextDaySubtitle(day, [day])).toBe('0 clips · 5 short clips hidden');
+  });
 });
 
 describe('watchLabel', () => {
