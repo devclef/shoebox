@@ -167,7 +167,8 @@ describe('BoxPage', () => {
     expect(screen.getByRole('heading', { name: 'March 2026 · 1 clip' })).toBeTruthy();
     expect(screen.getAllByRole('link')).toHaveLength(BOX_CLIPS_PAGE + 1);
     expect(mockedList).toHaveBeenCalledTimes(2);
-  });
+    // A full page of clip cards takes over 1s alone and passed 5s in a busy full run.
+  }, 15_000);
 
   it('shows the header with the Box name as h1 and the count line', async () => {
     mockBox([mk('a0'), mk('a1', '2026-01-02', null, { is_best: true })]);
