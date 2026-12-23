@@ -63,6 +63,7 @@ async function mockBackend(page: Page): Promise<string[]> {
     route.fulfill({ status: 200, contentType: 'image/png', body: TINY_PNG });
   await page.route('**/thumbnails/**', thumbnail);
   await page.route('**/placeholder-thumbnail.jpg', thumbnail);
+  await page.route('https://via.placeholder.com/**', thumbnail);
 
   return unmockedRoutes;
 }
