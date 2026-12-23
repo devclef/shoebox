@@ -4,6 +4,7 @@
 // All data is made up.
 
 import type {
+  BestCountResponse,
   Clip,
   DayDetail,
   DaysResponse,
@@ -397,6 +398,12 @@ export const missingVideos = [
 
 export const bestYears = [BEST_YEAR] satisfies number[];
 
+/** GET /videos/best-count: the one Best clip is in BEST_YEAR. */
+function bestCount(search: URLSearchParams): BestCountResponse {
+  const year = Number(search.get('year'));
+  return { year, count: year === BEST_YEAR ? 1 : 0 };
+}
+
 export const event = {
   ...eventRef,
   first_day: '2026-12-18',
@@ -524,6 +531,7 @@ const routes: Record<string, Handler> = {
   'GET /videos': listClips,
   'POST /videos/search': () => searchResults,
   'GET /videos/best-years': () => bestYears,
+  'GET /videos/best-count': bestCount,
   'GET /videos/missing': () => missingVideos,
   [`GET /videos/${VIDEO_ID}`]: () => video,
   'GET /events': () => events,

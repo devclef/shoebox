@@ -97,6 +97,17 @@ describe('resolveFixture', () => {
     expect(resolveFixture('GET', '/api/videos', 'best=true&year=2026')).toEqual([clips.boxed]);
   });
 
+  it('counts Best clips per year for GET /videos/best-count', () => {
+    expect(resolveFixture('GET', '/api/videos/best-count', `year=${BEST_YEAR}`)).toEqual({
+      year: BEST_YEAR,
+      count: 1,
+    });
+    expect(resolveFixture('GET', '/api/videos/best-count', 'year=1999')).toEqual({
+      year: 1999,
+      count: 0,
+    });
+  });
+
   it('ends paged loads with an empty second page', () => {
     expect(resolveFixture('GET', '/api/videos', `day=${WATCH_DAY}&offset=100`)).toEqual([]);
   });
