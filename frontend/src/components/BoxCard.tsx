@@ -33,8 +33,9 @@ export function BoxCard({ name, detail, to, size = 'md' }: BoxCardProps) {
         bg="box.lid"
         borderRadius="6px 6px 0 0"
       />
-      <Box bg="bg.raised" borderRadius="0 0 8px 8px" px="16px" py="18px" minH="86px">
+      <Box data-part="body" bg="bg.raised" borderRadius="0 0 8px 8px" px="16px" py="18px" minH="86px">
         <Text
+          data-part="name"
           fontFamily="note"
           fontSize={s.nameSize}
           fontWeight={600}
