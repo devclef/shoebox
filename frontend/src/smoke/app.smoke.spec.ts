@@ -4,9 +4,15 @@ import path from 'node:path';
 
 import type { Clip } from '../api/client';
 import {
+  BEST_COUNT_TEXT,
+  BEST_MONTH_HEADING,
+  BEST_PATH,
+  BEST_RESOLVE_SUMMARY,
   BEST_YEAR,
   BOX_FILTER_PATH,
   BOX_GROUP_HEADING,
+  BOX_RESOLVE_SUMMARY,
+  COPY_ONE_CLIP,
   BOX_ID,
   CAMP_DAY,
   CAMP_DAY_CLIP_COUNT,
@@ -170,7 +176,8 @@ const pages: { path: string; text: string }[] = [
   { path: `/watch/${WATCH_DAY}`, text: dayDetail.clips[0].file_name },
   { path: '/boxes', text: shoebox.name },
   { path: `/boxes/${BOX_ID}`, text: shoebox.name },
-  { path: `/best/${BEST_YEAR}`, text: shown(clips.boxed) },
+  // The shared clip card shows no title, only the clip's box names below it.
+  { path: BEST_PATH, text: shoebox.name },
   { path: '/loose', text: shown(clips.loose) },
   { path: '/hidden', text: shown(clips.short) },
   { path: '/thrown-out', text: shown(clips.thrownOut) },
@@ -587,4 +594,83 @@ test('home shows its five sections at 1440x900', async ({ page }) => {
   } finally {
     check();
   }
+});
+
+// ---- Best of year and Send to Resolve (issue #252) ------------------------
+
+test.describe('Best of year and the Send to Resolve panel', () => {
+  // The month headings come from Intl, so pin the browser's language.
+  test.use({ locale: 'en-US' });
+
+  test('Best of year groups its clips by month and sends them to Resolve', async ({ page }) => {
+    const check = await watchErrors(page);
+    const { width, height } = VIEWPORTS.desktop;
+    await page.setViewportSize({ width, height });
+
+    await page.goto(BEST_PATH);
+    try {
+      const main = page.locator('main');
+      await expect(main.getByText('Best of', { exact: true })).toBeVisible();
+      await expect(
+        main.getByRole('heading', { level: 1, name: String(BEST_YEAR), exact: true }),
+      ).toBeVisible();
+      await expect(main.getByText(BEST_COUNT_TEXT, { exact: true })).toBeVisible();
+      await expect(main.getByRole('button', { name: 'Play them all' })).toBeEnabled();
+
+      await expect(
+        main.getByRole('heading', { level: 2, name: BEST_MONTH_HEADING, exact: true }),
+      ).toBeVisible();
+      const card = main.locator(`a[href="/videos/${clips.boxed.id}"]`);
+      await expect(card).toHaveCount(1);
+      await expect(card.locator('[data-part="best-star"]')).toBeVisible();
+      await expect(main.getByText(shoebox.name, { exact: true })).toBeVisible();
+
+      const panel = main.locator('aside');
+      await expect(panel.getByRole('heading', { name: 'Send to Resolve' })).toBeVisible();
+      await expect(panel.getByText(BEST_RESOLVE_SUMMARY, { exact: true })).toBeVisible();
+      await expect(panel.getByRole('button', { name: COPY_ONE_CLIP, exact: true })).toBeEnabled();
+      await expect(panel.getByText('Only the clips marked best')).toHaveCount(0);
+
+      await expect(main.getByText('Events:')).toHaveCount(0);
+
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: screenshotFile('/best-of-year', width), fullPage: true });
+      expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+      expect(undersizedButtons(await measureButtons(page)), 'buttons under 44px').toEqual([]);
+    } finally {
+      check();
+    }
+  });
+
+  test('the Box page shows the restyled Send to Resolve panel', async ({ page }) => {
+    const check = await watchErrors(page);
+    const { width, height } = VIEWPORTS.desktop;
+    await page.setViewportSize({ width, height });
+
+    await page.goto(BOX_FILTER_PATH);
+    try {
+      const main = page.locator('main');
+      await expect(main.getByRole('heading', { level: 2, name: BOX_GROUP_HEADING })).toBeVisible();
+
+      const panel = main.locator('aside');
+      await expect(panel.getByRole('heading', { name: 'Send to Resolve' })).toBeVisible();
+      await expect(panel.getByText(BOX_RESOLVE_SUMMARY, { exact: true })).toBeVisible();
+      await expect(panel.getByRole('textbox')).toHaveValue(`${shoebox.name} ${event.name}`);
+      await expect(panel.getByText('The date and time are added in front.')).toBeVisible();
+      await expect(
+        panel.getByRole('checkbox', { name: 'Number the files in date order' }),
+      ).toBeChecked();
+      await expect(panel.getByRole('checkbox', { name: 'Add the notes as a text file' })).toBeChecked();
+      await expect(panel.getByRole('checkbox', { name: 'Only the clips marked best' })).toBeChecked();
+      await expect(panel.getByRole('button', { name: COPY_ONE_CLIP, exact: true })).toBeEnabled();
+
+      await expect(main.getByText('Events:')).toHaveCount(0);
+
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: screenshotFile('/box-resolve-panel', width), fullPage: true });
+      expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+    } finally {
+      check();
+    }
+  });
 });

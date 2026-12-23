@@ -38,6 +38,12 @@ import {
   wordmarkProblem,
   BOX_FILTER_PATH,
   BOX_GROUP_HEADING,
+  BOX_RESOLVE_SUMMARY,
+  BEST_COUNT_TEXT,
+  BEST_MONTH_HEADING,
+  BEST_PATH,
+  BEST_RESOLVE_SUMMARY,
+  BEST_YEAR,
   type WordmarkStyle,
 } from './fixtures';
 import { palette } from '../theme';
@@ -375,5 +381,25 @@ describe('fitsInViewport', () => {
 
   it('uses an 850px player floor', () => {
     expect(MIN_WATCH_PLAYER_WIDTH_PX).toBe(850);
+  });
+});
+
+describe('Best of year and Send to Resolve fixtures (issue #252)', () => {
+  it('answers the Best of year list with the one Best clip, in December', () => {
+    const list = resolveFixture(
+      'GET',
+      '/api/videos',
+      `best=true&year=${BEST_YEAR}&limit=100&offset=0`,
+    ) as Clip[];
+    expect(list.map((c) => c.id)).toEqual([clips.boxed.id]);
+    expect(list[0].local_date.slice(0, 7)).toBe(`${BEST_YEAR}-12`);
+    expect(BEST_MONTH_HEADING).toBe('December');
+    expect(BEST_PATH).toBe(`/best/${BEST_YEAR}`);
+  });
+
+  it('builds the summary lines from the box, event and clip count', () => {
+    expect(BEST_RESOLVE_SUMMARY).toBe(`Best of ${BEST_YEAR} · 1 clip`);
+    expect(BEST_COUNT_TEXT).toBe('1 clip, from every box');
+    expect(BOX_RESOLVE_SUMMARY).toBe(`${shoebox.name} · ${event.name} · 1 clip`);
   });
 });
