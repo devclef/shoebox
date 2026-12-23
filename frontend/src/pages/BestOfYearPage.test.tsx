@@ -20,6 +20,7 @@ import BestOfYearPage, { formatBestCount } from './BestOfYearPage';
 const mockedList = vi.mocked(videoApi.list);
 const mockedBestYears = vi.mocked(videoApi.bestYears);
 const mockedExportVideos = vi.mocked(exportApi.exportVideos);
+const mockedSetBest = vi.mocked(videoApi.setBest);
 
 const BIRTHDAY = { id: 'event-1', name: 'Test Birthday' };
 const LAKE = { id: 'box-1', name: 'Sample Lake Trip' };
@@ -67,13 +68,18 @@ function renderPage(path = '/best/2026') {
   return { user, ...view };
 }
 
+// jsdom has no Element.scrollTo, which Chakra's menu calls when it opens.
+const originalScrollTo = Element.prototype.scrollTo;
+
 beforeEach(() => {
   vi.resetAllMocks();
   mockedBestYears.mockResolvedValue([]);
+  Element.prototype.scrollTo = () => undefined;
 });
 
 afterEach(() => {
   cleanup();
+  Element.prototype.scrollTo = originalScrollTo;
 });
 
 describe('formatBestCount', () => {
@@ -292,5 +298,29 @@ describe('BestOfYearPage', () => {
       notes_file: true,
       best_only: true,
     });
+  });
+
+  it('offers only Mark best in the card menu, and Unmark best lowers the Copy count', async () => {
+    mockedList.mockResolvedValueOnce([
+      mk('clip-1', '2026-07-04', { file_name: 'CLIP_0001.MP4', boxes: [LAKE] }),
+      mk('clip-2', '2026-08-01', { file_name: 'CLIP_0002.MP4' }),
+    ]);
+    mockedSetBest.mockResolvedValueOnce(
+      mk('clip-1', '2026-07-04', { file_name: 'CLIP_0001.MP4', is_best: false, boxes: [LAKE] }),
+    );
+
+    const { user } = renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Copy 2 clips' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'More for CLIP_0001.MP4' }));
+    const unmark = await screen.findByRole('menuitem', { name: 'Unmark best' });
+    expect(screen.queryByRole('menuitem', { name: 'Edit note' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Take out of this box' })).toBeNull();
+
+    await user.click(unmark);
+
+    await waitFor(() => expect(mockedSetBest).toHaveBeenCalledWith('clip-1', false));
+    expect(await screen.findByRole('button', { name: 'Copy 1 clip' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'CLIP_0001.MP4, 4 Jul' })).toBeTruthy();
   });
 });
