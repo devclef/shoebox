@@ -48,6 +48,9 @@ export default function DayRow({ day }: DayRowProps) {
       <Link
         as={RouterLink}
         to={`/watch/${day.date}`}
+        display="inline-flex"
+        alignItems="center"
+        minH="44px"
         px={4}
         py={2}
         borderRadius="md"
