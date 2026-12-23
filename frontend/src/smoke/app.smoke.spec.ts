@@ -1,6 +1,20 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-import { resolveFixture } from './fixtures';
+import type { Clip } from '../api/client';
+import {
+  BEST_YEAR,
+  BOX_ID,
+  VIDEO_ID,
+  WATCH_DAY,
+  clips,
+  dayDetail,
+  missingVideos,
+  resolveFixture,
+  shoebox,
+  system,
+  tags,
+  video,
+} from './fixtures';
 
 // Loads the built app in a real browser and fails on any console error or
 // uncaught page error, such as React error #527 (issue #224).
@@ -53,7 +67,8 @@ async function mockBackend(page: Page): Promise<string[]> {
   return unmockedRoutes;
 }
 
-test('the built app renders without console or page errors', async ({ page }) => {
+/** Collect console and page errors, and mock the backend, for one test. */
+async function watchErrors(page: Page) {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
 
@@ -68,14 +83,57 @@ test('the built app renders without console or page errors', async ({ page }) =>
 
   const unmockedRoutes = await mockBackend(page);
 
+  // Check the errors even when nothing rendered, so a blank page reports
+  // the error that caused it instead of only a missing element.
+  const check = () => {
+    expect(unmockedRoutes, 'API routes with no smoke-test fixture').toEqual([]);
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  };
+  return check;
+}
+
+test('the built app renders without console or page errors', async ({ page }) => {
+  const check = await watchErrors(page);
+
   await page.goto('/');
   try {
     await expect(page.locator('#root > *').first()).toBeVisible();
   } finally {
-    // Check the errors even when nothing rendered, so a blank page reports
-    // the error that caused it instead of only a missing element.
-    expect(unmockedRoutes, 'API routes with no smoke-test fixture').toEqual([]);
-    expect(pageErrors).toEqual([]);
-    expect(consoleErrors).toEqual([]);
+    check();
   }
 });
+
+// Clip lists and the video page show the title, or the file name without one.
+const shown = (c: Clip) => c.title || c.file_name;
+
+// Every page, with text it can only show once its fixture data loaded.
+const pages: { path: string; text: string }[] = [
+  { path: '/', text: 'New since last time' },
+  { path: `/watch/${WATCH_DAY}`, text: dayDetail.clips[0].file_name },
+  { path: '/boxes', text: shoebox.name },
+  { path: `/boxes/${BOX_ID}`, text: shoebox.name },
+  { path: `/best/${BEST_YEAR}`, text: shown(clips.boxed) },
+  { path: '/loose', text: shown(clips.loose) },
+  { path: '/hidden', text: shown(clips.short) },
+  { path: '/thrown-out', text: shown(clips.thrownOut) },
+  { path: `/videos/${VIDEO_ID}`, text: shown(video) },
+  { path: '/manage', text: tags[0].name },
+  { path: '/missing', text: shown(missingVideos[0]) },
+  { path: '/bulk-edit', text: shown(clips.boxed) },
+  { path: '/export', text: shown(clips.boxed) },
+  { path: '/system', text: system.server.host },
+];
+
+for (const { path, text } of pages) {
+  test(`page ${path} renders its content without errors`, async ({ page }) => {
+    const check = await watchErrors(page);
+
+    await page.goto(path);
+    try {
+      await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+    } finally {
+      check();
+    }
+  });
+}
