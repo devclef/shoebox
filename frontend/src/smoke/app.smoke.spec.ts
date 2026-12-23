@@ -1,19 +1,28 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import path from 'node:path';
 
 import type { Clip } from '../api/client';
 import {
   BEST_YEAR,
   BOX_ID,
+  MIN_MAIN_WIDTH_PX,
   VIDEO_ID,
+  VIEWPORTS,
   WATCH_DAY,
   clips,
   dayDetail,
+  isOpaqueColor,
   missingVideos,
   resolveFixture,
+  screenshotName,
   shoebox,
   system,
   tags,
+  undersizedButtons,
   video,
+  wordmarkProblem,
+  type MeasuredButton,
+  type WordmarkStyle,
 } from './fixtures';
 
 // Loads the built app in a real browser and fails on any console error or
@@ -141,5 +150,98 @@ for (const { path, text } of pages) {
     } finally {
       check();
     }
+  });
+}
+
+// ---- Computed styles and screenshots (issue #243) ------------------------
+// The theme once rendered 11px buttons, an invisible wordmark, no page
+// background and a collapsed page. These read the browser's computed styles,
+// so a theme key Chakra ignores fails here instead of only looking wrong.
+
+/** Screenshots land beside test-results, in git-ignored node_modules. */
+function screenshotFile(pagePath: string, width: number): string {
+  const playwrightDir = path.dirname(test.info().project.outputDir);
+  return path.join(playwrightDir, 'screenshots', screenshotName(pagePath, width));
+}
+
+/** Open a page at a viewport size and wait until its data has rendered. */
+async function openAt(page: Page, pagePath: string, text: string, width: number, height: number) {
+  await mockBackend(page);
+  await page.setViewportSize({ width, height });
+  await page.goto(pagePath);
+  await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+  await page.waitForLoadState('networkidle');
+}
+
+function measureButtons(page: Page): Promise<MeasuredButton[]> {
+  return page.evaluate(() => {
+    const controls = document.querySelectorAll<HTMLElement>('button, [role="button"], [role="tab"]');
+    return Array.from(controls)
+      .filter((el) => {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden';
+      })
+      .map((el) => ({
+        name: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim(),
+        role: el.getAttribute('role') ?? 'button',
+        height: Math.round(el.getBoundingClientRect().height * 100) / 100,
+      }));
+  });
+}
+
+function readWordmark(page: Page): Promise<WordmarkStyle | null> {
+  return page.evaluate(() => {
+    const heading = Array.from(document.querySelectorAll<HTMLElement>('h1')).find(
+      (el) => el.textContent?.trim() === 'Shoebox' && el.getBoundingClientRect().width > 0,
+    );
+    if (!heading) return null;
+    const style = getComputedStyle(heading);
+    const rect = heading.getBoundingClientRect();
+    return {
+      backgroundImage: style.backgroundImage,
+      backgroundClip: style.backgroundClip,
+      webkitBackgroundClip: style.getPropertyValue('-webkit-background-clip'),
+      webkitTextFillColor: style.getPropertyValue('-webkit-text-fill-color'),
+      color: style.color,
+      width: rect.width,
+      height: rect.height,
+    };
+  });
+}
+
+for (const { path: pagePath, text } of pages) {
+  test(`page ${pagePath} has a styled layout at 1440x900`, async ({ page }) => {
+    const { width, height } = VIEWPORTS.desktop;
+    await openAt(page, pagePath, text, width, height);
+    await page.screenshot({ path: screenshotFile(pagePath, width), fullPage: true });
+
+    expect(undersizedButtons(await measureButtons(page)), 'buttons under 44px').toEqual([]);
+
+    const bodyBackground = await page.evaluate(
+      () => getComputedStyle(document.body).backgroundColor,
+    );
+    expect(isOpaqueColor(bodyBackground), `body background ${bodyBackground}`).toBe(true);
+
+    const mainWidth = await page.evaluate(
+      () => document.querySelector('main')?.getBoundingClientRect().width ?? 0,
+    );
+    expect(mainWidth, 'main width').toBeGreaterThanOrEqual(MIN_MAIN_WIDTH_PX);
+
+    const wordmark = await readWordmark(page);
+    expect(wordmark, 'a visible "Shoebox" h1 wordmark').not.toBeNull();
+    expect(wordmarkProblem(wordmark as WordmarkStyle)).toBeUndefined();
+  });
+
+  test(`page ${pagePath} does not scroll sideways at 820x1180`, async ({ page }) => {
+    const { width, height } = VIEWPORTS.tablet;
+    await openAt(page, pagePath, text, width, height);
+    await page.screenshot({ path: screenshotFile(pagePath, width), fullPage: true });
+
+    const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
   });
 }

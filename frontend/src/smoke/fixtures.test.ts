@@ -2,15 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
   BOX_ID,
   EVENT_ID,
+  SMALL_CONTROL_ALLOWLIST,
   VIDEO_ID,
   WATCH_DAY,
   clips,
+  colorAlpha,
   dayDetail,
   days,
+  isOpaqueColor,
   resolveFixture,
+  screenshotName,
   shoebox,
   system,
+  undersizedButtons,
   video,
+  wordmarkProblem,
+  type WordmarkStyle,
 } from './fixtures';
 
 describe('resolveFixture', () => {
@@ -49,5 +56,126 @@ describe('resolveFixture', () => {
     expect(video.id).toBe(VIDEO_ID);
     expect(video.shoeboxes).toContain(BOX_ID);
     expect(dayDetail.day.events[0].id).toBe(EVENT_ID);
+  });
+});
+
+describe('undersizedButtons', () => {
+  it('passes buttons at or above 44px and reports shorter ones by name', () => {
+    expect(
+      undersizedButtons(
+        [
+          { name: 'Save', role: 'button', height: 44 },
+          { name: 'Big', role: 'button', height: 48 },
+          { name: 'Tiny', role: 'button', height: 11 },
+        ],
+        [],
+      ),
+    ).toEqual(['button "Tiny" is 11px high']);
+  });
+
+  it('skips allowlisted controls by name or by role', () => {
+    const allowlist = [
+      { name: 'Restore', reason: 'row action' },
+      { role: 'tab', reason: 'tab scale' },
+    ];
+    expect(
+      undersizedButtons(
+        [
+          { name: 'Restore', role: 'button', height: 24 },
+          { name: 'Tags', role: 'tab', height: 40 },
+          { name: 'Other', role: 'button', height: 24 },
+        ],
+        allowlist,
+      ),
+    ).toEqual(['button "Other" is 24px high']);
+  });
+
+  it('ignores an allowlist entry that names neither a control nor a role', () => {
+    expect(
+      undersizedButtons([{ name: 'X', role: 'button', height: 1 }], [{ reason: 'empty' }]),
+    ).toHaveLength(1);
+  });
+
+  it('gives a reason for every allowlist entry', () => {
+    for (const entry of SMALL_CONTROL_ALLOWLIST) {
+      expect(entry.reason.length).toBeGreaterThan(0);
+      expect(entry.name !== undefined || entry.role !== undefined).toBe(true);
+    }
+  });
+});
+
+describe('colorAlpha and isOpaqueColor', () => {
+  it.each([
+    ['rgb(255, 255, 255)', 1],
+    ['rgba(0, 0, 0, 0)', 0],
+    ['rgba(10, 20, 30, 0.5)', 0.5],
+    ['rgb(10 20 30 / 40%)', 0.4],
+    ['color(srgb 1 1 1)', 1],
+    ['transparent', 0],
+  ])('reads %s as alpha %s', (color, alpha) => {
+    expect(colorAlpha(color)).toBeCloseTo(alpha);
+  });
+
+  it('returns NaN for an unreadable value', () => {
+    expect(colorAlpha('')).toBeNaN();
+    expect(colorAlpha('not a colour')).toBeNaN();
+  });
+
+  it('calls only alpha 1 opaque', () => {
+    expect(isOpaqueColor('rgb(247, 250, 252)')).toBe(true);
+    expect(isOpaqueColor('rgba(0, 0, 0, 0)')).toBe(false);
+    expect(isOpaqueColor('rgba(255, 255, 255, 0.99)')).toBe(false);
+    expect(isOpaqueColor('')).toBe(false);
+  });
+});
+
+describe('wordmarkProblem', () => {
+  const gradient: WordmarkStyle = {
+    backgroundImage: 'linear-gradient(135deg, rgb(1, 2, 3), rgb(4, 5, 6))',
+    backgroundClip: 'text',
+    webkitBackgroundClip: 'text',
+    webkitTextFillColor: 'rgba(0, 0, 0, 0)',
+    color: 'rgb(26, 32, 44)',
+    width: 120,
+    height: 36,
+  };
+
+  it('accepts clipped gradient text', () => {
+    expect(wordmarkProblem(gradient)).toBeUndefined();
+  });
+
+  it('accepts solid text with no gradient', () => {
+    expect(
+      wordmarkProblem({
+        ...gradient,
+        backgroundImage: 'none',
+        backgroundClip: 'border-box',
+        webkitBackgroundClip: 'border-box',
+        webkitTextFillColor: 'rgb(26, 32, 44)',
+      }),
+    ).toBeUndefined();
+  });
+
+  it('rejects transparent text whose gradient did not apply (the #243 bug)', () => {
+    expect(wordmarkProblem({ ...gradient, backgroundImage: 'none' })).toMatch(/transparent/);
+  });
+
+  it('rejects a gradient that is not clipped to the text', () => {
+    expect(
+      wordmarkProblem({ ...gradient, backgroundClip: 'border-box', webkitBackgroundClip: '' }),
+    ).toMatch(/transparent/);
+  });
+
+  it('rejects a wordmark with no size', () => {
+    expect(wordmarkProblem({ ...gradient, width: 0 })).toMatch(/no size/);
+  });
+});
+
+describe('screenshotName', () => {
+  it('builds a file name from the page path and width', () => {
+    expect(screenshotName('/', 1440)).toBe('home-1440.png');
+    expect(screenshotName(`/watch/${WATCH_DAY}`, 820)).toBe(`watch-${WATCH_DAY}-820.png`);
+    expect(screenshotName('/thrown-out', 1440)).toBe('thrown-out-1440.png');
+    expect(screenshotName(`/boxes/${BOX_ID}/`, 820)).toBe(`boxes-${BOX_ID}-820.png`);
   });
 });
