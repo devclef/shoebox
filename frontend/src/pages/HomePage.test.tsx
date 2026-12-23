@@ -11,7 +11,7 @@ import type { Clip, DayDetail, DaySummary, DaysResponse, Shoebox } from '../api/
 vi.mock('../api/client', () => ({
   dayApi: { list: vi.fn(), get: vi.fn() },
   shoeboxApi: { getShoeboxes: vi.fn(), createShoebox: vi.fn() },
-  videoApi: { list: vi.fn() },
+  videoApi: { list: vi.fn(), bestCount: vi.fn() },
   settingsApi: { get: vi.fn() },
 }));
 
@@ -26,6 +26,7 @@ const mockedDay = vi.mocked(dayApi.get);
 const mockedBoxes = vi.mocked(shoeboxApi.getShoeboxes);
 const mockedCreateBox = vi.mocked(shoeboxApi.createShoebox);
 const mockedVideos = vi.mocked(videoApi.list);
+const mockedBestCount = vi.mocked(videoApi.bestCount);
 const mockedSettings = vi.mocked(settingsApi.get);
 
 const STAMP = '2026-01-01T00:00:00Z';
@@ -87,6 +88,7 @@ function mockAll(days: DaysResponse) {
   mockedDay.mockImplementation(async (date: string) => detail(day(date), [clip(`c-${date}`)]));
   mockedBoxes.mockResolvedValue([box('box-a', 'Fake Lake Box')]);
   mockedVideos.mockResolvedValue([clip('best-1'), clip('best-2')]);
+  mockedBestCount.mockImplementation(async (y: number) => ({ year: y, count: 2 }));
   mockedSettings.mockResolvedValue({ short_clip_seconds: 3 });
 }
 
@@ -371,14 +373,67 @@ describe('HomePage', () => {
 
   it('hides only Best of year when the best call fails', async () => {
     mockAll(response([], olderPile));
-    mockedVideos.mockRejectedValue(new Error('fake best error'));
+    mockedBestCount.mockRejectedValue(new Error('fake best error'));
     renderHome();
 
     expect(await screen.findByText('Fake Lake Box')).toBeTruthy();
     expect(await screen.findByText('Hiding clips shorter than 3 seconds · change')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'The older pile' })).toBeTruthy();
-    expect(mockedVideos).toHaveBeenCalledWith({ best: true, year, limit: 1000 });
+    expect(mockedBestCount).toHaveBeenCalledWith(year);
     expect(screen.queryByText(`Best of ${year}`)).toBeNull();
+  });
+
+  it('shows the exact Best count from bestCount, even past 1000', async () => {
+    mockAll(response([], olderPile));
+    mockedBestCount.mockResolvedValue({ year, count: 1500 });
+    renderHome();
+
+    const panel = (await screen.findByText(`Best of ${year}`)).closest(
+      '[data-part="best-of-year"]',
+    ) as HTMLElement;
+    expect(within(panel).getByText(/^1500 clips marked best so far/)).toBeTruthy();
+    expect(mockedBestCount).toHaveBeenCalledWith(year);
+    const bestListCalls = mockedVideos.mock.calls.filter(([params]) => params?.best === true);
+    expect(bestListCalls).toEqual([]);
+  });
+
+  it('shows 1234 for a year with more than 1000 best clips, without listing them', async () => {
+    mockAll(response([day(`${year}-09-02`)], olderPile));
+    mockedBestCount.mockResolvedValue({ year, count: 1234 });
+    renderHome();
+
+    await waitForSections();
+    const panel = screen
+      .getByText(`Best of ${year}`)
+      .closest('[data-part="best-of-year"]') as HTMLElement;
+    expect(
+      within(panel).getByText(
+        '1234 clips marked best so far, from every box. This is the year-end film.',
+      ),
+    ).toBeTruthy();
+    expect(mockedBestCount).toHaveBeenCalledWith(year);
+    const bestListCalls = mockedVideos.mock.calls.filter(([params]) => params?.best === true);
+    expect(bestListCalls).toEqual([]);
+  });
+
+  it('never lists clips with best: true to count them', async () => {
+    mockAll(response([day(`${year}-09-01`)], olderPile));
+    mockedBestCount.mockResolvedValue({ year, count: 7 });
+    renderHome();
+
+    await waitForSections();
+    const bestListCalls = mockedVideos.mock.calls.filter(([params]) => params?.best === true);
+    expect(bestListCalls).toEqual([]);
+  });
+
+  it('asks bestCount for the current year', async () => {
+    mockAll(response([]));
+    mockedBestCount.mockResolvedValue({ year, count: 3 });
+    renderHome();
+
+    await waitForSections();
+    expect(mockedBestCount).toHaveBeenCalledTimes(1);
+    expect(mockedBestCount).toHaveBeenCalledWith(year);
   });
 
   it('hides only the short-clip line when the settings call fails', async () => {
