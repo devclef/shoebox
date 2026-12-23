@@ -14,6 +14,7 @@ vi.mock('../contexts/ScanContext', () => ({
 import Layout, {
   DrawerNavList,
   isNavActive,
+  isWatchRoute,
   moreNavFooterItems,
   moreNavItems,
   primaryNavItems,
@@ -125,6 +126,31 @@ describe('Layout header', () => {
 
   it('keeps the mobile menu button', () => {
     expect(render()).toContain('aria-label="Open menu"');
+  });
+});
+
+describe('Layout header on watch pages', () => {
+  it.each(['/watch/2026-01-02', '/watch/2026-01-02/extra'])('hides the app header on %s', (path) => {
+    const html = render(path);
+    expect(html).not.toContain('<header');
+    expect(html).not.toContain('>Shoebox</h1>');
+    expect(html).not.toContain('aria-label="Open menu"');
+    expect(html).not.toContain(GEAR);
+    expect(html).toContain('<main');
+  });
+
+  it.each(['/', '/boxes', '/loose', '/watchlist', '/system'])('shows the app header on %s', (path) => {
+    const html = render(path);
+    expect(html).toContain('<header');
+    expect(html).toContain('>Shoebox</h1>');
+  });
+
+  it('matches only /watch and its sub-paths', () => {
+    expect(isWatchRoute('/watch')).toBe(true);
+    expect(isWatchRoute('/watch/2026-01-02')).toBe(true);
+    expect(isWatchRoute('/watchlist')).toBe(false);
+    expect(isWatchRoute('/')).toBe(false);
+    expect(isWatchRoute('/boxes/watch/1')).toBe(false);
   });
 });
 

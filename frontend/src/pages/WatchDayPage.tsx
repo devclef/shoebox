@@ -1,15 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Box, Button, SimpleGrid, Spinner, Text, useToast } from '@chakra-ui/react';
+import { Link as RouterLink, useParams } from 'react-router-dom';
+import axios from 'axios';
+import {
+  Box,
+  Button,
+  Flex,
+  Heading,
+  Link,
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuItemOption,
+  MenuList,
+  SimpleGrid,
+  Spinner,
+  Text,
+  useToast,
+} from '@chakra-ui/react';
+import { FaTimes } from 'react-icons/fa';
 import {
   dayApi,
+  eventSpanApi,
   shoeboxApi,
   videoApi,
   type Clip,
   type DayDetail,
+  type EventSpan,
+  type NamedRef,
   type Shoebox,
   type StripDay,
 } from '../api/client';
+import { formatLongDay } from '../review/format';
 import { AroundThisDay } from '../components/watch/AroundThisDay';
 import { ControlColumn } from '../components/watch/ControlColumn';
 import { EndOfDay } from '../components/watch/EndOfDay';
@@ -47,6 +68,169 @@ const visuallyHidden = {
   border: 0,
 } as const;
 
+/** The server's error text (`{ error: { message } }`, `{ error }`, `{ message }` or a string). */
+export function serverErrorText(err: unknown): string | null {
+  if (!axios.isAxiosError(err)) return null;
+  const data: unknown = err.response?.data;
+  if (typeof data === 'string' && data.trim()) return data;
+  if (!data || typeof data !== 'object') return null;
+  const obj = data as { error?: unknown; message?: unknown };
+  if (typeof obj.error === 'string' && obj.error) return obj.error;
+  if (obj.error && typeof obj.error === 'object') {
+    const inner = (obj.error as { message?: unknown }).message;
+    if (typeof inner === 'string' && inner) return inner;
+  }
+  if (typeof obj.message === 'string' && obj.message) return obj.message;
+  return null;
+}
+
+const focusRing = {
+  outline: '3px solid var(--chakra-colors-focus-ring)',
+  outlineOffset: '2px',
+  boxShadow: 'none',
+};
+
+interface WatchHeaderProps {
+  day: string;
+  events: NamedRef[];
+  /** `Clip N of M · filmed HH:MM`, only while a clip is playing. */
+  clipLine?: string;
+  onEventsChange: (events: NamedRef[]) => void;
+}
+
+/** The watch page's own header: close link, the day, its Events and the clip line. */
+export const WatchHeader: React.FC<WatchHeaderProps> = ({
+  day,
+  events,
+  clipLine,
+  onEventsChange,
+}) => {
+  const [allEvents, setAllEvents] = useState<EventSpan[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const loadEvents = () => {
+    if (allEvents) return;
+    eventSpanApi
+      .list()
+      .then(setAllEvents)
+      .catch((err: unknown) => setError(serverErrorText(err) ?? 'Could not load the Events.'));
+  };
+
+  const toggleEvent = async (id: string) => {
+    if (saving) return;
+    const current = events.map((e) => e.id);
+    const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = await dayApi.setEvents(day, next);
+      onEventsChange(saved.map(({ id: savedId, name }) => ({ id: savedId, name })));
+    } catch (err) {
+      setError(serverErrorText(err) ?? 'Could not save the Event.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const chosen = new Set(events.map((e) => e.id));
+  const pills: { key: string; label: string; ariaLabel?: string }[] =
+    events.length > 0
+      ? events.map((e) => ({ key: e.id, label: e.name }))
+      : [{ key: 'add', label: '+ Event', ariaLabel: 'Add Event' }];
+
+  return (
+    <Box as="header" px="32px" py="16px">
+      <Flex align="center" gap="16px" wrap="wrap">
+        <Link
+          as={RouterLink}
+          to="/"
+          aria-label="Stop watching"
+          display="inline-flex"
+          alignItems="center"
+          justifyContent="center"
+          minW="44px"
+          minH="44px"
+          borderRadius="full"
+          color="text.muted"
+          _hover={{ bg: 'bg.raised', color: 'text.primary' }}
+          _focusVisible={focusRing}
+        >
+          <FaTimes aria-hidden="true" />
+        </Link>
+        <Heading as="h1" fontSize="16px" fontWeight="700" color="text.primary">
+          {formatLongDay(day)}
+        </Heading>
+        {pills.map((pill) => (
+          <Menu key={pill.key} isLazy onOpen={loadEvents}>
+            <MenuButton
+              aria-label={pill.ariaLabel}
+              minH="44px"
+              px="0"
+              bg="transparent"
+              border="none"
+              borderRadius="full"
+              cursor="pointer"
+              _focusVisible={focusRing}
+            >
+              <Box
+                as="span"
+                display="inline-flex"
+                alignItems="center"
+                h="36px"
+                px="14px"
+                borderRadius="full"
+                border="1px solid"
+                borderColor="action.bg"
+                color="action.bg"
+                fontSize="14px"
+                fontWeight="600"
+                _hover={{ bg: 'bg.raised' }}
+              >
+                {pill.label}
+              </Box>
+            </MenuButton>
+            <MenuList bg="bg.surface" borderColor="border.subtle" minW="200px">
+              {allEvents === null ? (
+                <MenuItem isDisabled minH="44px">
+                  Loading Events…
+                </MenuItem>
+              ) : allEvents.length === 0 ? (
+                <MenuItem isDisabled minH="44px">
+                  No Events yet
+                </MenuItem>
+              ) : (
+                allEvents.map((ev) => (
+                  <MenuItemOption
+                    key={ev.id}
+                    type="checkbox"
+                    isChecked={chosen.has(ev.id)}
+                    isDisabled={saving}
+                    minH="44px"
+                    onClick={() => void toggleEvent(ev.id)}
+                  >
+                    {ev.name}
+                  </MenuItemOption>
+                ))
+              )}
+            </MenuList>
+          </Menu>
+        ))}
+        {clipLine && (
+          <Text fontSize="15px" color="text.muted">
+            {clipLine}
+          </Text>
+        )}
+      </Flex>
+      {error && (
+        <Text role="alert" mt="8px" fontSize="14px" color="text.primary">
+          {error}
+        </Text>
+      )}
+    </Box>
+  );
+};
+
 /** Load the 14-day strip centred on the route day. */
 export function loadAroundStrip(
   day: string,
@@ -73,6 +257,7 @@ const WatchDayPage: React.FC = () => {
   const [announcement, setAnnouncement] = useState<Announcement>({ text: '', seq: 0 });
   const [stripDays, setStripDays] = useState<StripDay[]>([]);
   const [stripAround, setStripAround] = useState<string | undefined>(undefined);
+  const [dayEvents, setDayEvents] = useState<NamedRef[]>([]);
   const say = useCallback(
     (text: string) => setAnnouncement((a) => nextAnnouncement(a, text)),
     [],
@@ -93,9 +278,11 @@ const WatchDayPage: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     setPhase('loading');
+    setDayEvents([]);
     Promise.all([shoeboxApi.getShoeboxes(), dayApi.get(day)])
       .then(([boxes, detail]) => {
         if (cancelled) return;
+        setDayEvents(detail.day.events ?? []);
         // The queue is the day's long clips only; short clips go to the tray.
         const list = detail.clips;
         const shorts = detail.short_clips;
@@ -152,6 +339,7 @@ const WatchDayPage: React.FC = () => {
   const watchUnreviewed = (detail: DayDetail) => {
     const list = detail.clips.filter((c) => c.reviewed_at === null);
     const shorts = detail.short_clips.filter((c) => c.reviewed_at === null);
+    setDayEvents(detail.day.events ?? []);
     setClips(list);
     setShortClips(shorts);
     setNotes(seedNotes(list));
@@ -355,6 +543,8 @@ const WatchDayPage: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Keys typed in the Event menu belong to the menu, not the clip.
+      if (e.target instanceof Element && e.target.closest('[role="menu"]')) return;
       const action = keyToAction(
         e,
         editingRef.current || isEditableTarget(e.target),
@@ -375,72 +565,104 @@ const WatchDayPage: React.FC = () => {
 
   const strip = <AroundThisDay days={stripDays} around={stripAround ?? day} />;
 
+  const header = (
+    <WatchHeader
+      day={day}
+      events={dayEvents}
+      clipLine={
+        phase === 'watching' && clip
+          ? `Clip ${index + 1} of ${clips.length} · filmed ${clip.time_of_day.slice(0, 5)}`
+          : undefined
+      }
+      onEventsChange={(saved) => {
+        setDayEvents(saved);
+        // A day's Events apply to every clip filmed that day.
+        setClips((prev) => prev.map((c) => ({ ...c, events: saved })));
+      }}
+    />
+  );
+
   if (phase === 'loading') {
     return (
-      <Box p={6}>
-        {status}
-        {strip}
-        <Spinner aria-label="Loading clips" />
-      </Box>
+      <>
+        {header}
+        <Box p={6}>
+          {status}
+          {strip}
+          <Spinner aria-label="Loading clips" />
+        </Box>
+      </>
     );
   }
   if (phase === 'error') {
     return (
-      <Box p={6}>
-        {status}
-        {strip}
-        <Text>Could not load the clips for {day}.</Text>
-      </Box>
+      <>
+        {header}
+        <Box p={6}>
+          {status}
+          {strip}
+          <Text>Could not load the clips for {day}.</Text>
+        </Box>
+      </>
     );
   }
   if (phase === 'short') {
     return (
-      <Box p={6}>
-        {status}
-        {strip}
-        <ShortClipsTray
-          clips={shortClips}
-          onKept={(kept) => setShortClips((prev) => prev.filter((c) => c.id !== kept.id))}
-          onDiscarded={(gone) => {
-            const ids = new Set(gone.map((c) => c.id));
-            setShortClips((prev) => prev.filter((c) => !ids.has(c.id)));
-          }}
-          onDone={() => setPhase('end')}
-        />
-        <Button
-          mt={3}
-          onClick={undo}
-          isDisabled={undoStack.length === 0 || saving}
-          aria-keyshortcuts="U"
-        >
-          Undo
-        </Button>
-      </Box>
+      <>
+        {header}
+        <Box p={6}>
+          {status}
+          {strip}
+          <ShortClipsTray
+            clips={shortClips}
+            onKept={(kept) => setShortClips((prev) => prev.filter((c) => c.id !== kept.id))}
+            onDiscarded={(gone) => {
+              const ids = new Set(gone.map((c) => c.id));
+              setShortClips((prev) => prev.filter((c) => !ids.has(c.id)));
+            }}
+            onDone={() => setPhase('end')}
+          />
+          <Button
+            mt={3}
+            onClick={undo}
+            isDisabled={undoStack.length === 0 || saving}
+            aria-keyshortcuts="U"
+          >
+            Undo
+          </Button>
+        </Box>
+      </>
     );
   }
   if (phase === 'end') {
     return (
-      <Box p={6}>
-        {status}
-        {strip}
-        <EndOfDay day={day} onWatchThem={watchUnreviewed} />
-        <Button
-          mt={3}
-          onClick={undo}
-          isDisabled={undoStack.length === 0 || saving}
-          aria-keyshortcuts="U"
-        >
-          Undo
-        </Button>
-      </Box>
+      <>
+        {header}
+        <Box p={6}>
+          {status}
+          {strip}
+          <EndOfDay day={day} onWatchThem={watchUnreviewed} />
+          <Button
+            mt={3}
+            onClick={undo}
+            isDisabled={undoStack.length === 0 || saving}
+            aria-keyshortcuts="U"
+          >
+            Undo
+          </Button>
+        </Box>
+      </>
     );
   }
   if (!clip) {
     return (
-      <Box p={6}>
-        {status}
-        {strip}
-      </Box>
+      <>
+        {header}
+        <Box p={6}>
+          {status}
+          {strip}
+        </Box>
+      </>
     );
   }
 
@@ -456,6 +678,8 @@ const WatchDayPage: React.FC = () => {
   };
 
   return (
+    <>
+    {header}
     <Box p={4}>
       {status}
       {strip}
@@ -515,6 +739,7 @@ const WatchDayPage: React.FC = () => {
         />
       </SimpleGrid>
     </Box>
+    </>
   );
 };
 
