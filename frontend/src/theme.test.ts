@@ -249,12 +249,21 @@ describe('dark only (#245)', () => {
     }
   });
 
-  it('uses the dark-only manager and a dark ColorModeScript in main.tsx', () => {
+  it('uses the dark-only manager in main.tsx and resets the mode before render', () => {
     expect(mainSource).toMatch(
       /<ChakraProvider[^>]*colorModeManager=\{darkOnlyColorModeManager\}/
     );
-    expect(mainSource).toMatch(/<ColorModeScript[^>]*initialColorMode="dark"/);
     expect(mainSource).toMatch(/darkOnlyColorModeManager\.set\('dark'\)/);
+    expect(mainSource.indexOf("darkOnlyColorModeManager.set('dark')")).toBeLessThan(
+      mainSource.indexOf('createRoot(')
+    );
+  });
+
+  it('renders no ColorModeScript inside #root, so the app is its first child', () => {
+    // index.html resets the mode before first paint instead. A <script>
+    // rendered by React would be #root's first child and is never visible,
+    // which fails the smoke test's `#root > *` check.
+    expect(mainSource).not.toMatch(/<ColorModeScript\b/);
   });
 
   it('resets the saved mode to dark in index.html before the app loads', () => {
