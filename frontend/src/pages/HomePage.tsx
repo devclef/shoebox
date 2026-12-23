@@ -86,45 +86,48 @@ export default function HomePage() {
   const nextDay = pickNextDay(newDays);
   const otherDays = newDays.filter((d) => d.date !== nextDay?.date);
 
+  // m={-4} cancels Layout's <main> p={4}, so the page has 40px on top and 48px at the sides.
   return (
-    <Stack w="100%" maxW="1100px" mx="auto" pt="40px" px="48px" spacing="44px">
-      <Box as="section" aria-labelledby="home-title">
-        <Heading id="home-title" as="h1" fontSize="34px" fontWeight={700} color="text.primary">
-          {newDays.length > 0 ? 'New since last time' : "You're caught up."}
-        </Heading>
-        {newDays.length > 0 && (
-          <Stack mt="20px" spacing="16px">
-            {nextDay && <NextDayCard day={nextDay} newDays={newDays} />}
-            <NewDayGrid days={otherDays} />
-          </Stack>
-        )}
-      </Box>
-
-      {boxes && (
-        <Box as="section" aria-labelledby="home-boxes-title">
-          <Heading
-            id="home-boxes-title"
-            as="h2"
-            fontSize="22px"
-            fontWeight={700}
-            color="text.primary"
-            mb="16px"
-          >
-            Your boxes
+    <Box m={-4}>
+      <Stack w="100%" maxW="1100px" mx="auto" pt="40px" px="48px" spacing="44px">
+        <Box as="section" aria-labelledby="home-title">
+          <Heading id="home-title" as="h1" fontSize="34px" fontWeight={700} color="text.primary">
+            {newDays.length > 0 ? 'New since last time' : "You're caught up."}
           </Heading>
-          <HomeBoxes boxes={boxes} onCreated={(box) => setBoxes([...boxes, box])} />
+          {newDays.length > 0 && (
+            <Stack mt="20px" spacing="16px">
+              {nextDay && <NextDayCard day={nextDay} newDays={newDays} />}
+              <NewDayGrid days={otherDays} />
+            </Stack>
+          )}
         </Box>
-      )}
 
-      {bestCount !== null && <BestOfYearPanel year={year} count={bestCount} />}
+        {boxes && (
+          <Box as="section" aria-labelledby="home-boxes-title">
+            <Heading
+              id="home-boxes-title"
+              as="h2"
+              fontSize="22px"
+              fontWeight={700}
+              color="text.primary"
+              mb="16px"
+            >
+              Your boxes
+            </Heading>
+            <HomeBoxes boxes={boxes} onCreated={(box) => setBoxes([...boxes, box])} />
+          </Box>
+        )}
 
-      <OlderPile older={data.older} />
+        {bestCount !== null && <BestOfYearPanel year={year} count={bestCount} />}
 
-      {shortSeconds !== null && (
-        <Box>
-          <ShortClipLine seconds={shortSeconds} />
-        </Box>
-      )}
-    </Stack>
+        <OlderPile older={data.older} />
+
+        {shortSeconds !== null && (
+          <Box>
+            <ShortClipLine seconds={shortSeconds} />
+          </Box>
+        )}
+      </Stack>
+    </Box>
   );
 }

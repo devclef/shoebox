@@ -346,7 +346,7 @@ async function expectOwnerPalette(page: Page, shotName: string) {
       'wordmark colour (action.bg)',
     ).toBe(PALETTE_RGB.actionBg);
 
-    // Home's primary action is the solid "Start watching" link on the large card.
+    // Home's primary action is the "Start watching" or "Keep watching" link on the large day card.
     const primary = await colorsOf(page, `main a[href="/watch/${WATCH_DAY}"]`);
     expect(primary.background, 'primary button background (action.bg)').toBe(PALETTE_RGB.actionBg);
     expect(primary.color, 'primary button text (action.fg)').toBe(PALETTE_RGB.actionFg);

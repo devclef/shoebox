@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Clip, DaySummary } from '../../api/client';
 import {
+  hiddenCount,
   nextDaySubtitle,
   olderPileSummary,
   pickNextDay,
@@ -140,6 +141,18 @@ describe('pickThumbnails', () => {
 
   it('returns nothing for no clips', () => {
     expect(pickThumbnails([])).toEqual([]);
+  });
+});
+
+describe('hiddenCount', () => {
+  it('counts the clips past the third on a narrow screen', () => {
+    expect(hiddenCount(26, 3)).toBe(23);
+    expect(hiddenCount(4, 3)).toBe(1);
+  });
+
+  it('is undefined when every clip is shown', () => {
+    expect(hiddenCount(3, 3)).toBeUndefined();
+    expect(hiddenCount(0, 3)).toBeUndefined();
   });
 });
 

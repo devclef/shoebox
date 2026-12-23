@@ -172,6 +172,9 @@ describe('HomePage', () => {
     const more = document.querySelectorAll('[data-part="more"]');
     expect(more).toHaveLength(1);
     expect(more[0].textContent).toBe('+2');
+    const narrow = document.querySelectorAll('[data-part="more-narrow"]');
+    expect(narrow).toHaveLength(1);
+    expect(narrow[0].textContent).toBe('+5');
     await waitForSections();
   });
 

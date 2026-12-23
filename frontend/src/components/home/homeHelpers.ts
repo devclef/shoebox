@@ -62,6 +62,14 @@ export function pickThumbnails(clips: Clip[], max = MAX_THUMBNAILS): Thumb[] {
   return thumbs;
 }
 
+/**
+ * The "+N" for a narrow screen that shows only `shown` thumbnails, or
+ * undefined when every clip has one: 26 clips and 3 shown give 23.
+ */
+export function hiddenCount(clipCount: number, shown: number): number | undefined {
+  return clipCount > shown ? clipCount - shown : undefined;
+}
+
 /** The older pile line, or null when the pile is empty. */
 export function olderPileSummary(older: DaysResponse['older']): string | null {
   if (older.day_count === 0 && older.clip_count === 0) return null;

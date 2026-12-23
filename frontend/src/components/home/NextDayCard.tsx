@@ -5,7 +5,7 @@ import { dayApi } from '../../api/client';
 import type { DaySummary } from '../../api/client';
 import { formatDuration } from '../../pages/boxHelpers';
 import { formatLongDay } from '../../review/format';
-import { nextDaySubtitle, pickThumbnails, watchLabel } from './homeHelpers';
+import { hiddenCount, nextDaySubtitle, pickThumbnails, watchLabel } from './homeHelpers';
 import type { Thumb } from './homeHelpers';
 
 /** Thumbnails shown below `lg`; the rest wait for a wider screen. */
@@ -20,14 +20,19 @@ interface NextDayCardProps {
 /** The large card for the oldest new day that still has clips to watch. */
 export default function NextDayCard({ day, newDays }: NextDayCardProps) {
   const [thumbs, setThumbs] = useState<Thumb[]>([]);
+  const [clipCount, setClipCount] = useState(0);
+  const narrowMore = hiddenCount(clipCount, NARROW_THUMBNAILS);
 
   useEffect(() => {
     let cancelled = false;
     setThumbs([]);
+    setClipCount(0);
     dayApi
       .get(day.date)
       .then((detail) => {
-        if (!cancelled) setThumbs(pickThumbnails(detail.clips));
+        if (cancelled) return;
+        setThumbs(pickThumbnails(detail.clips));
+        setClipCount(detail.clips.length);
       })
       .catch(() => {
         // The card still works without thumbnails.
@@ -118,6 +123,24 @@ export default function NextDayCard({ day, newDays }: NextDayCardProps) {
                         +{t.more}
                       </Text>
                     </>
+                  )}
+                  {i === NARROW_THUMBNAILS - 1 && narrowMore !== undefined && (
+                    <Box display={{ base: 'block', lg: 'none' }}>
+                      <Box position="absolute" inset={0} bg="bg.canvas" opacity={0.75} />
+                      <Text
+                        data-part="more-narrow"
+                        position="absolute"
+                        inset={0}
+                        display="flex"
+                        alignItems="center"
+                        justifyContent="center"
+                        fontSize="20px"
+                        fontWeight={700}
+                        color="text.primary"
+                      >
+                        +{narrowMore}
+                      </Text>
+                    </Box>
                   )}
                 </Box>
               </AspectRatio>
