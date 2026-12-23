@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import type { FormEvent } from 'react';
 import {
   AlertDialog,
   AlertDialogBody,
@@ -10,24 +10,32 @@ import {
   Box,
   Button,
   Flex,
+  FormControl,
+  FormLabel,
+  Grid,
   Heading,
-  HStack,
   IconButton,
   Input,
-  Link,
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuList,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  ModalOverlay,
+  Portal,
   Spinner,
-  Table,
-  Tbody,
-  Td,
-  Th,
-  Thead,
-  Tr,
-  useDisclosure,
+  Text,
   useToast,
 } from '@chakra-ui/react';
 import axios from 'axios';
-import { FaEdit, FaPlus, FaTrash } from 'react-icons/fa';
+import { FaEllipsisH } from 'react-icons/fa';
 import { shoeboxApi, Shoebox } from '../api/client';
+import { BoxCard, NewBoxCard } from '../components/BoxCard';
+import { formatBoxCounts } from '../review/format';
 import { renameBox } from './renameBox';
 
 function errorMessage(err: unknown): string {
@@ -47,106 +55,112 @@ function errorMessage(err: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
+const focusRing = {
+  outline: '3px solid var(--chakra-colors-focus-ring)',
+  outlineOffset: '2px',
+};
+
 const BoxesPage: React.FC = () => {
   const toast = useToast();
-  const { isOpen, onOpen, onClose } = useDisclosure();
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const newBoxRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
 
   const [boxes, setBoxes] = useState<Shoebox[]>([]);
   const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [boxToRename, setBoxToRename] = useState<Shoebox | null>(null);
   const [editName, setEditName] = useState('');
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [boxToDelete, setBoxToDelete] = useState<Shoebox | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const failed = useCallback(
+    (title: string, err: unknown) =>
+      toast({ title, description: errorMessage(err), status: 'error', duration: 4000, isClosable: true }),
+    [toast],
+  );
+  const done = (title: string) => toast({ title, status: 'success', duration: 2000, isClosable: true });
+
   const load = useCallback(async () => {
     try {
-      const data = await shoeboxApi.getShoeboxes();
-      setBoxes(data);
+      setBoxes(await shoeboxApi.getShoeboxes());
     } catch (err) {
-      toast({
-        title: 'Could not load Boxes',
-        description: errorMessage(err),
-        status: 'error',
-        duration: 4000,
-        isClosable: true,
-      });
+      failed('Could not load Boxes', err);
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [failed]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const handleCreate = async () => {
+  // When the new box form closes, the "+ New box" button comes back: focus it.
+  useEffect(() => {
+    if (!adding && returnFocus.current) {
+      returnFocus.current = false;
+      newBoxRef.current?.focus();
+    }
+  }, [adding]);
+
+  const closeAdd = () => {
+    returnFocus.current = true;
+    setAdding(false);
+    setNewName('');
+  };
+
+  const handleCreate = async (e: FormEvent) => {
+    e.preventDefault();
     const name = newName.trim();
-    if (!name) return;
+    if (!name || creating) return;
     setCreating(true);
     try {
       await shoeboxApi.createShoebox(name);
-      setNewName('');
+      closeAdd();
       await load();
-      toast({ title: 'Box created', status: 'success', duration: 2000, isClosable: true });
+      done('Box created');
     } catch (err) {
-      toast({
-        title: 'Could not create Box',
-        description: errorMessage(err),
-        status: 'error',
-        duration: 4000,
-        isClosable: true,
-      });
+      failed('Could not create Box', err);
     } finally {
       setCreating(false);
     }
   };
 
   const startRename = (box: Shoebox) => {
-    setEditingId(box.id);
+    setBoxToRename(box);
     setEditName(box.name);
   };
 
-  const cancelRename = () => {
-    setEditingId(null);
+  const closeRename = () => {
+    if (saving) return;
+    setBoxToRename(null);
     setEditName('');
   };
 
-  const handleSaveRename = async (box: Shoebox) => {
+  const handleSaveRename = async (e: FormEvent) => {
+    e.preventDefault();
     const name = editName.trim();
-    if (!name) return;
-    setSavingId(box.id);
+    if (!boxToRename || !name || saving) return;
+    setSaving(true);
     try {
-      await renameBox(box, name);
-      setEditingId(null);
+      await renameBox(boxToRename, name);
+      setBoxToRename(null);
       setEditName('');
       await load();
-      toast({ title: 'Box renamed', status: 'success', duration: 2000, isClosable: true });
+      done('Box renamed');
     } catch (err) {
-      toast({
-        title: 'Could not rename Box',
-        description: errorMessage(err),
-        status: 'error',
-        duration: 4000,
-        isClosable: true,
-      });
+      failed('Could not rename Box', err);
     } finally {
-      setSavingId(null);
+      setSaving(false);
     }
   };
 
-  const openDeleteDialog = (box: Shoebox) => {
-    setBoxToDelete(box);
-    onOpen();
-  };
-
-  const closeDeleteDialog = () => {
+  const closeDelete = () => {
     if (deleting) return;
     setBoxToDelete(null);
-    onClose();
   };
 
   const handleDelete = async () => {
@@ -155,149 +169,161 @@ const BoxesPage: React.FC = () => {
     try {
       await shoeboxApi.deleteShoebox(boxToDelete.id);
       setBoxToDelete(null);
-      onClose();
       await load();
-      toast({ title: 'Box deleted', status: 'success', duration: 2000, isClosable: true });
+      done('Box deleted');
     } catch (err) {
-      toast({
-        title: 'Could not delete Box',
-        description: errorMessage(err),
-        status: 'error',
-        duration: 4000,
-        isClosable: true,
-      });
+      failed('Could not delete Box', err);
     } finally {
       setDeleting(false);
     }
   };
 
+  const boxMenu = (box: Shoebox) => (
+    <Menu isLazy placement="bottom-end">
+      <MenuButton
+        as={IconButton}
+        aria-label={`More for ${box.name}`}
+        icon={<FaEllipsisH aria-hidden="true" />}
+        variant="ghost"
+        minW="44px"
+        minH="44px"
+        color="text.secondary"
+        _hover={{ bg: 'bg.canvas', color: 'text.primary' }}
+        _focusVisible={focusRing}
+      />
+      {/* Portal keeps the closed menu's hidden positioner out of the page's layout width. */}
+      <Portal>
+        <MenuList bg="bg.surface" borderColor="border.subtle" minW="160px">
+          <MenuItem minH="44px" bg="bg.surface" color="text.primary" onClick={() => startRename(box)}>
+            Rename
+          </MenuItem>
+          <MenuItem minH="44px" bg="bg.surface" color="discard.fg" onClick={() => setBoxToDelete(box)}>
+            Delete
+          </MenuItem>
+        </MenuList>
+      </Portal>
+    </Menu>
+  );
+
   return (
     <Box>
-      <Heading size="xl" mb={6}>
+      <Heading as="h1" size="xl" mb={6} color="text.primary">
         Boxes
       </Heading>
 
-      <HStack mb={6} spacing={3} maxW="520px">
-        <Input
-          aria-label="New Box name"
-          placeholder="New Box name"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !creating) void handleCreate();
-          }}
-          isDisabled={creating}
-        />
-        <Button
-          leftIcon={<FaPlus />}
-          colorScheme="blue"
-          onClick={() => void handleCreate()}
-          isLoading={creating}
-          isDisabled={creating || newName.trim() === ''}
-          minW="44px"
-        >
-          Create
-        </Button>
-      </HStack>
-
       {loading ? (
         <Flex justify="center" align="center" h="200px">
-          <Spinner size="xl" />
+          <Spinner size="xl" color="text.muted" />
         </Flex>
       ) : (
-        <Table variant="simple">
-          <Thead>
-            <Tr>
-              <Th>Name</Th>
-              <Th isNumeric>Clips</Th>
-              <Th>Newest day</Th>
-              <Th width="180px">Actions</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
-            {boxes.length > 0 ? (
-              boxes.map((box) => {
-                const isEditing = editingId === box.id;
-                const isSaving = savingId === box.id;
-                return (
-                  <Tr key={box.id}>
-                    <Td>
-                      {isEditing ? (
-                        <HStack spacing={2}>
-                          <Input
-                            size="sm"
-                            aria-label="Box name"
-                            value={editName}
-                            onChange={(e) => setEditName(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !isSaving) void handleSaveRename(box);
-                              if (e.key === 'Escape') cancelRename();
-                            }}
-                            isDisabled={isSaving}
-                            autoFocus
-                          />
-                          <Button
-                            size="sm"
-                            colorScheme="blue"
-                            onClick={() => void handleSaveRename(box)}
-                            isLoading={isSaving}
-                            isDisabled={isSaving || editName.trim() === ''}
-                          >
-                            Save
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={cancelRename} isDisabled={isSaving}>
-                            Cancel
-                          </Button>
-                        </HStack>
-                      ) : (
-                        <Link as={RouterLink} to={`/boxes/${box.id}`} fontWeight="medium">
-                          {box.name}
-                        </Link>
-                      )}
-                    </Td>
-                    <Td isNumeric>{box.clip_count}</Td>
-                    <Td>{box.newest_day ?? '—'}</Td>
-                    <Td>
-                      <HStack spacing={1}>
-                        <IconButton
-                          aria-label={`Rename ${box.name}`}
-                          icon={<FaEdit />}
-                          size="sm"
-                          variant="ghost"
-                          minW="44px"
-                          minH="44px"
-                          onClick={() => startRename(box)}
-                          isDisabled={isEditing}
-                        />
-                        <IconButton
-                          aria-label={`Delete ${box.name}`}
-                          icon={<FaTrash />}
-                          size="sm"
-                          colorScheme="red"
-                          variant="ghost"
-                          minW="44px"
-                          minH="44px"
-                          onClick={() => openDeleteDialog(box)}
-                        />
-                      </HStack>
-                    </Td>
-                  </Tr>
-                );
-              })
+        <Grid
+          as="ul"
+          data-part="boxes"
+          listStyleType="none"
+          m={0}
+          p={0}
+          gap="16px"
+          templateColumns={{ base: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }}
+        >
+          {boxes.map((box) => (
+            <Box as="li" key={box.id}>
+              <BoxCard
+                name={box.name}
+                detail={formatBoxCounts(box.clip_count, box.best_count)}
+                to={`/boxes/${box.id}`}
+                menu={boxMenu(box)}
+              />
+            </Box>
+          ))}
+          <Box as="li" display="flex">
+            {adding ? (
+              <Box
+                as="form"
+                onSubmit={handleCreate}
+                w="100%"
+                p="16px"
+                borderWidth="2px"
+                borderStyle="dashed"
+                borderColor="border.control"
+                borderRadius="8px"
+              >
+                <FormControl>
+                  <FormLabel htmlFor="boxes-new-box-name" fontSize="14px" color="text.secondary">
+                    Box name
+                  </FormLabel>
+                  <Input
+                    id="boxes-new-box-name"
+                    autoFocus
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') closeAdd();
+                    }}
+                    isDisabled={creating}
+                    minH="44px"
+                    bg="bg.raised"
+                    color="text.primary"
+                    borderColor="border.control"
+                  />
+                </FormControl>
+                <Flex mt="12px" gap="8px" wrap="wrap">
+                  <Button type="submit" variant="primary" isDisabled={!newName.trim()} isLoading={creating}>
+                    Create box
+                  </Button>
+                  <Button type="button" variant="outline" onClick={closeAdd} isDisabled={creating}>
+                    Cancel
+                  </Button>
+                </Flex>
+              </Box>
             ) : (
-              <Tr>
-                <Td colSpan={4} textAlign="center">
-                  No Boxes yet
-                </Td>
-              </Tr>
+              <NewBoxCard ref={newBoxRef} onClick={() => setAdding(true)} />
             )}
-          </Tbody>
-        </Table>
+          </Box>
+        </Grid>
       )}
 
-      <AlertDialog isOpen={isOpen} leastDestructiveRef={cancelRef} onClose={closeDeleteDialog}>
+      {!loading && boxes.length === 0 && (
+        <Text mt="16px" color="text.muted">
+          No Boxes yet
+        </Text>
+      )}
+
+      <Modal isOpen={boxToRename !== null} onClose={closeRename}>
+        <ModalOverlay />
+        <ModalContent as="form" onSubmit={handleSaveRename} bg="bg.surface" color="text.primary">
+          <ModalHeader>Rename Box</ModalHeader>
+          <ModalBody>
+            <FormControl>
+              <FormLabel htmlFor="boxes-rename-name" fontSize="14px" color="text.secondary">
+                Box name
+              </FormLabel>
+              <Input
+                id="boxes-rename-name"
+                autoFocus
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                isDisabled={saving}
+                minH="44px"
+                bg="bg.raised"
+                color="text.primary"
+                borderColor="border.control"
+              />
+            </FormControl>
+          </ModalBody>
+          <ModalFooter gap="8px">
+            <Button type="button" variant="outline" onClick={closeRename} isDisabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" isLoading={saving} isDisabled={!editName.trim()}>
+              Save
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <AlertDialog isOpen={boxToDelete !== null} leastDestructiveRef={cancelRef} onClose={closeDelete}>
         <AlertDialogOverlay>
-          <AlertDialogContent>
+          <AlertDialogContent bg="bg.surface" color="text.primary">
             <AlertDialogHeader fontSize="lg" fontWeight="bold">
               Delete Box
             </AlertDialogHeader>
@@ -307,14 +333,15 @@ const BoxesPage: React.FC = () => {
               Box is removed.
             </AlertDialogBody>
 
-            <AlertDialogFooter>
-              <Button ref={cancelRef} onClick={closeDeleteDialog} isDisabled={deleting}>
+            <AlertDialogFooter gap="8px">
+              <Button ref={cancelRef} variant="outline" onClick={closeDelete} isDisabled={deleting}>
                 Cancel
               </Button>
               <Button
-                colorScheme="red"
+                variant="outline"
+                color="discard.fg"
+                borderColor="discard.fg"
                 onClick={() => void handleDelete()}
-                ml={3}
                 isLoading={deleting}
               >
                 Delete
