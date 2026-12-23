@@ -405,6 +405,14 @@ export const SMALL_CONTROL_ALLOWLIST: readonly SmallControl[] = [
   { name: 'Put in Box', reason: 'size="xs" row action in the Loose clip list, one per clip' },
   { name: 'Restore', reason: 'size="xs" row action in the Thrown out clip list, one per clip' },
   { name: 'Edit note', reason: 'size="xs" inline icon next to a clip note on the Box page' },
+  {
+    name: 'Increase short clip seconds',
+    reason: 'NumberInput stepper arrow on /system; the arrow keys on the field do the same',
+  },
+  {
+    name: 'Decrease short clip seconds',
+    reason: 'NumberInput stepper arrow on /system; the arrow keys on the field do the same',
+  },
   { role: 'tab', reason: 'Chakra Tabs on /manage keep their own size scale, not Button sizes' },
 ];
 

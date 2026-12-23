@@ -109,8 +109,8 @@ export default function SettingsPanel() {
         >
           <NumberInputField />
           <NumberInputStepper>
-            <NumberIncrementStepper />
-            <NumberDecrementStepper />
+            <NumberIncrementStepper aria-label="Increase short clip seconds" />
+            <NumberDecrementStepper aria-label="Decrease short clip seconds" />
           </NumberInputStepper>
         </NumberInput>
         <FormHelperText>

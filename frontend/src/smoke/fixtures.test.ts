@@ -102,6 +102,16 @@ describe('undersizedButtons', () => {
       expect(entry.name !== undefined || entry.role !== undefined).toBe(true);
     }
   });
+
+  it('allows the named NumberInput steppers but not unnamed buttons', () => {
+    expect(
+      undersizedButtons([
+        { name: 'Increase short clip seconds', role: 'button', height: 19 },
+        { name: 'Decrease short clip seconds', role: 'button', height: 20 },
+      ]),
+    ).toEqual([]);
+    expect(undersizedButtons([{ name: '', role: 'button', height: 19 }])).toHaveLength(1);
+  });
 });
 
 describe('colorAlpha and isOpaqueColor', () => {
