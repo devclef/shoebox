@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
-import axios from 'axios';
 import {
   Box,
   Button,
@@ -30,6 +29,7 @@ import {
   type StripDay,
 } from '../api/client';
 import { formatLongDay } from '../review/format';
+import { serverErrorText } from '../review/serverError';
 import { AroundThisDay } from '../components/watch/AroundThisDay';
 import { ControlColumn } from '../components/watch/ControlColumn';
 import { EndOfDay } from '../components/watch/EndOfDay';
@@ -76,21 +76,7 @@ const visuallyHidden = {
   border: 0,
 } as const;
 
-/** The server's error text (`{ error: { message } }`, `{ error }`, `{ message }` or a string). */
-export function serverErrorText(err: unknown): string | null {
-  if (!axios.isAxiosError(err)) return null;
-  const data: unknown = err.response?.data;
-  if (typeof data === 'string' && data.trim()) return data;
-  if (!data || typeof data !== 'object') return null;
-  const obj = data as { error?: unknown; message?: unknown };
-  if (typeof obj.error === 'string' && obj.error) return obj.error;
-  if (obj.error && typeof obj.error === 'object') {
-    const inner = (obj.error as { message?: unknown }).message;
-    if (typeof inner === 'string' && inner) return inner;
-  }
-  if (typeof obj.message === 'string' && obj.message) return obj.message;
-  return null;
-}
+export { serverErrorText };
 
 const focusRing = {
   outline: '3px solid var(--chakra-colors-focus-ring)',
