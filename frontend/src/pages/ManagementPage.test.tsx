@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EventSpan } from '../api/client';
+import { formatLongDay } from '../review/format';
 
 vi.mock('../api/client', () => ({
   tagApi: {
@@ -212,8 +213,8 @@ describe('ManagementPage event day spans', () => {
     await renderEvents();
 
     const row = await screen.findByRole('row', { name: /Fake Camp Week/ });
-    expect(within(row).getByText('2026-07-01')).toBeTruthy();
-    expect(within(row).getByText('2026-07-03')).toBeTruthy();
+    expect(within(row).getByText(formatLongDay('2026-07-01'))).toBeTruthy();
+    expect(within(row).getByText(formatLongDay('2026-07-03'))).toBeTruthy();
     expect(within(row).getByText('14')).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'First day' })).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'Last day' })).toBeTruthy();

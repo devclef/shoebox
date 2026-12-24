@@ -8,7 +8,6 @@ import {
   Button,
   HStack,
   Spinner,
-  useColorModeValue,
   useToast,
   Modal,
   ModalOverlay,
@@ -52,6 +51,7 @@ import {
   MissingVideoWithSuggestions,
   FileSuggestion,
 } from '../api/client';
+import { fieldProps, pageProps, panelProps, titleProps } from '../components/adminStyles';
 
 // --- Helpers ---
 
@@ -118,7 +118,7 @@ function formatDate(dateStr: string | undefined): string {
     if (isNaN(d.getTime())) return '—';
     return d.toLocaleDateString('en-US', {
       year: 'numeric',
-      month: 'short',
+      month: 'long',
       day: 'numeric',
     });
   } catch {
@@ -132,7 +132,7 @@ const MatchIcon: React.FC<{ match?: boolean | null }> = ({ match }) => {
     return <Icon as={FaCheck} color="green.500" boxSize={3} />;
   if (match === false)
     return <Icon as={FaTimes} color="red.400" boxSize={3} />;
-  return <Icon as={FaExclamation} color="gray.400" boxSize={3} />;
+  return <Icon as={FaExclamation} color="text.muted" boxSize={3} />;
 };
 
 // Metadata row in suggestion card
@@ -142,12 +142,12 @@ const MetaRow: React.FC<{
   candidateValue: string;
   match?: boolean | null;
 }> = ({ label, dbValue, candidateValue, match }) => (
-  <Flex align="center" justifyContent="space-between" py={1.5} borderBottom="1px" borderColor="gray.100">
-    <Text fontSize="sm" fontWeight="500" color="gray.600" w="80px">
+  <Flex align="center" justifyContent="space-between" py={1.5} borderBottom="1px" borderColor="border.subtle">
+    <Text fontSize="sm" fontWeight="500" color="text.secondary" w="80px">
       {label}
     </Text>
     <Flex align="center" gap={2} flex={1} justifyContent="center">
-      <Text fontSize="sm" color="gray.500" isTruncated maxW="120px" title={dbValue}>
+      <Text fontSize="sm" color="text.muted" isTruncated maxW="120px" title={dbValue}>
         {dbValue}
       </Text>
       <MatchIcon match={match} />
@@ -158,7 +158,7 @@ const MetaRow: React.FC<{
         isTruncated
         maxW="120px"
         title={candidateValue}
-        color={match === true ? 'green.600' : match === false ? 'red.500' : 'gray.500'}
+        color={match === true ? 'green.300' : match === false ? 'red.300' : 'text.muted'}
         fontWeight={match === true ? '600' : 'normal'}
       >
         {candidateValue}
@@ -183,8 +183,6 @@ const MissingVideosPage: React.FC = () => {
     onOpen: onBulkOpen,
     onClose: onBulkClose,
   } = useDisclosure();
-
-  const borderColor = useColorModeValue('gray.200', 'gray.700');
 
   const [videos, setVideos] = useState<MissingVideoWithSuggestions[]>([]);
   const [loading, setLoading] = useState(true);
@@ -388,9 +386,9 @@ const MissingVideosPage: React.FC = () => {
   const suggestionsCount = videos.filter((v) => v.suggestion).length;
 
   return (
-    <Box>
-      <Flex mb={6} justify="space-between" align="center">
-        <Button leftIcon={<FaArrowLeft />} onClick={() => navigate('/')}>
+    <Box {...pageProps}>
+      <Flex mb={6} justify="space-between" align="center" wrap="wrap" gap={4}>
+        <Button variant="outline" leftIcon={<FaArrowLeft />} onClick={() => navigate('/')}>
           Back to Videos
         </Button>
         <HStack>
@@ -399,6 +397,7 @@ const MissingVideosPage: React.FC = () => {
               <Text>{selectedIds.size} selected</Text>
               <Button
                 colorScheme="red"
+                variant="outline"
                 size="sm"
                 leftIcon={<FaTrash />}
                 onClick={handleBulkDelete}
@@ -409,14 +408,15 @@ const MissingVideosPage: React.FC = () => {
           )}
         </HStack>
       </Flex>
+      <Heading {...titleProps} mb={6}>Missing files</Heading>
 
       {videos.length === 0 ? (
         <Flex direction="column" align="center" justify="center" py={20}>
-          <FaExclamationTriangle size={48} color="#48BB78" />
-          <Heading size="md" mt={4}>
+          <FaExclamationTriangle size={48} color="var(--chakra-colors-action-bg)" />
+          <Heading as="h2" size="md" mt={4}>
             No Missing Files
           </Heading>
-          <Text color="gray.500" mt={2}>
+          <Text color="text.muted" mt={2}>
             All videos are accounted for. Run a scan to check again.
           </Text>
         </Flex>
@@ -444,7 +444,7 @@ const MissingVideosPage: React.FC = () => {
             }}
           />
 
-          <TableContainer borderWidth="1px" borderRadius="md" borderColor={borderColor} mt={4}>
+          <TableContainer {...panelProps} p={0} mt={4}>
             <Table variant="simple">
               <Thead>
                 <Tr>
@@ -473,7 +473,7 @@ const MissingVideosPage: React.FC = () => {
                   return (
                     <React.Fragment key={video.id}>
                       <Tr
-                        _hover={{ bg: useColorModeValue('gray.50', 'gray.700') }}
+                        _hover={{ bg: 'bg.raised' }}
                         cursor={hasSuggestion ? 'pointer' : 'default'}
                         onClick={() => hasSuggestion && toggleRow(video.id)}
                       >
@@ -500,7 +500,7 @@ const MissingVideosPage: React.FC = () => {
                               </Badge>
                             )}
                           </Flex>
-                          <Text fontSize="xs" color="gray.500">
+                          <Text fontSize="xs" color="text.muted">
                             {video.file_name}
                           </Text>
                         </Td>
@@ -517,12 +517,12 @@ const MissingVideosPage: React.FC = () => {
                         <Td>
                           <Flex wrap="wrap" gap={1}>
                             {video.tags.slice(0, 3).map((tag) => (
-                              <Badge key={tag} colorScheme="blue" fontSize="xs">
+                              <Badge key={tag} bg="bg.raised" color="text.primary" fontSize="xs">
                                 {tag}
                               </Badge>
                             ))}
                             {video.tags.length > 3 && (
-                              <Badge colorScheme="gray" fontSize="xs">
+                              <Badge bg="bg.raised" color="text.primary" fontSize="xs">
                                 +{video.tags.length - 3}
                               </Badge>
                             )}
@@ -537,14 +537,12 @@ const MissingVideosPage: React.FC = () => {
                                   isExpanded ? <FaChevronUp /> : <FaSearch />
                                 }
                                 size="sm"
-                                colorScheme="green"
                                 variant="outline"
                                 onClick={() => toggleRow(video.id)}
                               />
                             )}
                             <Button
                               size="sm"
-                              colorScheme="blue"
                               variant="outline"
                               leftIcon={<FaEdit />}
                               onClick={() => handleUpdatePath(video)}
@@ -566,7 +564,7 @@ const MissingVideosPage: React.FC = () => {
                       {/* Expanded suggestion row */}
                       {hasSuggestion && video.suggestion && (
                         <Tr
-                          bg={useColorModeValue('green.50', 'gray.800')}
+                          bg="bg.raised"
                           onClick={() => toggleRow(video.id)}
                         >
                           <Td colSpan={5} p={0}>
@@ -586,12 +584,12 @@ const MissingVideosPage: React.FC = () => {
                       )}
                       {!hasSuggestion && isExpanded && (
                         <Tr
-                          bg={useColorModeValue('gray.50', 'gray.800')}
+                          bg="bg.raised"
                         >
                           <Td colSpan={5} p={0}>
                             <Collapse in={isExpanded} startingHeight={0} endingHeight={100}>
                               <Box p={4}>
-                                <Text color="gray.500" textAlign="center">
+                                <Text color="text.muted" textAlign="center">
                                   No matching file found in configured source paths.
                                 </Text>
                               </Box>
@@ -618,12 +616,12 @@ const MissingVideosPage: React.FC = () => {
             <Text>
               Are you sure you want to remove &quot;{editingVideo?.file_name}&quot; from Shoebox?
             </Text>
-            <Text fontSize="sm" color="gray.500" mt={2}>
+            <Text fontSize="sm" color="text.muted" mt={2}>
               This only removes the reference from Shoebox. The file on disk is not affected.
             </Text>
           </ModalBody>
           <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={onClose}>
+            <Button variant="outline" mr={3} onClick={onClose}>
               Cancel
             </Button>
             <Button colorScheme="red" onClick={confirmDelete}>
@@ -643,12 +641,12 @@ const MissingVideosPage: React.FC = () => {
             <Text>
               Are you sure you want to remove {selectedIds.size} video references from Shoebox?
             </Text>
-            <Text fontSize="sm" color="gray.500" mt={2}>
+            <Text fontSize="sm" color="text.muted" mt={2}>
               This only removes the references from Shoebox. The files on disk are not affected.
             </Text>
           </ModalBody>
           <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={onBulkClose}>
+            <Button variant="outline" mr={3} onClick={onBulkClose}>
               Cancel
             </Button>
             <Button colorScheme="red" onClick={confirmBulkDelete}>
@@ -668,22 +666,23 @@ const MissingVideosPage: React.FC = () => {
             <FormControl isRequired>
               <FormLabel>New File Path</FormLabel>
               <Input
+                {...fieldProps}
                 value={newPath}
                 onChange={(e) => setNewPath(e.target.value)}
                 placeholder="/path/to/video/file.mp4"
               />
             </FormControl>
             {editingVideo && editingVideo.file_path !== newPath && (
-              <Text fontSize="sm" color="gray.500" mt={2}>
+              <Text fontSize="sm" color="text.muted" mt={2}>
                 Current: {editingVideo.file_path}
               </Text>
             )}
           </ModalBody>
           <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={onPathClose}>
+            <Button variant="outline" mr={3} onClick={onPathClose}>
               Cancel
             </Button>
-            <Button colorScheme="blue" onClick={confirmUpdatePath}>
+            <Button variant="primary" onClick={confirmUpdatePath}>
               Update
             </Button>
           </ModalFooter>
@@ -707,8 +706,8 @@ const SuggestionCard: React.FC<{
     <Stack direction="column" spacing={3}>
       <Flex align="center" justify="space-between">
         <Flex align="center" gap={2}>
-          <Icon as={FaFileVideo} color="green.500" boxSize={4} />
-          <Text fontWeight="600" color="green.700">
+          <Icon as={FaFileVideo} color="action.bg" boxSize={4} />
+          <Text fontWeight="600" color="text.primary">
             Possible match found
           </Text>
           <Badge
@@ -724,7 +723,7 @@ const SuggestionCard: React.FC<{
         </Flex>
         <Button
           size="sm"
-          colorScheme="green"
+          variant="outline"
           leftIcon={<FaCheck />}
           onClick={() => onUpdatePath(suggestion.candidate_path)}
         >
@@ -733,18 +732,15 @@ const SuggestionCard: React.FC<{
       </Flex>
 
       <Box
+        {...panelProps}
         p={3}
-        bg="white"
-        borderRadius="md"
-        borderWidth="1px"
-        borderColor="green.200"
       >
-        <Text fontSize="xs" fontWeight="600" color="gray.500" mb={1} textTransform="uppercase">
+        <Text fontSize="xs" fontWeight="600" color="text.muted" mb={1} textTransform="uppercase">
           Found at
         </Text>
         <Text
           fontSize="sm"
-          color="green.700"
+          color="text.primary"
           fontWeight="500"
           wordBreak="break-all"
           fontFamily="monospace"
@@ -755,23 +751,20 @@ const SuggestionCard: React.FC<{
 
       {/* Metadata comparison */}
       <Box
+        {...panelProps}
         p={3}
-        bg="white"
-        borderRadius="md"
-        borderWidth="1px"
-        borderColor="gray.200"
       >
         <Flex align="center" justifyContent="space-between" mb={2}>
-          <Text fontSize="xs" fontWeight="600" color="gray.500" textTransform="uppercase">
+          <Text fontSize="xs" fontWeight="600" color="text.muted" textTransform="uppercase">
             Metadata Comparison
           </Text>
         </Flex>
         <Flex justifyContent="space-between" px={2} mb={1}>
-          <Text fontSize="xs" color="gray.400" w="80px">Field</Text>
-          <Text fontSize="xs" color="gray.400" flex={1} textAlign="center">
+          <Text fontSize="xs" color="text.muted" w="80px">Field</Text>
+          <Text fontSize="xs" color="text.muted" flex={1} textAlign="center">
             Recorded
           </Text>
-          <Text fontSize="xs" color="gray.400" flex={1} textAlign="center">
+          <Text fontSize="xs" color="text.muted" flex={1} textAlign="center">
             Candidate
           </Text>
         </Flex>
@@ -806,25 +799,22 @@ const AlertBanner: React.FC<{
 }> = ({ count, suggestionsFound, onScan }) => {
   return (
     <Box
-      p={4}
-      borderWidth="1px"
-      borderRadius="md"
-      borderColor="red.200"
-      bg="red.50"
+      {...panelProps}
+      borderColor="red.400"
     >
       <Flex align="center" gap={3}>
-        <FaExclamationTriangle color="#E53E3E" size={20} />
+        <FaExclamationTriangle color="var(--chakra-colors-red-300)" size={20} />
         <Flex direction="column" flex={1}>
-          <Text fontWeight="600" color="red.800">
+          <Text fontWeight="600" color="text.primary">
             {count} missing file{count !== 1 ? 's' : ''} detected
           </Text>
-          <Text fontSize="sm" color="red.600">
+          <Text fontSize="sm" color="text.secondary">
             {suggestionsFound > 0
               ? `${suggestionsFound} potential match${suggestionsFound !== 1 ? 'es' : ''} found in configured source paths.`
               : 'These videos were previously scanned but their files can no longer be found on disk.'}
           </Text>
         </Flex>
-        <Button size="sm" colorScheme="blue" variant="outline" onClick={onScan}>
+        <Button size="sm" variant="outline" onClick={onScan}>
           Rescan
         </Button>
       </Flex>

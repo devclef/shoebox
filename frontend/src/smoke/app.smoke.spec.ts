@@ -981,3 +981,71 @@ for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
     }
   });
 }
+
+// ---- Admin pages, filters and settings (issue #253) ----------------------
+
+const adminPages = [
+  { path: '/manage', title: 'Manage Data', text: tags[0].name },
+  { path: '/missing', title: 'Missing files', text: shown(missingVideos[0]) },
+  { path: '/bulk-edit', title: 'Bulk Edit Videos', text: shown(clips.boxed) },
+  { path: '/export', title: 'Export Videos', text: shown(clips.boxed) },
+  { path: '/system', title: 'System Information', text: system.server.host },
+];
+
+for (const { path: pagePath, title, text } of adminPages) {
+  for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
+    test(`${pagePath} has a 34px title, 44px targets and no sideways scroll at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      const check = await watchErrors(page);
+      await page.setViewportSize(viewport);
+      await page.goto(pagePath);
+      try {
+        const main = page.locator('main');
+        await expect(main.getByText(text, { exact: true }).first()).toBeVisible();
+        const heading = main.getByRole('heading', { level: 1, name: title, exact: true });
+        await expect(heading).toBeVisible();
+        const titleStyle = await heading.evaluate((el) => ({
+          fontSize: getComputedStyle(el).fontSize,
+          fontWeight: getComputedStyle(el).fontWeight,
+          icons: el.querySelectorAll('svg').length,
+        }));
+        expect(titleStyle).toEqual({ fontSize: '34px', fontWeight: '700', icons: 0 });
+        const columnWidth = await heading.evaluate((el) => {
+          for (let node = el.parentElement; node; node = node.parentElement) {
+            if (getComputedStyle(node).maxWidth === '1180px') return node.getBoundingClientRect().width;
+          }
+          return null;
+        });
+        expect(columnWidth, 'a page column capped at 1180px').not.toBeNull();
+        expect(columnWidth as number).toBeLessThanOrEqual(1180);
+
+        await page.waitForLoadState('networkidle');
+        await page.screenshot({ path: screenshotFile(`${pagePath}-admin`, viewport.width), fullPage: true });
+        expect(undersizedButtons(await measureButtons(page)), 'buttons under 44px').toEqual([]);
+        expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+        const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }));
+        expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
+      } finally {
+        check();
+      }
+    });
+  }
+}
+
+test('Manage Data writes out the days of an Event', async ({ page }) => {
+  const check = await watchErrors(page);
+  await page.setViewportSize(VIEWPORTS.desktop);
+  await page.goto('/manage');
+  try {
+    await page.getByRole('tab', { name: 'Events' }).click();
+    const row = page.getByRole('row', { name: new RegExp(event.name) });
+    await expect(row.getByText(formatLongDay(event.first_day), { exact: true })).toBeVisible();
+    await expect(row.getByText(formatLongDay(event.last_day), { exact: true })).toBeVisible();
+  } finally {
+    check();
+  }
+});

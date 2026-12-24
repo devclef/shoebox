@@ -20,6 +20,7 @@ import {
 } from '@chakra-ui/react';
 import { FaSync } from 'react-icons/fa';
 import SettingsPanel from '../components/SettingsPanel';
+import { pageProps, panelProps, titleProps } from '../components/adminStyles';
 
 interface MediaPathConfig {
   path: string;
@@ -124,16 +125,16 @@ const SystemInfoPage: React.FC = () => {
   }
 
   return (
-    <Box maxW="1200px" mx="auto" p={5}>
-      <Heading as="h1" size="xl" mb={6}>
+    <Box {...pageProps} p={5}>
+      <Heading {...titleProps} mb={6}>
         System Information
       </Heading>
 
       <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={10} mb={8}>
         {/* Server Configuration */}
-        <Card>
+        <Card {...panelProps} p={0}>
           <CardHeader>
-            <Heading size="md">Server Configuration</Heading>
+            <Heading as="h2" size="md">Server Configuration</Heading>
           </CardHeader>
           <CardBody>
             <VStack align="stretch" spacing={3}>
@@ -150,9 +151,9 @@ const SystemInfoPage: React.FC = () => {
         </Card>
 
         {/* Database Configuration */}
-        <Card>
+        <Card {...panelProps} p={0}>
           <CardHeader>
-            <Heading size="md">Database Configuration</Heading>
+            <Heading as="h2" size="md">Database Configuration</Heading>
           </CardHeader>
           <CardBody>
             <VStack align="stretch" spacing={3}>
@@ -171,9 +172,9 @@ const SystemInfoPage: React.FC = () => {
         </Card>
 
         {/* Media Configuration */}
-        <Card>
+        <Card {...panelProps} p={0}>
           <CardHeader>
-            <Heading size="md">Media Configuration</Heading>
+            <Heading as="h2" size="md">Media Configuration</Heading>
           </CardHeader>
           <CardBody>
             <VStack align="stretch" spacing={3}>
@@ -206,7 +207,7 @@ const SystemInfoPage: React.FC = () => {
 
       <Box textAlign="center" mt={6}>
         <Button
-          colorScheme="blue"
+          variant="primary"
           size="lg"
           onClick={handleRescan}
           isLoading={rescanLoading}
@@ -215,7 +216,7 @@ const SystemInfoPage: React.FC = () => {
         >
           Rescan Library
         </Button>
-        <Text mt={2} fontSize="sm" color="gray.600">
+        <Text mt={2} fontSize="sm" color="text.muted">
           Rescans existing library to capture any new metadata or fields that have been added
         </Text>
       </Box>

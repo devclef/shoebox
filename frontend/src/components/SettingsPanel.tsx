@@ -17,6 +17,7 @@ import {
 } from '@chakra-ui/react';
 import axios from 'axios';
 import { settingsApi } from '../api/client';
+import { fieldProps, panelProps } from './adminStyles';
 
 const GENERIC_ERROR = 'Could not save settings. Please try again.';
 
@@ -87,8 +88,8 @@ export default function SettingsPanel() {
   };
 
   return (
-    <Box borderWidth="1px" borderRadius="md" p={4}>
-      <Heading size="md" mb={4}>
+    <Box {...panelProps}>
+      <Heading as="h2" size="md" mb={4}>
         Settings
       </Heading>
       {error && (
@@ -107,18 +108,18 @@ export default function SettingsPanel() {
           value={value}
           onChange={(valueAsString) => setValue(valueAsString)}
         >
-          <NumberInputField />
+          <NumberInputField {...fieldProps} />
           <NumberInputStepper>
             <NumberIncrementStepper aria-label="Increase short clip seconds" />
             <NumberDecrementStepper aria-label="Decrease short clip seconds" />
           </NumberInputStepper>
         </NumberInput>
-        <FormHelperText>
+        <FormHelperText color="text.muted">
           Clips shorter than this are shown together at the end of each day. 0 turns this off.
         </FormHelperText>
       </FormControl>
       <Button
-        colorScheme="blue"
+        variant="outline"
         onClick={handleSave}
         isLoading={saving}
         isDisabled={loading || saving || !valid}
