@@ -52,6 +52,16 @@ export function formatLongDay(isoDate: string, now: Date = new Date()): string {
   return date.getFullYear() === now.getFullYear() ? text : `${text} ${date.getFullYear()}`;
 }
 
+/** A clip's day written out, from its local day or else its created date. */
+export function clipDayLabel(
+  clip: { local_date?: string; created_date?: string },
+  now: Date = new Date(),
+): string {
+  const day = clip.local_date || clip.created_date;
+  if (!day || !/^\d{4}-\d{2}-\d{2}/.test(day)) return 'Unknown date';
+  return formatLongDay(day, now);
+}
+
 /** Box counts: `38 clips · 6 best`, `1 clip`, or `no clips yet`. */
 export function formatBoxCounts(clips: number, best: number): string {
   if (clips <= 0) return 'no clips yet';

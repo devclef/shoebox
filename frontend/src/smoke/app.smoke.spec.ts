@@ -944,3 +944,40 @@ test('Loose clips puts a clip in a Box from the box picker', async ({ page }) =>
     check();
   }
 });
+
+// ---- The clip page (issue #253) ------------------------------------------
+
+for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
+  test(`the clip page shows a large player and the Best, Box and note controls at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    const check = await watchErrors(page);
+    await page.setViewportSize(viewport);
+    await page.goto(`/videos/${VIDEO_ID}`);
+    try {
+      const main = page.locator('main');
+      const heading = main.getByRole('heading', { level: 1, name: shown(video), exact: true });
+      await expect(heading).toBeVisible();
+      expect(await heading.evaluate((el) => getComputedStyle(el).fontSize)).toBe('34px');
+      await expect(main.getByText(`Created: ${formatLongDay(video.local_date)}`)).toBeVisible();
+      await expect(main.getByRole('region', { name: 'Boxes' }).getByText(shoebox.name)).toBeVisible();
+
+      const playerWidth = await main.locator('video').evaluate((el) => el.getBoundingClientRect().width);
+      expect(playerWidth, 'player width').toBeGreaterThanOrEqual(640);
+      const contentWidth = await heading.evaluate((el) => el.parentElement?.getBoundingClientRect().width ?? 0);
+      expect(contentWidth, 'content width').toBeLessThanOrEqual(1180);
+
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: screenshotFile('/clip-page', viewport.width), fullPage: true });
+      expect(undersizedButtons(await measureButtons(page)), 'buttons under 44px').toEqual([]);
+      expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+
+      const best = main.getByRole('button', { name: 'Marked as one of the best' });
+      await expect(best).toHaveAttribute('aria-pressed', 'true');
+      await best.click();
+      await expect(main.getByRole('button', { name: 'One of the best' })).toHaveAttribute('aria-pressed', 'false');
+    } finally {
+      check();
+    }
+  });
+}
