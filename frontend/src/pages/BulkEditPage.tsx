@@ -13,7 +13,6 @@ import {
   AlertIcon,
   AlertTitle,
   AlertDescription,
-  useColorModeValue,
   Table,
   Thead,
   Tbody,
@@ -35,6 +34,7 @@ import {
 import { FaSearch, FaEdit } from 'react-icons/fa';
 import { videoApi, tagApi, locationApi, VideoWithMetadata, UpdateVideoDto, BulkUpdateVideoDto } from '../api/client';
 import SearchFilters from '../components/SearchFilters';
+import { chipProps, fieldProps, pageProps, panelProps, titleProps } from '../components/adminStyles';
 
 const BulkEditPage: React.FC = () => {
   const [videos, setVideos] = useState<VideoWithMetadata[]>([]);
@@ -49,8 +49,6 @@ const BulkEditPage: React.FC = () => {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const toast = useToast();
-
-  const bgColor = useColorModeValue('white', 'gray.800');
 
   // Load videos and metadata on component mount
   useEffect(() => {
@@ -245,16 +243,17 @@ const BulkEditPage: React.FC = () => {
   };
 
   return (
-    <Box>
-      <Heading size="xl" mb={6}>Bulk Edit Videos</Heading>
+    <Box {...pageProps}>
+      <Heading {...titleProps} mb={6}>Bulk Edit Videos</Heading>
 
       <VStack spacing={6} align="stretch">
-        <Box p={4} borderWidth="1px" borderRadius="lg" bg={bgColor} borderColor="gray.200">
-          <Heading size="md" mb={4}>1. Select Videos</Heading>
+        <Box {...panelProps}>
+          <Heading as="h2" size="md" mb={4}>1. Select Videos</Heading>
 
           <Flex mb={6} direction={{ base: 'column', md: 'row' }} gap={4}>
             <InputGroup size="md" flex="1">
               <Input
+                {...fieldProps}
                 placeholder="Search videos..."
                 value={searchQuery}
                 onChange={handleSearchChange}
@@ -304,7 +303,7 @@ const BulkEditPage: React.FC = () => {
                   {videos.map(video => (
                     <Tr
                       key={video.id}
-                      _hover={{ bg: useColorModeValue('gray.50', 'gray.700') }}
+                      _hover={{ bg: 'bg.raised' }}
                       cursor="pointer"
                       onClick={() => toggleVideoSelection(video.id)}
                     >
@@ -331,19 +330,19 @@ const BulkEditPage: React.FC = () => {
                         <Text fontWeight="bold" noOfLines={1}>
                           {video.title || video.file_name}
                         </Text>
-                        <Text fontSize="sm" color="gray.500" noOfLines={1}>
+                        <Text fontSize="sm" color="text.muted" noOfLines={1}>
                           {video.duration ? `${Math.floor(video.duration / 60000)}:${Math.floor((video.duration % 60000) / 1000).toString().padStart(2, '0')}` : 'Unknown duration'}
                         </Text>
                       </Td>
                       <Td>
                         <Flex wrap="wrap" gap={1}>
                           {video.tags.slice(0, 3).map(tag => (
-                            <Badge key={tag} colorScheme="blue" fontSize="xs" color="white">
+                            <Badge key={tag} {...chipProps} fontSize="xs">
                               {tag}
                             </Badge>
                           ))}
                           {video.tags.length > 3 && (
-                            <Badge colorScheme="gray" fontSize="xs" color="white">
+                            <Badge {...chipProps} fontSize="xs">
                               +{video.tags.length - 3}
                             </Badge>
                           )}
@@ -363,15 +362,15 @@ const BulkEditPage: React.FC = () => {
           </Flex>
         </Box>
 
-        <Box p={4} borderWidth="1px" borderRadius="lg" bg={bgColor} borderColor="gray.200">
-          <Heading size="md" mb={4}>2. Edit Selected Videos</Heading>
+        <Box {...panelProps}>
+          <Heading as="h2" size="md" mb={4}>2. Edit Selected Videos</Heading>
 
           <VStack spacing={4} align="stretch">
             <FormControl>
               <FormLabel>Tags</FormLabel>
               <Flex mb={2} wrap="wrap" gap={2}>
                 {selectedTags.map(tag => (
-                  <Tag key={tag} size="md" borderRadius="full" variant="solid" colorScheme="blue">
+                  <Tag key={tag} size="md" borderRadius="full" {...chipProps}>
                     <TagLabel>{tag}</TagLabel>
                     <TagCloseButton onClick={() => removeTag(tag)} />
                   </Tag>
@@ -379,6 +378,7 @@ const BulkEditPage: React.FC = () => {
               </Flex>
               <Flex>
                 <Input
+                  {...fieldProps}
                   placeholder="Add a tag"
                   value={newTag}
                   onChange={(e) => setNewTag(e.target.value)}
@@ -397,7 +397,7 @@ const BulkEditPage: React.FC = () => {
               <FormLabel>Location</FormLabel>
               {selectedLocation ? (
                 <Flex mb={2} wrap="wrap" gap={2}>
-                  <Tag size="md" borderRadius="full" variant="solid" colorScheme="purple">
+                  <Tag size="md" borderRadius="full" {...chipProps}>
                     <TagLabel>{selectedLocation}</TagLabel>
                     <TagCloseButton onClick={clearLocation} />
                   </Tag>
@@ -405,6 +405,7 @@ const BulkEditPage: React.FC = () => {
               ) : null}
               <Flex>
                 <Input
+                  {...fieldProps}
                   placeholder="Set location"
                   value={newLocation}
                   onChange={(e) => setNewLocation(e.target.value)}
@@ -429,7 +430,7 @@ const BulkEditPage: React.FC = () => {
 
           <Button
             mt={6}
-            colorScheme="blue"
+            variant="primary"
             leftIcon={<FaEdit />}
             isLoading={updating}
             loadingText="Updating"

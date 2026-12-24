@@ -17,7 +17,6 @@ import {
   AlertIcon,
   AlertTitle,
   AlertDescription,
-  useColorModeValue,
   Table,
   Thead,
   Tbody,
@@ -41,6 +40,7 @@ import {
 import { FaSearch, FaFileExport } from 'react-icons/fa';
 import { videoApi, exportApi, VideoWithMetadata } from '../api/client';
 import SearchFilters from '../components/SearchFilters';
+import { chipProps, fieldProps, pageProps, panelProps, titleProps } from '../components/adminStyles';
 
 const ExportPage: React.FC = () => {
   const [videos, setVideos] = useState<VideoWithMetadata[]>([]);
@@ -54,7 +54,6 @@ const ExportPage: React.FC = () => {
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
 
-  const bgColor = useColorModeValue('white', 'gray.800');
 
   // Load videos on component mount
   useEffect(() => {
@@ -195,16 +194,17 @@ const ExportPage: React.FC = () => {
   };
 
   return (
-    <Box>
-      <Heading size="xl" mb={6}>Export Videos</Heading>
+    <Box {...pageProps}>
+      <Heading {...titleProps} mb={6}>Export Videos</Heading>
 
       <VStack spacing={6} align="stretch">
-        <Box p={4} borderWidth="1px" borderRadius="lg" bg={bgColor} borderColor="gray.200">
-          <Heading size="md" mb={4}>1. Select Videos</Heading>
+        <Box {...panelProps}>
+          <Heading as="h2" size="md" mb={4}>1. Select Videos</Heading>
 
           <Flex mb={6} direction={{ base: 'column', md: 'row' }} gap={4}>
             <InputGroup size="md" flex="1">
               <Input
+                {...fieldProps}
                 placeholder="Search videos..."
                 value={searchQuery}
                 onChange={handleSearchChange}
@@ -255,7 +255,7 @@ const ExportPage: React.FC = () => {
                   {videos.map(video => (
                     <Tr
                       key={video.id}
-                      _hover={{ bg: useColorModeValue('gray.50', 'gray.700') }}
+                      _hover={{ bg: 'bg.raised' }}
                       cursor="pointer"
                       onClick={() => toggleVideoSelection(video.id)}
                     >
@@ -282,19 +282,19 @@ const ExportPage: React.FC = () => {
                         <Text fontWeight="bold" noOfLines={1}>
                           {video.title || video.file_name}
                         </Text>
-                        <Text fontSize="sm" color="gray.500" noOfLines={1}>
+                        <Text fontSize="sm" color="text.muted" noOfLines={1}>
                           {video.file_path}
                         </Text>
                       </Td>
                       <Td>
                         <Flex wrap="wrap" gap={1}>
                           {video.tags.slice(0, 3).map(tag => (
-                            <Badge key={tag} colorScheme="blue" fontSize="xs" color="white">
+                            <Badge key={tag} {...chipProps} fontSize="xs">
                               {tag}
                             </Badge>
                           ))}
                           {video.tags.length > 3 && (
-                            <Badge colorScheme="gray" fontSize="xs" color="white">
+                            <Badge {...chipProps} fontSize="xs">
                               +{video.tags.length - 3}
                             </Badge>
                           )}
@@ -315,17 +315,18 @@ const ExportPage: React.FC = () => {
           </Flex>
         </Box>
 
-        <Box p={4} borderWidth="1px" borderRadius="lg" bg={bgColor} borderColor="gray.200">
-          <Heading size="md" mb={4}>2. Configure Export</Heading>
+        <Box {...panelProps}>
+          <Heading as="h2" size="md" mb={4}>2. Configure Export</Heading>
 
           <FormControl isRequired>
             <FormLabel>Project Name</FormLabel>
             <Input
+              {...fieldProps}
               placeholder="Enter project name"
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
             />
-            <FormHelperText>
+            <FormHelperText color="text.muted">
               This will be used to create the export folder
             </FormHelperText>
           </FormControl>
@@ -337,14 +338,14 @@ const ExportPage: React.FC = () => {
             >
               Use original files when available
             </Checkbox>
-            <FormHelperText>
+            <FormHelperText color="text.muted">
               If checked, the export will use the original files instead of the displayed files
             </FormHelperText>
           </FormControl>
 
           <Button
             mt={6}
-            colorScheme="blue"
+            variant="primary"
             leftIcon={<FaFileExport />}
             isLoading={exporting}
             loadingText="Exporting"
@@ -380,7 +381,7 @@ const ExportPage: React.FC = () => {
             )}
           </ModalBody>
           <ModalFooter>
-            <Button colorScheme="blue" onClick={onClose}>
+            <Button variant="outline" onClick={onClose}>
               Close
             </Button>
           </ModalFooter>

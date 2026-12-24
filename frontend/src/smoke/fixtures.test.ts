@@ -135,7 +135,8 @@ describe('resolveFixture', () => {
   it('keeps ids consistent across fixtures', () => {
     expect(days.boxes[0].id).toBe(BOX_ID);
     expect(video.id).toBe(VIDEO_ID);
-    expect(video.shoeboxes).toContain(BOX_ID);
+    // GET /videos/{id} lists the clip's Boxes by name.
+    expect(video.shoeboxes).toEqual([days.boxes[0].name]);
     expect(dayDetail.day.events[0].id).toBe(EVENT_ID);
   });
 });

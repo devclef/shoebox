@@ -34,10 +34,11 @@ import {
   IconButton,
   Flex,
   Text,
-  useColorModeValue
 } from '@chakra-ui/react';
 import { FaTrash, FaPlus, FaArrowLeft, FaEdit, FaSave } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
+import { formatLongDay } from '../review/format';
+import { chipProps, fieldProps, pageProps, panelProps, titleProps } from '../components/adminStyles';
 import { tagApi, locationApi, eventSpanApi, shoeboxApi, TagUsage, LocationUsage, EventSpan, ShoeboxUsage } from '../api/client';
 
 function serverErrorMessage(error: unknown, fallback: string): string {
@@ -82,8 +83,6 @@ const ManagementPage: React.FC = () => {
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [eventError, setEventError] = useState<string | null>(null);
   const [itemToDelete, setItemToDelete] = useState<{ id?: string; name: string; type: 'tag' | 'location' | 'shoebox' | 'event' } | null>(null);
-
-  const bgColor = useColorModeValue('white', 'gray.800');
 
   // Load tags, locations, shoeboxes, and events
   useEffect(() => {
@@ -369,13 +368,12 @@ const ManagementPage: React.FC = () => {
   }
 
   return (
-    <Box>
-      <Flex mb={6} justify="space-between" align="center">
-        <Button leftIcon={<FaArrowLeft />} onClick={() => navigate('/')}>
+    <Box {...pageProps}>
+      <Flex mb={6} align="center" wrap="wrap" gap={4}>
+        <Button variant="outline" leftIcon={<FaArrowLeft />} onClick={() => navigate('/')}>
           Back to Videos
         </Button>
-        <Heading size="lg">Manage Data</Heading>
-        <Box width="100px" /> {/* Spacer for alignment */}
+        <Heading {...titleProps}>Manage Data</Heading>
       </Flex>
 
       <Tabs isFitted variant="enclosed">
@@ -390,11 +388,12 @@ const ManagementPage: React.FC = () => {
           {/* Tags Panel */}
           <TabPanel>
             <VStack spacing={4} align="stretch">
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Heading size="md" mb={4}>Add New Tag</Heading>
+              <Box {...panelProps}>
+                <Heading as="h2" size="md" mb={4}>Add New Tag</Heading>
                 <HStack>
                   <FormControl>
                     <Input
+                      {...fieldProps}
                       value={newTagName}
                       onChange={(e) => setNewTagName(e.target.value)}
                       placeholder="Enter tag name"
@@ -402,7 +401,7 @@ const ManagementPage: React.FC = () => {
                   </FormControl>
                   <Button
                     leftIcon={<FaPlus />}
-                    colorScheme="blue"
+                    variant="primary"
                     onClick={handleAddTag}
                   >
                     Add
@@ -410,9 +409,9 @@ const ManagementPage: React.FC = () => {
                 </HStack>
               </Box>
 
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
+              <Box {...panelProps}>
                 <Flex justify="space-between" align="center" mb={4}>
-                  <Heading size="md">Existing Tags</Heading>
+                  <Heading as="h2" size="md">Existing Tags</Heading>
                   <Button
                     size="sm"
                     colorScheme="red"
@@ -435,7 +434,7 @@ const ManagementPage: React.FC = () => {
                       tags.map((tag) => (
                         <Tr key={tag.id}>
                           <Td>
-                            <Badge colorScheme="blue" color="white">{tag.name}</Badge>
+                            <Badge {...chipProps}>{tag.name}</Badge>
                           </Td>
                           <Td isNumeric>{tag.video_count}</Td>
                           <Td>
@@ -465,16 +464,16 @@ const ManagementPage: React.FC = () => {
           {/* Locations Panel */}
           <TabPanel>
             <VStack spacing={4} align="stretch">
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Heading size="md" mb={4}>Manage Locations</Heading>
+              <Box {...panelProps}>
+                <Heading as="h2" size="md" mb={4}>Manage Locations</Heading>
                 <Text mb={4}>
                   Locations are automatically created when you add them to videos.
                   Here you can rename or delete existing locations.
                 </Text>
               </Box>
 
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Heading size="md" mb={4}>Existing Locations</Heading>
+              <Box {...panelProps}>
+                <Heading as="h2" size="md" mb={4}>Existing Locations</Heading>
                 <Table variant="simple">
                   <Thead>
                     <Tr>
@@ -490,6 +489,8 @@ const ManagementPage: React.FC = () => {
                           <Td>
                             {editingLocation && editingLocation.oldName === location.name ? (
                               <Input
+                                {...fieldProps}
+                                aria-label="Location name"
                                 value={editingLocation.newName}
                                 onChange={(e) => setEditingLocation({
                                   ...editingLocation,
@@ -498,7 +499,7 @@ const ManagementPage: React.FC = () => {
                                 size="sm"
                               />
                             ) : (
-                              <Badge colorScheme="purple" color="white">{location.name}</Badge>
+                              <Badge {...chipProps}>{location.name}</Badge>
                             )}
                           </Td>
                           <Td isNumeric>{location.video_count}</Td>
@@ -509,7 +510,6 @@ const ManagementPage: React.FC = () => {
                                   aria-label="Save location"
                                   icon={<FaSave />}
                                   size="sm"
-                                  colorScheme="green"
                                   variant="ghost"
                                   onClick={handleUpdateLocation}
                                 />
@@ -517,7 +517,6 @@ const ManagementPage: React.FC = () => {
                                   aria-label="Cancel"
                                   icon={<FaArrowLeft />}
                                   size="sm"
-                                  colorScheme="gray"
                                   variant="ghost"
                                   onClick={() => setEditingLocation(null)}
                                 />
@@ -528,7 +527,6 @@ const ManagementPage: React.FC = () => {
                                   aria-label="Edit location"
                                   icon={<FaEdit />}
                                   size="sm"
-                                  colorScheme="blue"
                                   variant="ghost"
                                   onClick={() => setEditingLocation({
                                     oldName: location.name,
@@ -562,11 +560,12 @@ const ManagementPage: React.FC = () => {
           {/* Shoeboxes Panel */}
           <TabPanel>
             <VStack spacing={4} align="stretch">
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Heading size="md" mb={4}>Add New Shoebox</Heading>
+              <Box {...panelProps}>
+                <Heading as="h2" size="md" mb={4}>Add New Shoebox</Heading>
                 <HStack>
                   <FormControl>
                     <Input
+                      {...fieldProps}
                       value={newShoeboxName}
                       onChange={(e) => setNewShoeboxName(e.target.value)}
                       placeholder="Enter shoebox name"
@@ -574,7 +573,7 @@ const ManagementPage: React.FC = () => {
                   </FormControl>
                   <Button
                     leftIcon={<FaPlus />}
-                    colorScheme="teal"
+                    variant="primary"
                     onClick={handleAddShoebox}
                   >
                     Add Shoebox
@@ -582,8 +581,8 @@ const ManagementPage: React.FC = () => {
                 </HStack>
               </Box>
 
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Heading size="md" mb={4}>Existing Shoeboxes</Heading>
+              <Box {...panelProps}>
+                <Heading as="h2" size="md" mb={4}>Existing Shoeboxes</Heading>
                 <Table variant="simple">
                   <Thead>
                     <Tr>
@@ -598,7 +597,7 @@ const ManagementPage: React.FC = () => {
                       shoeboxes.map((shoebox) => (
                         <Tr key={shoebox.id}>
                           <Td>
-                            <Badge colorScheme="teal" color="white">{shoebox.name}</Badge>
+                            <Badge {...chipProps}>{shoebox.name}</Badge>
                           </Td>
                           <Td>{shoebox.description || '—'}</Td>
                           <Td isNumeric>{shoebox.video_count}</Td>
@@ -628,8 +627,8 @@ const ManagementPage: React.FC = () => {
           {/* Events Panel */}
           <TabPanel>
             <VStack spacing={4} align="stretch">
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Heading size="md" mb={4}>
+              <Box {...panelProps}>
+                <Heading as="h2" size="md" mb={4}>
                   {editingEventId ? 'Edit Event' : 'Create Event'}
                 </Heading>
                 <Text mb={4}>
@@ -648,6 +647,7 @@ const ManagementPage: React.FC = () => {
                     <FormControl isRequired>
                       <FormLabel htmlFor="event-name">Name</FormLabel>
                       <Input
+                        {...fieldProps}
                         id="event-name"
                         aria-label="Name"
                         value={eventForm.name}
@@ -661,6 +661,7 @@ const ManagementPage: React.FC = () => {
                       <FormControl isRequired>
                         <FormLabel htmlFor="event-first-day">First day</FormLabel>
                         <Input
+                          {...fieldProps}
                           id="event-first-day"
                           type="date"
                           aria-label="First day"
@@ -671,6 +672,7 @@ const ManagementPage: React.FC = () => {
                       <FormControl isRequired>
                         <FormLabel htmlFor="event-last-day">Last day</FormLabel>
                         <Input
+                          {...fieldProps}
                           id="event-last-day"
                           type="date"
                           aria-label="Last day"
@@ -684,7 +686,7 @@ const ManagementPage: React.FC = () => {
                       <Button
                         type="submit"
                         leftIcon={editingEventId ? <FaSave /> : <FaPlus />}
-                        colorScheme="orange"
+                        variant="primary"
                       >
                         {editingEventId ? 'Save Event' : 'Create Event'}
                       </Button>
@@ -698,8 +700,8 @@ const ManagementPage: React.FC = () => {
                 </Box>
               </Box>
 
-              <Box p={4} borderWidth="1px" borderRadius="md" bg={bgColor}>
-                <Heading size="md" mb={4}>Existing Events</Heading>
+              <Box {...panelProps}>
+                <Heading as="h2" size="md" mb={4}>Existing Events</Heading>
                 <Table variant="simple">
                   <Thead>
                     <Tr>
@@ -715,10 +717,10 @@ const ManagementPage: React.FC = () => {
                       events.map((event) => (
                         <Tr key={event.id}>
                           <Td>
-                            <Badge colorScheme="orange" color="white">{event.name}</Badge>
+                            <Badge {...chipProps}>{event.name}</Badge>
                           </Td>
-                          <Td>{event.first_day}</Td>
-                          <Td>{event.last_day}</Td>
+                          <Td>{formatLongDay(event.first_day)}</Td>
+                          <Td>{formatLongDay(event.last_day)}</Td>
                           <Td isNumeric>{event.clip_count ?? 0}</Td>
                           <Td>
                             <HStack spacing={1}>
@@ -726,7 +728,6 @@ const ManagementPage: React.FC = () => {
                                 aria-label="Edit event"
                                 icon={<FaEdit />}
                                 size="sm"
-                                colorScheme="blue"
                                 variant="ghost"
                                 onClick={() => startEditingEvent(event)}
                               />
@@ -776,7 +777,7 @@ const ManagementPage: React.FC = () => {
             </AlertDialogBody>
 
             <AlertDialogFooter>
-              <Button ref={cancelRef} onClick={onClose}>
+              <Button ref={cancelRef} variant="outline" onClick={onClose}>
                 Cancel
               </Button>
               <Button colorScheme="red" onClick={handleDelete} ml={3}>

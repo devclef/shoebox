@@ -951,3 +951,188 @@ test.describe('Best of year and the Send to Resolve panel', () => {
     }
   });
 });
+
+// ---- Loose clips, Hidden and Thrown out (issue #253) ---------------------
+
+const clipListPages = [
+  { path: '/loose', title: 'Loose clips', clip: clips.loose, action: 'Put in a box' },
+  { path: '/hidden', title: 'Hidden clips', clip: clips.short, action: 'Show as normal' },
+  { path: '/thrown-out', title: 'Thrown out', clip: clips.thrownOut, action: 'Restore' },
+];
+
+for (const { path: pagePath, title, clip, action } of clipListPages) {
+  for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
+    test(`${pagePath} shows Box page clip cards under a written-out day at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      const check = await watchErrors(page);
+      await page.setViewportSize(viewport);
+      await page.goto(pagePath);
+      try {
+        const main = page.locator('main');
+        const heading = main.getByRole('heading', { level: 1, name: title, exact: true });
+        await expect(heading).toBeVisible();
+        const titleStyle = await heading.evaluate((el) => ({
+          fontSize: getComputedStyle(el).fontSize,
+          fontWeight: getComputedStyle(el).fontWeight,
+          icons: el.parentElement?.querySelectorAll(':scope > svg').length ?? 0,
+        }));
+        expect(titleStyle).toEqual({ fontSize: '34px', fontWeight: '700', icons: 0 });
+
+        const day = main.getByRole('region', { name: formatLongDay(clip.local_date) });
+        await expect(day).toBeVisible();
+        const card = day.locator(`a[href="/videos/${clip.id}"]`);
+        await expect(card).toHaveCount(1);
+        const label = await card.getAttribute('aria-label');
+        expect(label?.startsWith(`${clip.file_name}, `), `clip card label ${label}`).toBe(true);
+        await expect(day.getByRole('button', { name: action })).toBeVisible();
+
+        const contentWidth = await heading.evaluate(
+          (el) => el.parentElement?.getBoundingClientRect().width ?? 0,
+        );
+        expect(contentWidth, 'content width').toBeLessThanOrEqual(1180);
+
+        await page.waitForLoadState('networkidle');
+        await page.screenshot({
+          path: screenshotFile(`${pagePath}-cards`, viewport.width),
+          fullPage: true,
+        });
+        expect(undersizedButtons(await measureButtons(page)), 'buttons under 44px').toEqual([]);
+        expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+        const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }));
+        expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
+      } finally {
+        check();
+      }
+    });
+  }
+}
+
+test('Loose clips puts a clip in a Box from the box picker', async ({ page }) => {
+  const check = await watchErrors(page);
+  await page.setViewportSize(VIEWPORTS.desktop);
+  await page.goto('/loose');
+  try {
+    const main = page.locator('main');
+    await main.getByRole('button', { name: 'Put in a box' }).click();
+    const dialog = page.getByRole('dialog', { name: `Put ${clips.loose.file_name} in a box` });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('combobox', { name: 'Search Boxes' }).fill(shoebox.name);
+    await dialog.getByRole('button', { name: shoebox.name, exact: true }).click();
+
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(main.locator(`a[href="/videos/${clips.loose.id}"]`)).toHaveCount(0);
+    await expect(main.getByText('Nothing loose. Every clip is in a Box.')).toBeVisible();
+    await page.screenshot({ path: screenshotFile('/loose-filed', 1440), fullPage: true });
+  } finally {
+    check();
+  }
+});
+
+// ---- The clip page (issue #253) ------------------------------------------
+
+for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
+  test(`the clip page shows a large player and the Best, Box and note controls at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    const check = await watchErrors(page);
+    await page.setViewportSize(viewport);
+    await page.goto(`/videos/${VIDEO_ID}`);
+    try {
+      const main = page.locator('main');
+      const heading = main.getByRole('heading', { level: 1, name: shown(video), exact: true });
+      await expect(heading).toBeVisible();
+      expect(await heading.evaluate((el) => getComputedStyle(el).fontSize)).toBe('34px');
+      await expect(main.getByText(`Created: ${formatLongDay(video.local_date)}`)).toBeVisible();
+      await expect(main.getByRole('region', { name: 'Boxes' }).getByText(shoebox.name)).toBeVisible();
+
+      const playerWidth = await main.locator('video').evaluate((el) => el.getBoundingClientRect().width);
+      expect(playerWidth, 'player width').toBeGreaterThanOrEqual(640);
+      const contentWidth = await heading.evaluate((el) => el.parentElement?.getBoundingClientRect().width ?? 0);
+      expect(contentWidth, 'content width').toBeLessThanOrEqual(1180);
+
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: screenshotFile('/clip-page', viewport.width), fullPage: true });
+      expect(undersizedButtons(await measureButtons(page)), 'buttons under 44px').toEqual([]);
+      expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+
+      const best = main.getByRole('button', { name: 'Marked as one of the best' });
+      await expect(best).toHaveAttribute('aria-pressed', 'true');
+      await best.click();
+      await expect(main.getByRole('button', { name: 'One of the best' })).toHaveAttribute('aria-pressed', 'false');
+    } finally {
+      check();
+    }
+  });
+}
+
+// ---- Admin pages, filters and settings (issue #253) ----------------------
+
+const adminPages = [
+  { path: '/manage', title: 'Manage Data', text: tags[0].name },
+  { path: '/missing', title: 'Missing files', text: shown(missingVideos[0]) },
+  { path: '/bulk-edit', title: 'Bulk Edit Videos', text: shown(clips.boxed) },
+  { path: '/export', title: 'Export Videos', text: shown(clips.boxed) },
+  { path: '/system', title: 'System Information', text: system.server.host },
+];
+
+for (const { path: pagePath, title, text } of adminPages) {
+  for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
+    test(`${pagePath} has a 34px title, 44px targets and no sideways scroll at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      const check = await watchErrors(page);
+      await page.setViewportSize(viewport);
+      await page.goto(pagePath);
+      try {
+        const main = page.locator('main');
+        await expect(main.getByText(text, { exact: true }).first()).toBeVisible();
+        const heading = main.getByRole('heading', { level: 1, name: title, exact: true });
+        await expect(heading).toBeVisible();
+        const titleStyle = await heading.evaluate((el) => ({
+          fontSize: getComputedStyle(el).fontSize,
+          fontWeight: getComputedStyle(el).fontWeight,
+          icons: el.querySelectorAll('svg').length,
+        }));
+        expect(titleStyle).toEqual({ fontSize: '34px', fontWeight: '700', icons: 0 });
+        const columnWidth = await heading.evaluate((el) => {
+          for (let node = el.parentElement; node; node = node.parentElement) {
+            if (getComputedStyle(node).maxWidth === '1180px') return node.getBoundingClientRect().width;
+          }
+          return null;
+        });
+        expect(columnWidth, 'a page column capped at 1180px').not.toBeNull();
+        expect(columnWidth as number).toBeLessThanOrEqual(1180);
+
+        await page.waitForLoadState('networkidle');
+        await page.screenshot({ path: screenshotFile(`${pagePath}-admin`, viewport.width), fullPage: true });
+        expect(undersizedButtons(await measureButtons(page)), 'buttons under 44px').toEqual([]);
+        expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+        const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }));
+        expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
+      } finally {
+        check();
+      }
+    });
+  }
+}
+
+test('Manage Data writes out the days of an Event', async ({ page }) => {
+  const check = await watchErrors(page);
+  await page.setViewportSize(VIEWPORTS.desktop);
+  await page.goto('/manage');
+  try {
+    await page.getByRole('tab', { name: 'Events' }).click();
+    const row = page.getByRole('row', { name: new RegExp(event.name) });
+    await expect(row.getByText(formatLongDay(event.first_day), { exact: true })).toBeVisible();
+    await expect(row.getByText(formatLongDay(event.last_day), { exact: true })).toBeVisible();
+  } finally {
+    check();
+  }
+});
