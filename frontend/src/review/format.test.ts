@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   formatBoxCounts,
+  clipDayLabel,
   formatDay,
   formatDuration,
   formatLongDay,
@@ -54,6 +55,24 @@ describe('formatLongDay', () => {
   });
   it('returns bad input unchanged', () => {
     expect(formatLongDay('nope', now)).toBe('nope');
+  });
+});
+
+describe('clipDayLabel', () => {
+  const now = new Date(2026, 11, 23, 12, 0);
+
+  it('writes out the local day first', () => {
+    const clip = { local_date: '2026-12-19', created_date: '2026-12-20T01:00:00Z' };
+    expect(clipDayLabel(clip, now)).toBe('Saturday 19 December');
+  });
+  it('falls back to the created date', () => {
+    expect(clipDayLabel({ created_date: '2025-12-20T09:00:00Z' }, now)).toBe(
+      'Saturday 20 December 2025',
+    );
+  });
+  it('says the date is unknown without a usable date', () => {
+    expect(clipDayLabel({}, now)).toBe('Unknown date');
+    expect(clipDayLabel({ created_date: 'nope' }, now)).toBe('Unknown date');
   });
 });
 

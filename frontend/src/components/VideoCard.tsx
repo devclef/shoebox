@@ -5,7 +5,6 @@ import {
   Text,
   Heading,
   Badge,
-  useColorModeValue,
   Icon,
   Stack,
 } from '@chakra-ui/react';
@@ -13,27 +12,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link as RouterLink } from 'react-router-dom';
 import { FaClock } from 'react-icons/fa';
 import { VideoWithMetadata } from '../api/client';
+import { clipDayLabel } from '../review/format';
 
 interface VideoCardProps {
   video: VideoWithMetadata;
 }
 
 const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
-  const cardBg = useColorModeValue('white', 'gray.800');
-  const textMuted = useColorModeValue('gray.500', 'gray.400');
-
-  // Format date
-  const formatDate = (dateString?: string): string => {
-    if (!dateString) return 'Unknown date';
-    try {
-      const date = new Date(dateString);
-      if (isNaN(date.getTime())) return 'Unknown date';
-      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    } catch (e) {
-      return 'Unknown date';
-    }
-  };
-
   // Format duration (input is in milliseconds)
   const formatDuration = (ms?: number): string => {
     if (!ms) return '';
@@ -59,10 +44,12 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
       <Box
         as={RouterLink}
         to={`/videos/${video.id}`}
-        borderRadius="2xl"
+        display="block"
+        borderRadius="12px"
         overflow="hidden"
-        bg={cardBg}
-        boxShadow="card"
+        bg="bg.surface"
+        borderWidth="1px"
+        borderColor="border.subtle"
         position="relative"
       >
         <motion.div
@@ -73,7 +60,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
             position="relative"
             overflow="hidden"
             height="180px"
-            borderRadius="2xl 2xl 0 0"
+            borderRadius="12px 12px 0 0"
           >
             <Image
               src={video.thumbnail_path || '/placeholder-thumbnail.jpg'}
@@ -106,8 +93,8 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
             {video.title || video.file_name}
           </Heading>
 
-          <Text fontSize="sm" color={textMuted} mt={2}>
-            {formatDate(video.created_date)}
+          <Text fontSize="sm" color="text.muted" mt={2}>
+            {clipDayLabel(video)}
           </Text>
 
           <AnimatePresence>
@@ -121,7 +108,8 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
                   {video.tags.slice(0, 3).map((tag) => (
                     <Badge
                       key={tag}
-                      variant="gradient"
+                      bg="bg.raised"
+                      color="text.secondary"
                       fontSize="xs"
                       px={2}
                       py={1}
@@ -132,12 +120,12 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
                   ))}
                   {video.tags.length > 3 && (
                     <Badge
-                      colorScheme="gray"
+                      color="text.muted"
                       fontSize="xs"
                       px={2}
                       py={1}
                       borderRadius="full"
-                      variant="subtle"
+                      bg="bg.raised"
                     >
                       +{video.tags.length - 3}
                     </Badge>

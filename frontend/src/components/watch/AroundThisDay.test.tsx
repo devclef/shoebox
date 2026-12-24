@@ -343,7 +343,7 @@ describe('AroundThisDay server rendering', () => {
       ?? /<span\b[^>]*class="([^"]+)"[^>]*aria-hidden="true"/.exec(brackets[0].html);
     const lineRule = cssRule(html, line?.[1] ?? '');
     expect(lineRule).toContain('height:2px');
-    expect(lineRule).toContain('var(--chakra-colors-accent-500)');
+    expect(lineRule).toContain('var(--chakra-colors-event-fg)');
   });
 
   it('renders nothing for an empty strip', () => {

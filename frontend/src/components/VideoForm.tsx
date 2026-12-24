@@ -4,13 +4,40 @@ import {
   FormControl,
   FormLabel,
   Input,
+  Stack,
   Textarea,
   useToast,
-  useColorModeValue,
 } from '@chakra-ui/react';
 import CreatableSelect from 'react-select/creatable';
 import { tagApi, locationApi, shoeboxApi, VideoWithMetadata, UpdateVideoDto } from '../api/client';
 import { getSelectStyles } from '../styles/selectStyles';
+
+/** Inputs: surface background, control border, 44px tall (issue #253). */
+const fieldProps = { bg: 'bg.surface', borderColor: 'border.control', borderRadius: '8px', minH: '44px' };
+
+/** A theme token as a CSS variable, for react-select's plain style objects. */
+const token = (name: string) => `var(--chakra-colors-${name.replace('.', '-')})`;
+
+const baseSelectStyles = getSelectStyles({
+  bgColor: token('bg.surface'),
+  borderColor: token('border.control'),
+  textColor: token('text.primary'),
+  placeholderColor: token('text.muted'),
+  mutedIconColor: token('text.muted'),
+  separatorColor: token('border.subtle'),
+  optionFocusedBg: token('bg.raised'),
+  optionDefaultBg: token('bg.surface'),
+  multiValueBg: token('bg.raised'),
+  multiValueLabelColor: token('text.primary'),
+  multiValueRemoveColor: token('text.muted'),
+  multiValueRemoveHoverBg: token('border.subtle'),
+  borderRadius: '8px',
+});
+
+export const tokenSelectStyles: typeof baseSelectStyles = {
+  ...baseSelectStyles,
+  control: (base, state) => ({ ...baseSelectStyles.control!(base, state), minHeight: 44 }),
+};
 
 interface SelectOption {
   value: string;
@@ -44,9 +71,6 @@ const VideoForm: React.FC<VideoFormProps> = ({
   const [locationOptions, setLocationOptions] = useState<SelectOption[]>([]);
   const [shoeboxOptions, setShoeboxOptions] = useState<SelectOption[]>([]);
 
-  const bgColor = useColorModeValue('white', 'gray.800');
-  const borderColor = useColorModeValue('gray.200', 'gray.700');
-
   // Load tags, locations, and shoeboxes options
   useEffect(() => {
     const fetchOptions = async () => {
@@ -70,23 +94,7 @@ const VideoForm: React.FC<VideoFormProps> = ({
     fetchOptions();
   }, []);
 
-  // Custom styles for react-select — all colors pre-computed here,
-  // NEVER call useColorModeValue inside the style callbacks.
-  const selectStyles = getSelectStyles({
-    bgColor: bgColor as string,
-    borderColor: borderColor as string,
-    textColor: useColorModeValue('#111827', '#f3f4f6'),
-    placeholderColor: useColorModeValue('#6b7280', '#9ca3af'),
-    mutedIconColor: useColorModeValue('#6b7280', '#9ca3af'),
-    separatorColor: useColorModeValue('#d1d5db', '#4b5563'),
-    optionFocusedBg: useColorModeValue('#e0f2fe', '#0c4a6e'),
-    optionDefaultBg: useColorModeValue('#ffffff', '#374151'),
-    multiValueBg: useColorModeValue('#dbeafe', '#1e3a5f'),
-    multiValueLabelColor: useColorModeValue('#1e3a8a', '#bfdbfe'),
-    multiValueRemoveColor: useColorModeValue('#1d4ed8', '#93c5fd'),
-    multiValueRemoveHoverBg: useColorModeValue('#93c5fd', '#1e40af'),
-    borderRadius: 'xl',
-  });
+  const selectStyles = tokenSelectStyles;
 
   return (
     <motion.div
@@ -94,39 +102,41 @@ const VideoForm: React.FC<VideoFormProps> = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
     >
+      <Stack spacing={4}>
       <FormControl>
         <FormLabel fontWeight="500">Title</FormLabel>
         {readOnly ? (
           <Input
             value={formData.title}
             isReadOnly={true}
-            borderRadius="xl"
+            {...fieldProps}
           />
         ) : (
           <Input
             value={formData.title}
             onChange={(e) => onChange({ title: e.target.value })}
             placeholder="Enter title"
-            borderRadius="xl"
-            variant="outlined"
+            {...fieldProps}
           />
         )}
       </FormControl>
 
       <FormControl>
-        <FormLabel>Description</FormLabel>
+        <FormLabel>Note</FormLabel>
         {readOnly ? (
           <Textarea
             value={formData.description}
             isReadOnly={true}
             rows={4}
+            {...fieldProps}
           />
         ) : (
           <Textarea
             value={formData.description}
             onChange={(e) => onChange({ description: e.target.value })}
-            placeholder="Enter description"
+            placeholder="Write a note"
             rows={4}
+            {...fieldProps}
           />
         )}
       </FormControl>
@@ -137,6 +147,7 @@ const VideoForm: React.FC<VideoFormProps> = ({
           <Input
             value={formData.location}
             isReadOnly={true}
+            {...fieldProps}
           />
         ) : (
           <CreatableSelect
@@ -220,7 +231,7 @@ const VideoForm: React.FC<VideoFormProps> = ({
       </FormControl>
 
       <FormControl>
-        <FormLabel>Shoeboxes</FormLabel>
+        <FormLabel>Boxes</FormLabel>
         <CreatableSelect
           isMulti
           options={shoeboxOptions}
@@ -228,11 +239,11 @@ const VideoForm: React.FC<VideoFormProps> = ({
           onChange={(selected: any) => onChange({
             shoeboxes: selected ? selected.map((shoebox: SelectOption) => shoebox.value) : []
           })}
-          placeholder="Select or create shoeboxes..."
+          placeholder="Select or create Boxes..."
           styles={selectStyles}
           isClearable
           isDisabled={readOnly}
-          formatCreateLabel={(inputValue) => `Create shoebox "${inputValue}"`}
+          formatCreateLabel={(inputValue) => `Create Box "${inputValue}"`}
           onCreateOption={async (inputValue) => {
             if (readOnly) return;
 
@@ -248,7 +259,7 @@ const VideoForm: React.FC<VideoFormProps> = ({
               });
 
               toast({
-                title: 'Shoebox created',
+                title: 'Box created',
                 status: 'success',
                 duration: 2000,
                 isClosable: true,
@@ -256,7 +267,7 @@ const VideoForm: React.FC<VideoFormProps> = ({
             } catch (error) {
               console.error('Error creating shoebox:', error);
               toast({
-                title: 'Error creating shoebox',
+                title: 'Error creating Box',
                 status: 'error',
                 duration: 3000,
                 isClosable: true,
@@ -265,6 +276,7 @@ const VideoForm: React.FC<VideoFormProps> = ({
           }}
         />
       </FormControl>
+      </Stack>
     </motion.div>
   );
 };

@@ -1,9 +1,9 @@
 import { StylesConfig } from 'react-select';
 
 /**
- * Shared react-select dark-mode-safe styles.
+ * Shared react-select styles. Pass theme tokens as CSS variables.
  *
- * IMPORTANT: All color values are passed as parameters — NEVER call
+ * IMPORTANT: All color values are passed as parameters. NEVER call
  * useColorModeValue or any React hook inside these style callbacks,
  * because react-select invokes them outside React's render cycle.
  */
@@ -65,7 +65,7 @@ export function getSelectStyles(colors: {
       color: colors.multiValueRemoveColor,
       '&:hover': {
         backgroundColor: colors.multiValueRemoveHoverBg,
-        color: '#fff',
+        color: colors.textColor,
       },
     }),
     placeholder: (base) => ({

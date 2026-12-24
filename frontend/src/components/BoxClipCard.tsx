@@ -17,7 +17,8 @@ import { formatCardDate, formatDuration } from '../pages/boxHelpers';
 export interface BoxClipCardProps {
   clip: Clip;
   busy?: boolean;
-  onToggleBest: (clip: Clip) => void;
+  /** Leave out, with the other two, to hide the menu, for a list page. */
+  onToggleBest?: (clip: Clip) => void;
   /** Leave out to hide 'Edit note' from the menu. */
   onEditNote?: (clip: Clip) => void;
   /** Leave out to hide 'Take out of this box', for a page that is not a Box. */
@@ -64,6 +65,7 @@ export function BoxClipCard({
   belowNote,
 }: BoxClipCardProps) {
   const length = formatDuration(clip.duration);
+  const hasMenu = Boolean(onToggleBest || onEditNote || onTakeOut);
   return (
     <Box data-group="" position="relative">
       <Box
@@ -113,48 +115,52 @@ export function BoxClipCard({
         )}
       </Box>
 
-      <Box
-        position="absolute"
-        top="6px"
-        left="6px"
-        opacity={0}
-        sx={{
-          '[data-group]:hover &, [data-group]:focus-within &': { opacity: 1 },
-          '@media (hover: none)': { opacity: 1 },
-        }}
-      >
-        <Menu isLazy placement="bottom-start">
-          <MenuButton
-            as={IconButton}
-            aria-label={`More for ${clip.file_name}`}
-            icon={<FaEllipsisH aria-hidden="true" />}
-            size="sm"
-            minW="44px"
-            minH="44px"
-            bg="bg.canvas"
-            color="text.primary"
-            borderColor="border.control"
-            isDisabled={busy}
-            _hover={{ bg: 'bg.raised' }}
-            _focusVisible={focusRing}
-          />
-          <MenuList bg="bg.surface" borderColor="border.subtle" minW="180px">
-            <MenuItem minH="44px" onClick={() => onToggleBest(clip)}>
-              {clip.is_best ? 'Unmark best' : 'Mark best'}
-            </MenuItem>
-            {onEditNote && (
-              <MenuItem minH="44px" onClick={() => onEditNote(clip)}>
-                Edit note
-              </MenuItem>
-            )}
-            {onTakeOut && (
-              <MenuItem minH="44px" color="discard.fg" onClick={() => onTakeOut(clip)}>
-                Take out of this box
-              </MenuItem>
-            )}
-          </MenuList>
-        </Menu>
-      </Box>
+      {hasMenu && (
+        <Box
+          position="absolute"
+          top="6px"
+          left="6px"
+          opacity={0}
+          sx={{
+            '[data-group]:hover &, [data-group]:focus-within &': { opacity: 1 },
+            '@media (hover: none)': { opacity: 1 },
+          }}
+        >
+          <Menu isLazy placement="bottom-start">
+            <MenuButton
+              as={IconButton}
+              aria-label={`More for ${clip.file_name}`}
+              icon={<FaEllipsisH aria-hidden="true" />}
+              size="sm"
+              minW="44px"
+              minH="44px"
+              bg="bg.canvas"
+              color="text.primary"
+              borderColor="border.control"
+              isDisabled={busy}
+              _hover={{ bg: 'bg.raised' }}
+              _focusVisible={focusRing}
+            />
+            <MenuList bg="bg.surface" borderColor="border.subtle" minW="180px">
+              {onToggleBest && (
+                <MenuItem minH="44px" onClick={() => onToggleBest(clip)}>
+                  {clip.is_best ? 'Unmark best' : 'Mark best'}
+                </MenuItem>
+              )}
+              {onEditNote && (
+                <MenuItem minH="44px" onClick={() => onEditNote(clip)}>
+                  Edit note
+                </MenuItem>
+              )}
+              {onTakeOut && (
+                <MenuItem minH="44px" color="discard.fg" onClick={() => onTakeOut(clip)}>
+                  Take out of this box
+                </MenuItem>
+              )}
+            </MenuList>
+          </Menu>
+        </Box>
+      )}
 
       {noteSlot ??
         (clip.description ? (
