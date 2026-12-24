@@ -165,18 +165,29 @@ describe('owner palette tokens (#245)', () => {
     expect(semanticColors()['bar.other']).toBe('#6d7076');
   });
 
-  it('centres the brand scale on the action teal', () => {
-    expect((theme.colors.brand as Record<string, string>)['500']).toBe(
-      '#4fb3a9'
-    );
+  it('uses #d946ef for event.fg, the Event bracket colour', () => {
+    expect(semanticColors()['event.fg']).toBe('#d946ef');
   });
 
-  it('makes brand the default colorScheme for Button and Checkbox', () => {
-    expect(buttonTheme().defaultProps.colorScheme).toBe('brand');
+  it('makes gray the default colorScheme for Button and Checkbox', () => {
+    expect(buttonTheme().defaultProps.colorScheme).toBe('gray');
     const checkbox = theme.components.Checkbox as {
       defaultProps: Record<string, string>;
     };
-    expect(checkbox.defaultProps.colorScheme).toBe('brand');
+    expect(checkbox.defaultProps.colorScheme).toBe('gray');
+  });
+
+  it('fills a checked Checkbox with the action colours', () => {
+    const checkbox = theme.components.Checkbox as {
+      baseStyle: (props: Record<string, unknown>) => { control: Style };
+    };
+    const control = checkbox.baseStyle({ colorScheme: 'gray', colorMode: 'dark', theme }).control;
+    expect(control._checked).toMatchObject({
+      bg: 'action.bg',
+      borderColor: 'action.bg',
+      color: 'action.fg',
+      _hover: { bg: 'action.hover' },
+    });
   });
 });
 
@@ -196,14 +207,14 @@ describe('Button variants (#245)', () => {
   });
 
   it('styles outline with a 1px border.control line', () => {
-    expect(buttonTheme().variants.outline({ colorScheme: 'brand' })).toMatchObject(
-      {
+    for (const colorScheme of [undefined, 'gray']) {
+      expect(buttonTheme().variants.outline({ colorScheme })).toMatchObject({
         border: '1px solid',
         borderColor: 'border.control',
         bg: 'transparent',
         color: 'text.primary',
-      }
-    );
+      });
+    }
   });
 
   it('keeps a red outline button visibly red', () => {
@@ -373,15 +384,6 @@ describe('focus ring, selection and menu colours (#245 QA)', () => {
     });
   });
 
-  it('puts action.fg on action.bg in the gradient Button and Badge variants', () => {
-    const button = (theme.components.Button as { variants: Record<string, Style> }).variants
-      .gradient;
-    const badge = (theme.components.Badge as { variants: Record<string, Style> }).variants
-      .gradient;
-    for (const v of [button, badge]) {
-      expect(v).toMatchObject({ bg: 'action.bg', color: 'action.fg' });
-    }
-  });
 
   it('puts the menu list and items on bg.surface, raised on hover and focus', () => {
     const menu = theme.components.Menu as { baseStyle: Record<string, Style> };
@@ -395,5 +397,120 @@ describe('focus ring, selection and menu colours (#245 QA)', () => {
       _hover: { bg: 'bg.raised' },
       _focus: { bg: 'bg.raised' },
     });
+  });
+});
+
+const appSource = readFileSync(
+  fileURLToPath(new URL('./App.tsx', import.meta.url)),
+  'utf8'
+);
+
+const themeSource = readFileSync(
+  fileURLToPath(new URL('./theme.ts', import.meta.url)),
+  'utf8'
+);
+
+const selectStylesSource = readFileSync(
+  fileURLToPath(new URL('./styles/selectStyles.ts', import.meta.url)),
+  'utf8'
+);
+
+/** Every colour name a style tree points at, such as 'brand.500'. */
+function colourRefs(): string[] {
+  const refs: string[] = [];
+  for (const [root, tree] of styleTrees()) {
+    walk(tree, root, (_path, _key, value) => {
+      if (typeof value === 'string' && /^[a-z]+(\.[a-zA-Z0-9]+)+$/.test(value)) {
+        refs.push(value);
+      }
+    });
+  }
+  return refs;
+}
+
+describe('old palette removed (#253)', () => {
+  it.each(['brand', 'accent', 'success', 'warning', 'error'])(
+    'has no %s colour scale',
+    (scale) => {
+      expect(theme.colors).not.toHaveProperty(scale);
+    }
+  );
+
+  it('has no gradient variants on Button or Badge', () => {
+    for (const name of ['Button', 'Badge']) {
+      const variants = (theme.components[name] as { variants: Record<string, unknown> })
+        .variants;
+      expect(variants, name).not.toHaveProperty('gradient');
+    }
+  });
+
+  it('has no glow shadows', () => {
+    expect(theme.shadows).not.toHaveProperty('glow');
+    expect(theme.shadows).not.toHaveProperty('glow-dark');
+  });
+
+  it('drops the unused keys: opacity, screen sizes, modern and outlined variants', () => {
+    expect(theme).not.toHaveProperty('opacity');
+    expect(Object.keys(theme.sizes).filter((k) => k.startsWith('screen-'))).toEqual([]);
+    for (const name of ['Drawer', 'Modal']) {
+      const variants = (theme.components[name] as { variants?: Record<string, unknown> })
+        ?.variants;
+      expect(variants ?? {}, name).not.toHaveProperty('modern');
+    }
+    for (const name of ['Input', 'Select', 'Textarea']) {
+      const variants = (theme.components[name] as { variants: Record<string, unknown> })
+        .variants;
+      expect(variants, name).not.toHaveProperty('outlined');
+    }
+  });
+
+  it('points no style at a deleted scale', () => {
+    const bad = colourRefs().filter((ref) =>
+      /^(brand|accent|success|warning|error)\./.test(ref)
+    );
+    expect(bad).toEqual([]);
+  });
+
+  it('resolves every token name the styles use', () => {
+    const tokens = semanticColors();
+    const used = colourRefs().filter((ref) =>
+      /^(bg|border|text|action|best|box|focus|bar|discard|event)\./.test(ref)
+    );
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((ref) => !(ref in tokens))).toEqual([]);
+  });
+
+  it('puts fields on bg.surface with a border.control line', () => {
+    const props = { colorScheme: 'gray', colorMode: 'dark', theme };
+    const want = { bg: 'bg.surface', borderColor: 'border.control' };
+    for (const name of ['Input', 'Select']) {
+      const outline = (
+        theme.components[name] as {
+          variants: { outline: (p: typeof props) => { field: Style } };
+        }
+      ).variants.outline(props);
+      expect(outline.field, name).toMatchObject(want);
+    }
+    const textarea = (
+      theme.components.Textarea as { variants: { outline: (p: typeof props) => Style } }
+    ).variants.outline(props);
+    expect(textarea).toMatchObject(want);
+  });
+
+  it('styles native select and datalist popups with token variables only', () => {
+    expect(appSource).toContain('var(--chakra-colors-bg-surface)');
+    expect(appSource).toContain('var(--chakra-colors-border-control)');
+    expect(appSource).toContain('var(--chakra-colors-text-primary)');
+    expect(appSource).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  it('keeps hex values in theme.ts to the palette and token table', () => {
+    const outsideTokens = themeSource.slice(themeSource.indexOf('styles: {'));
+    expect(outsideTokens).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(themeSource).not.toContain('linear-gradient');
+  });
+
+  it('has no hex colours in the react-select styles', () => {
+    expect(selectStylesSource).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 });

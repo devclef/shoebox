@@ -8,7 +8,6 @@ import {
   useDisclosure,
   Collapse,
   SimpleGrid,
-  useColorModeValue,
   Checkbox,
   Input,
   Text
@@ -16,7 +15,8 @@ import {
 import { FaFilter, FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import ReactSelect from 'react-select';
 import { tagApi, locationApi, TagUsage, LocationUsage, VideoSearchParams } from '../api/client';
-import { getSelectStyles } from '../styles/selectStyles';
+import { tokenSelectStyles as selectStyles } from './VideoForm';
+import { fieldProps, panelProps } from './adminStyles';
 
 interface SearchFiltersProps {
   onFilterChange: (filters: Partial<VideoSearchParams>) => void;
@@ -43,9 +43,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
   const [minDuration, setMinDuration] = useState<string>('');
   const [maxDuration, setMaxDuration] = useState<string>('');
   const [loading, setLoading] = useState(true);
-
-  const bgColor = useColorModeValue('white', 'gray.800');
-  const borderColor = useColorModeValue('gray.200', 'gray.700');
 
   // Load tags and locations on component mount
   useEffect(() => {
@@ -139,32 +136,15 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
     });
   };
 
-  // Text color for Chakra Select and react-select
-  const textColor = useColorModeValue('#111827', '#f3f4f6');
-
-  // Custom styles for react-select — all colors pre-computed here,
-  // NEVER call useColorModeValue inside the style callbacks.
-  const selectStyles = getSelectStyles({
-    bgColor: bgColor as string,
-    borderColor: borderColor as string,
-    textColor: useColorModeValue('#111827', '#f3f4f6'),
-    placeholderColor: useColorModeValue('#6b7280', '#9ca3af'),
-    mutedIconColor: useColorModeValue('#6b7280', '#9ca3af'),
-    separatorColor: useColorModeValue('#d1d5db', '#4b5563'),
-    optionFocusedBg: useColorModeValue('#eff6ff', '#1e3a5f'),
-    optionDefaultBg: useColorModeValue('#ffffff', '#374151'),
-    multiValueBg: useColorModeValue('#dbeafe', '#1e3a5f'),
-    multiValueLabelColor: useColorModeValue('#1e3a8a', '#bfdbfe'),
-    multiValueRemoveColor: useColorModeValue('#1d4ed8', '#93c5fd'),
-    multiValueRemoveHoverBg: useColorModeValue('#93c5fd', '#1e40af'),
-  });
-
   return (
-    <Box mb={6} borderWidth="1px" borderRadius="lg" p={4} bg={bgColor} borderColor={borderColor}>
+    <Box mb={6} {...panelProps}>
       <Flex justify="space-between" align="center" onClick={onToggle} cursor="pointer">
-        <Heading size="md" display="flex" alignItems="center">
-          <FaFilter style={{ marginRight: '8px' }} />
-          Filters
+        {/* The click bubbles up to the Flex, so the heading and the button both toggle. */}
+        <Heading as="h2" size="md">
+          <Box as="button" type="button" aria-expanded={isOpen} minH="44px" display="flex" alignItems="center" gap={2}>
+            <FaFilter aria-hidden />
+            Filters
+          </Box>
         </Heading>
         <Box>
           {isOpen ? <FaChevronUp /> : <FaChevronDown />}
@@ -206,12 +186,13 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           <Box>
             <Heading size="sm" mb={2}>Start Date</Heading>
             <Input
+              {...fieldProps}
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
               placeholder="Start date"
             />
-            <Text fontSize="xs" color="gray.500" mt={1}>
+            <Text fontSize="xs" color="text.muted" mt={1}>
               Filter videos created on or after this date
             </Text>
           </Box>
@@ -219,12 +200,13 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           <Box>
             <Heading size="sm" mb={2}>End Date</Heading>
             <Input
+              {...fieldProps}
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
               placeholder="End date"
             />
-            <Text fontSize="xs" color="gray.500" mt={1}>
+            <Text fontSize="xs" color="text.muted" mt={1}>
               Filter videos created on or before this date
             </Text>
           </Box>
@@ -234,13 +216,14 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           <Box>
             <Heading size="sm" mb={2}>Min Duration (seconds)</Heading>
             <Input
+              {...fieldProps}
               type="number"
               value={minDuration}
               onChange={(e) => setMinDuration(e.target.value)}
               placeholder="Minimum duration"
               min="0"
             />
-            <Text fontSize="xs" color="gray.500" mt={1}>
+            <Text fontSize="xs" color="text.muted" mt={1}>
               Filter videos with duration greater than or equal to this value
             </Text>
           </Box>
@@ -248,13 +231,14 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           <Box>
             <Heading size="sm" mb={2}>Max Duration (seconds)</Heading>
             <Input
+              {...fieldProps}
               type="number"
               value={maxDuration}
               onChange={(e) => setMaxDuration(e.target.value)}
               placeholder="Maximum duration"
               min="0"
             />
-            <Text fontSize="xs" color="gray.500" mt={1}>
+            <Text fontSize="xs" color="text.muted" mt={1}>
               Filter videos with duration less than or equal to this value
             </Text>
           </Box>
@@ -267,8 +251,7 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               placeholder="Default (Created Date)"
-              bg={bgColor}
-              color={textColor}
+              {...fieldProps}
             >
               <option value="created_date">Created Date</option>
               <option value="duration">Duration</option>
@@ -282,8 +265,7 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
             <ChakraSelect
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value)}
-              bg={bgColor}
-              color={textColor}
+              {...fieldProps}
             >
               <option value="ASC">Ascending</option>
               <option value="DESC">Descending</option>
@@ -295,7 +277,6 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           <Checkbox
             isChecked={isUnreviewed}
             onChange={(e) => setIsUnreviewed(e.target.checked)}
-            colorScheme="blue"
           >
             Show only unreviewed videos
           </Checkbox>
@@ -305,7 +286,7 @@ const SearchFilters: React.FC<SearchFiltersProps> = ({ onFilterChange, initialFi
           <Button variant="outline" onClick={resetFilters}>
             Reset
           </Button>
-          <Button colorScheme="blue" onClick={applyFilters}>
+          <Button variant="outline" onClick={applyFilters}>
             Apply Filters
           </Button>
         </Flex>

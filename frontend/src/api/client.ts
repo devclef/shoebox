@@ -31,6 +31,9 @@ export interface Video {
 }
 
 export interface VideoWithMetadata extends Video {
+  /** Sent by GET /videos/{id}; optional because older callers build these by hand. */
+  is_best?: boolean;
+  local_date?: string;
   tags: string[];
   shoeboxes: string[];
 }

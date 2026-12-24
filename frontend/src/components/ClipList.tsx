@@ -1,48 +1,25 @@
 import React from 'react';
-import {
-  Box,
-  Flex,
-  Heading,
-  HStack,
-  Icon,
-  Image,
-  Text,
-  useColorModeValue,
-} from '@chakra-ui/react';
-import { Link as RouterLink } from 'react-router-dom';
-import { FaBan, FaClock } from 'react-icons/fa';
+import { Box, Button, Flex, Grid, Heading, Icon, Spinner, Text, VStack } from '@chakra-ui/react';
+import { FaBan } from 'react-icons/fa';
 import { Clip } from '../api/client';
+import { formatLongDay } from '../review/format';
+import BoxClipCard from './BoxClipCard';
 
 export interface ClipListProps {
   clips: Clip[];
   actions?: (clip: Clip) => React.ReactNode;
   empty?: React.ReactNode;
+  /** The day headings leave out the year when it is `now`'s year. */
+  now?: Date;
 }
 
-const formatDuration = (ms?: number): string => {
-  if (ms == null || ms <= 0) return '—';
-  const totalSeconds = Math.floor(ms / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  if (hours > 0) return `${hours}:${pad(minutes)}:${pad(seconds)}`;
-  return `${minutes}:${pad(seconds)}`;
-};
-
-// local_date is YYYY-MM-DD as written, so format it without a time zone shift.
-const formatDay = (date: string): string => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) return date;
-  const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  if (isNaN(day.getTime())) return date;
-  return new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(day);
-};
+/** A panel: surface background, subtle border and a 12px radius. */
+export const panelStyle = {
+  bg: 'bg.surface',
+  borderWidth: '1px',
+  borderColor: 'border.subtle',
+  borderRadius: '12px',
+} as const;
 
 export const groupClipsByDay = (clips: Clip[]): { date: string; clips: Clip[] }[] => {
   const byDay = new Map<string, Clip[]>();
@@ -56,107 +33,125 @@ export const groupClipsByDay = (clips: Clip[]): { date: string; clips: Clip[] }[
     .map(([date, dayClips]) => ({ date, clips: dayClips }));
 };
 
-const ClipList: React.FC<ClipListProps> = ({ clips, actions, empty }) => {
-  const cardBg = useColorModeValue('bg.surface', 'bg.surface');
-  const borderColor = useColorModeValue('border.subtle', 'border.subtle');
-  const textMuted = useColorModeValue('text.muted', 'text.muted');
-  const discardColor = useColorModeValue('discard.fg', 'discard.fg');
-
+const ClipList: React.FC<ClipListProps> = ({ clips, actions, empty, now }) => {
   if (clips.length === 0) {
     return (
-      <Box color={textMuted}>
+      <Box {...panelStyle} px={5} py={4} color="text.muted" data-part="empty">
         {empty ?? <Text>No clips.</Text>}
       </Box>
     );
   }
 
-  const days = groupClipsByDay(clips);
-
   return (
-    <Box>
-      {days.map(({ date, clips: dayClips }) => (
-        <Box key={date} as="section" aria-label={formatDay(date)} mb={8}>
-          <Heading as="h2" size="md" mb={3}>
-            {formatDay(date)}
-            <Text as="span" fontSize="sm" fontWeight="normal" color={textMuted} ml={2}>
-              {dayClips.length} clip{dayClips.length === 1 ? '' : 's'}
-            </Text>
-          </Heading>
-          <Flex gap={4} flexWrap="wrap">
-            {dayClips.map((clip) => {
-              const thrownOut = Boolean(clip.discarded_at);
-              return (
-                <Box
-                  key={clip.id}
-                  data-clip-id={clip.id}
-                  width="220px"
-                  bg={cardBg}
-                  borderWidth="1px"
-                  borderColor={borderColor}
-                  borderRadius="lg"
-                  overflow="hidden"
-                >
-                  <Box as={RouterLink} to={`/videos/${clip.id}`} display="block" aria-label={clip.file_name}>
-                    <Box position="relative">
-                      <Image
-                        src={clip.thumbnail_path || '/placeholder-thumbnail.jpg'}
-                        alt={clip.title || clip.file_name}
-                        width="100%"
-                        height="124px"
-                        objectFit="cover"
-                        fallbackSrc="/placeholder-thumbnail.jpg"
-                        opacity={thrownOut ? 0.5 : 1}
-                      />
-                      {thrownOut && (
-                        <Box
-                          position="absolute"
-                          top={2}
-                          left={2}
-                          display="flex"
-                          alignItems="center"
-                          gap={1}
-                          px={2}
-                          py={1}
-                          borderRadius="full"
-                          bg="bg.canvas"
-                          color={discardColor}
-                        >
-                          <Icon as={FaBan} boxSize={3} aria-hidden="true" />
-                          <Text fontSize="xs" fontWeight="600">
-                            Thrown out
-                          </Text>
-                        </Box>
-                      )}
-                      <Box
-                        position="absolute"
-                        bottom={0}
-                        left={0}
-                        right={0}
-                        p={2}
-                        display="flex"
-                        alignItems="center"
-                        gap={1}
-                        bg="linear-gradient(transparent, rgba(0,0,0,0.7))"
-                      >
-                        <Icon as={FaClock} color="white" boxSize={3} aria-hidden="true" />
-                        <Text fontSize="xs" color="white" fontWeight="500">
-                          {formatDuration(clip.duration)}
+    <VStack align="stretch" spacing={6}>
+      {groupClipsByDay(clips).map(({ date, clips: dayClips }) => {
+        const heading = formatLongDay(date, now);
+        return (
+          <Box key={date} as="section" aria-label={heading} {...panelStyle} p={5}>
+            <Heading as="h2" fontSize="18px" fontWeight={700} mb={3} color="text.primary">
+              {heading}{' '}
+              <Text as="span" fontSize="14px" fontWeight="normal" color="text.muted" ml={1}>
+                {dayClips.length} clip{dayClips.length === 1 ? '' : 's'}
+              </Text>
+            </Heading>
+            <Grid
+              templateColumns={{
+                base: '1fr',
+                sm: 'repeat(2, minmax(0, 1fr))',
+                md: 'repeat(3, minmax(0, 1fr))',
+                xl: 'repeat(4, minmax(0, 1fr))',
+              }}
+              rowGap="18px"
+              columnGap="16px"
+            >
+              {dayClips.map((clip) => (
+                <Box key={clip.id} data-clip-id={clip.id} minW={0}>
+                  <BoxClipCard
+                    clip={clip}
+                    belowNote={
+                      <Box mt="6px">
+                        <Text fontSize="14px" fontWeight={600} color="text.primary" noOfLines={1}>
+                          {clip.title || clip.file_name}
                         </Text>
+                        {clip.discarded_at && (
+                          <Flex align="center" gap={1} mt={1} color="discard.fg">
+                            <Icon as={FaBan} boxSize={3} aria-hidden="true" />
+                            <Text fontSize="13px" fontWeight={600}>
+                              Thrown out
+                            </Text>
+                          </Flex>
+                        )}
+                        {actions && (
+                          <Flex mt={2} gap={2} flexWrap="wrap">
+                            {actions(clip)}
+                          </Flex>
+                        )}
                       </Box>
-                    </Box>
-                    <Text px={3} pt={2} fontSize="sm" fontWeight="600" noOfLines={2}>
-                      {clip.title || clip.file_name}
-                    </Text>
-                  </Box>
-                  {actions && <HStack px={3} py={2} flexWrap="wrap" gap={2}>{actions(clip)}</HStack>}
+                    }
+                  />
                 </Box>
-              );
-            })}
-          </Flex>
-        </Box>
-      ))}
-    </Box>
+              ))}
+            </Grid>
+          </Box>
+        );
+      })}
+    </VStack>
   );
 };
+
+export interface ClipPageShellProps {
+  title: string;
+  intro: React.ReactNode;
+  loading: boolean;
+  loadingText: string;
+  error: string | null;
+  onRetry: () => void;
+  children: React.ReactNode;
+}
+
+/** Title, intro line, and the loading or error state of a clip list page. */
+export const ClipPageShell: React.FC<ClipPageShellProps> = ({
+  title,
+  intro,
+  loading,
+  loadingText,
+  error,
+  onRetry,
+  children,
+}) => (
+  <Box maxW="1180px" mx="auto" w="100%">
+    <Heading as="h1" fontSize="34px" fontWeight={700} color="text.primary" mb={2}>
+      {title}
+    </Heading>
+    <Text color="text.muted" fontSize="15px" mb={6}>
+      {intro}
+    </Text>
+    {loading ? (
+      <Flex align="center" gap={3} py={12} color="text.muted">
+        <Spinner />
+        <Text>{loadingText}</Text>
+      </Flex>
+    ) : error ? (
+      <Flex
+        role="alert"
+        {...panelStyle}
+        align="center"
+        gap={4}
+        px={5}
+        py={4}
+        flexWrap="wrap"
+      >
+        <Text flex="1" color="discard.fg">
+          {error}
+        </Text>
+        <Button variant="primary" minH="44px" onClick={onRetry}>
+          Try again
+        </Button>
+      </Flex>
+    ) : (
+      children
+    )}
+  </Box>
+);
 
 export default ClipList;
