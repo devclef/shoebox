@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AlertDialog,
   AlertDialogBody,
@@ -9,14 +9,14 @@ import {
   Box,
   Button,
   Flex,
-  Heading,
-  HStack,
+  Image,
   SimpleGrid,
   Text,
   useToast,
 } from '@chakra-ui/react';
 import { videoApi } from '../../api/client';
 import type { Clip } from '../../api/client';
+import { big, DayColumn, DayTitle } from './EndOfDay';
 
 interface ShortClipsTrayProps {
   clips: Clip[];
@@ -26,9 +26,14 @@ interface ShortClipsTrayProps {
   onDiscarded: (clips: Clip[]) => void;
   /** The grid is empty, so the page can move on. */
   onDone: () => void;
+  /** The page's own actions, shown under the grid. */
+  children?: ReactNode;
 }
 
-export function ShortClipsTray({ clips, onKept, onDiscarded, onDone }: ShortClipsTrayProps) {
+/** The picture and the playing preview fill the same frame, so nothing jumps. */
+const frame = { w: '100%', h: '100%', objectFit: 'contain' } as const;
+
+export function ShortClipsTray({ clips, onKept, onDiscarded, onDone, children }: ShortClipsTrayProps) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -89,13 +94,11 @@ export function ShortClipsTray({ clips, onKept, onDiscarded, onDone }: ShortClip
   };
 
   return (
-    <Box as="section" aria-label="Short clips">
-      <Flex justify="space-between" align="center" mb={4} wrap="wrap" gap={2}>
-        <Heading as="h2" size="md">
-          Short clips
-        </Heading>
+    <DayColumn label="Short clips">
+      <Flex justify="space-between" align="center" wrap="wrap" gap="14px">
+        <DayTitle>Short clips</DayTitle>
         <Button
-          colorScheme="red"
+          {...big}
           variant="outline"
           isDisabled={busy || clips.length === 0}
           onClick={() => setConfirmOpen(true)}
@@ -104,52 +107,71 @@ export function ShortClipsTray({ clips, onKept, onDiscarded, onDone }: ShortClip
         </Button>
       </Flex>
 
-      <SimpleGrid columns={{ base: 1, sm: 2, lg: 3 }} spacing={4}>
+      <SimpleGrid columns={{ base: 1, sm: 2, md: 3 }} spacing="14px">
         {clips.map((clip) => (
-          <Box key={clip.id} borderWidth="1px" borderRadius="lg" overflow="hidden">
+          <Box key={clip.id} bg="bg.surface" borderRadius="8px" p="10px">
             <Box
-              bg="black"
-              tabIndex={0}
+              as="button"
+              type="button"
               aria-label={`Preview ${clip.file_name}`}
+              display="block"
+              w="100%"
+              minH="44px"
+              sx={{ aspectRatio: '16 / 9' }}
+              bg="bg.raised"
+              borderRadius="4px"
+              overflow="hidden"
               onMouseEnter={() => setPreviewId(clip.id)}
               onMouseLeave={() => setPreviewId(null)}
               onFocus={() => setPreviewId(clip.id)}
               onBlur={() => setPreviewId(null)}
+              onClick={() => setPreviewId(clip.id)}
             >
               {previewId === clip.id ? (
-                <video
+                <Box
+                  as="video"
+                  {...frame}
                   src={`/api/videos/${clip.id}/stream`}
                   poster={clip.thumbnail_path}
                   autoPlay
                   muted
                   loop
                   playsInline
-                  style={{ width: '100%', display: 'block' }}
                 />
               ) : (
-                <img
-                  src={clip.thumbnail_path}
-                  alt={clip.file_name}
-                  style={{ width: '100%', display: 'block' }}
-                />
+                <Image {...frame} src={clip.thumbnail_path} alt={clip.file_name} />
               )}
             </Box>
-            <Box p={3}>
-              <Text fontSize="sm" noOfLines={1} mb={2}>
-                {clip.file_name}
-              </Text>
-              <HStack>
-                <Button size="sm" colorScheme="green" isDisabled={busy} onClick={() => void keep(clip)}>
-                  Keep
-                </Button>
-                <Button size="sm" variant="outline" isDisabled={busy} onClick={() => void throwOut(clip)}>
-                  Throw out
-                </Button>
-              </HStack>
-            </Box>
+            <Text fontSize="13px" noOfLines={1} my="8px">
+              {clip.file_name}
+            </Text>
+            <Flex gap="8px" wrap="wrap">
+              <Button
+                {...big}
+                px="16px"
+                flex="1"
+                variant="primary"
+                isDisabled={busy}
+                onClick={() => void keep(clip)}
+              >
+                Keep
+              </Button>
+              <Button
+                {...big}
+                px="16px"
+                flex="1 0 auto"
+                variant="outline"
+                isDisabled={busy}
+                onClick={() => void throwOut(clip)}
+              >
+                Throw out
+              </Button>
+            </Flex>
           </Box>
         ))}
       </SimpleGrid>
+
+      {children}
 
       <AlertDialog
         isOpen={confirmOpen}
@@ -157,7 +179,7 @@ export function ShortClipsTray({ clips, onKept, onDiscarded, onDone }: ShortClip
         onClose={() => setConfirmOpen(false)}
       >
         <AlertDialogOverlay>
-          <AlertDialogContent>
+          <AlertDialogContent bg="bg.surface">
             <AlertDialogHeader>Throw out all short clips?</AlertDialogHeader>
             <AlertDialogBody>
               This throws out {clips.length} {clips.length === 1 ? 'clip' : 'clips'}. You can undo it
@@ -167,13 +189,13 @@ export function ShortClipsTray({ clips, onKept, onDiscarded, onDone }: ShortClip
               <Button ref={cancelRef} onClick={() => setConfirmOpen(false)}>
                 Cancel
               </Button>
-              <Button colorScheme="red" ml={3} isLoading={busy} onClick={() => void throwOutAll()}>
+              <Button variant="primary" ml={3} isLoading={busy} onClick={() => void throwOutAll()}>
                 Throw out all
               </Button>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialogOverlay>
       </AlertDialog>
-    </Box>
+    </DayColumn>
   );
 }

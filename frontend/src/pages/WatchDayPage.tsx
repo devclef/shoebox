@@ -33,7 +33,7 @@ import { formatLongDay } from '../review/format';
 import { serverErrorText } from '../review/serverError';
 import { AroundThisDay } from '../components/watch/AroundThisDay';
 import { ControlColumn } from '../components/watch/ControlColumn';
-import { EndOfDay } from '../components/watch/EndOfDay';
+import { EndOfDay, quiet } from '../components/watch/EndOfDay';
 import { ShortClipsTray } from '../components/watch/ShortClipsTray';
 import { ThisDay } from '../components/watch/ThisDay';
 import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPlayer';
@@ -737,7 +737,7 @@ const WatchDayPage: React.FC = () => {
           ? `Clip ${index + 1} of ${clips.length} · filmed ${clip.time_of_day.slice(0, 5)}`
           : undefined
       }
-      dayAsText={phase === 'end'}
+      dayAsText={phase === 'end' || phase === 'short'}
       onEventsChange={changeEvents}
     />
   );
@@ -770,27 +770,27 @@ const WatchDayPage: React.FC = () => {
     return (
       <>
         {header}
-        <Box p={6}>
-          {status}
-          {strip}
-          <ShortClipsTray
-            clips={shortClips}
-            onKept={(kept) => setShortClips((prev) => prev.filter((c) => c.id !== kept.id))}
-            onDiscarded={(gone) => {
-              const ids = new Set(gone.map((c) => c.id));
-              setShortClips((prev) => prev.filter((c) => !ids.has(c.id)));
-            }}
-            onDone={() => setPhase('end')}
-          />
-          <Button
-            mt={3}
-            onClick={undo}
-            isDisabled={undoStack.length === 0 || saving}
-            aria-keyshortcuts="U"
-          >
-            Undo
-          </Button>
-        </Box>
+        {status}
+        <ShortClipsTray
+          clips={shortClips}
+          onKept={(kept) => setShortClips((prev) => prev.filter((c) => c.id !== kept.id))}
+          onDiscarded={(gone) => {
+            const ids = new Set(gone.map((c) => c.id));
+            setShortClips((prev) => prev.filter((c) => !ids.has(c.id)));
+          }}
+          onDone={() => setPhase('end')}
+        >
+          <Box>
+            <Button
+              {...quiet}
+              onClick={undo}
+              isDisabled={undoStack.length === 0 || saving}
+              aria-keyshortcuts="U"
+            >
+              Undo
+            </Button>
+          </Box>
+        </ShortClipsTray>
       </>
     );
   }

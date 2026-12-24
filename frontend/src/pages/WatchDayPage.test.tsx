@@ -202,8 +202,25 @@ describe('WatchDayPage short clips phase', () => {
     expect(await screen.findByRole('heading', { name: 'Short clips' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Keep' }));
 
+    // The tray is empty, so the page moves on to the end screen.
     expect(await screen.findByRole('heading', END_HEADING)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Short clips' })).toBeNull();
     expect(dayApi.get).toHaveBeenCalledWith('2026-01-02', localToday());
+  });
+
+  it('U in the short clips phase undoes the last clip', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('long1')], [mk('tiny1', true)]));
+    vi.mocked(videoApi.setState).mockResolvedValue(mk('long1'));
+    const user = renderPage();
+
+    await screen.findByText('long1.mp4');
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expect(undo.getAttribute('aria-keyshortcuts')).toBe('U');
+    await user.keyboard('u');
+
+    await waitFor(() => expect(screen.getByTestId('player').textContent).toBe('long1.mp4'));
+    expect(videoApi.setState).toHaveBeenCalledTimes(1);
   });
 
   it('Watch them restarts the flow with only unreviewed clips', async () => {
@@ -313,6 +330,10 @@ describe('WatchDayPage header', () => {
     expect(screen.getByRole('link', { name: 'Stop watching' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Fake Camp Week' })).toBeTruthy();
     expect(screen.queryByText(/^Clip \d+ of \d+ · filmed/)).toBeNull();
+    // As at the end of the day: the day is text, with one h1 and no strip.
+    expect(within(pageHeader()).getByText(formatLongDay('2026-01-02'))).toBeTruthy();
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Short clips']);
+    expect(screen.queryByTestId('around-this-day')).toBeNull();
   });
 
   it('shows the header at the end of the day', async () => {
