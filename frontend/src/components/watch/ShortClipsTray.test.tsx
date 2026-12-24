@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChakraProvider } from '@chakra-ui/react';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Clip } from '../../api/client';
 
@@ -81,6 +81,44 @@ describe('ShortClipsTray', () => {
     await user.click(screen.getByRole('button', { name: 'Throw out all short clips' }));
     await user.click(await screen.findByRole('button', { name: 'Cancel' }));
     expect(videoApi.bulkDiscard).not.toHaveBeenCalled();
+  });
+
+  it('is one column headed by a single h1', () => {
+    setup([mk('h1')]);
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Short clips']);
+    expect(screen.getByRole('heading', { level: 1, name: 'Short clips' })).toBeTruthy();
+    const column = getComputedStyle(screen.getByRole('region', { name: 'Short clips' }));
+    expect([column.maxWidth, column.paddingTop]).toEqual(['760px', '56px']);
+    for (const name of ['Keep', 'Throw out', 'Throw out all short clips']) {
+      expect(getComputedStyle(screen.getByRole('button', { name })).minHeight, name).toBe('56px');
+    }
+  });
+
+  it('plays the preview while its button is hovered or focused', async () => {
+    const { user } = setup([mk('p1'), mk('p2')]);
+    const preview = screen.getByRole('button', { name: 'Preview p1.mp4' });
+    expect(preview.tagName).toBe('BUTTON');
+    const playing = () => document.querySelector('video')?.getAttribute('src') ?? null;
+
+    expect(playing()).toBeNull();
+    await user.hover(preview);
+    expect(playing()).toBe('/api/videos/p1/stream');
+    await user.unhover(preview);
+    expect(playing()).toBeNull();
+
+    fireEvent.focus(preview);
+    expect(playing()).toBe('/api/videos/p1/stream');
+    fireEvent.blur(preview);
+    expect(playing()).toBeNull();
+    expect(videoApi.markReviewed).not.toHaveBeenCalled();
+  });
+
+  it('says so and keeps the clip when Keep fails', async () => {
+    vi.mocked(videoApi.markReviewed).mockRejectedValue(new Error('fake failure'));
+    const { user, onKept } = setup([mk('e1')]);
+    await user.click(screen.getByRole('button', { name: 'Keep' }));
+    expect((await screen.findAllByText('Could not keep the clip')).length).toBeGreaterThan(0);
+    expect(onKept).not.toHaveBeenCalled();
   });
 
   it('calls onDone when the grid is empty', () => {

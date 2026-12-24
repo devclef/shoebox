@@ -19,6 +19,10 @@ import {
   CAMP_DAY,
   CAMP_DAY_CLIP_COUNT,
   CAMP_EVENT_SUMMARY_TEXT,
+  END_COUNTS_TEXT,
+  END_DAY,
+  END_EVENT_SIZE,
+  END_NEXT_DAY,
   HEADER_NAV,
   HOME_DAY,
   HOME_DAY_MORE,
@@ -35,7 +39,9 @@ import {
   carryClips,
   clips,
   createCarryBackend,
+  createEndOfDayBackend,
   dayDetail,
+  endClips,
   event,
   fitsInViewport,
   gridRowCount,
@@ -58,6 +64,8 @@ import {
   type WordmarkStyle,
 } from './fixtures';
 import { MAX_THUMBNAILS } from '../components/home/homeHelpers';
+import { eventSizeLine } from '../review/endOfDay';
+import { formatLongDay } from '../review/format';
 
 // Loads the built app in a real browser and fails on any console error or
 // uncaught page error, such as React error #527 (issue #224).
@@ -463,6 +471,86 @@ for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
         items.map((item) => item.getBoundingClientRect().top),
       );
       expect(gridRowCount(tops), 'thumbnail grid rows').toBeGreaterThan(1);
+    } finally {
+      check();
+    }
+  });
+}
+
+// ---- The end of day screen (issue #250) ----------------------------------
+
+for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
+  test(`the end of day screen asks "What was this day?" at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    const backend = createEndOfDayBackend();
+    const check = await watchErrors(page, backend);
+    await page.setViewportSize(viewport);
+
+    await page.goto(`/watch/${END_DAY}`);
+    try {
+      // Watch the day to its end. The key works at both widths.
+      const queue = endClips.filter((c) => !c.discarded_at);
+      for (const [i, c] of queue.entries()) {
+        await expect(
+          page.getByText(`Clip ${i + 1} of ${queue.length} · filmed ${c.time_of_day}`),
+        ).toBeVisible();
+        await page.keyboard.press('ArrowRight');
+      }
+
+      const screen = page.locator('section[aria-label="End of day"]');
+      await expect(
+        page.getByRole('heading', {
+          level: 1,
+          name: `That's ${formatLongDay(END_DAY)}`,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(page.locator('h1')).toHaveCount(1);
+      await expect(screen.getByText("You've watched it all", { exact: true })).toBeVisible();
+      await expect(screen.getByText(END_COUNTS_TEXT, { exact: true })).toBeVisible();
+      await expect(
+        screen.getByRole('heading', { level: 2, name: 'What was this day?' }),
+      ).toBeVisible();
+      await expect(screen.getByLabel('Write on the back of the day')).toBeVisible();
+      await expect(page.locator('section[aria-label="Around this day"]')).toHaveCount(0);
+
+      const next = screen.getByRole('link', {
+        name: `Next: ${formatLongDay(END_NEXT_DAY)}`,
+        exact: true,
+      });
+      await expect(next).toHaveAttribute('href', `/watch/${END_NEXT_DAY}`);
+      expect((await next.boundingBox())?.height ?? 0, 'next day link height').toBeGreaterThanOrEqual(
+        56,
+      );
+
+      const still = screen.getByRole('button', { name: `Still ${event.name}`, exact: true });
+      await still.click();
+      await expect(
+        screen.getByRole('button', { name: event.name, exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      await expect(still).toHaveCount(0);
+      await expect(
+        screen.getByText(eventSizeLine(END_EVENT_SIZE.days, END_EVENT_SIZE.clips, CAMP_DAY), {
+          exact: true,
+        }),
+      ).toBeVisible();
+
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({
+        path: screenshotFile('/watch-end-of-day', viewport.width),
+        fullPage: true,
+      });
+
+      const column = await screen.boundingBox();
+      expect(column, 'end of day column').not.toBeNull();
+      expect(column?.width ?? 0, 'end of day column width').toBeLessThanOrEqual(760);
+      const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
+      expect(undersizedButtons(await measureButtons(page)), 'buttons under 44px').toEqual([]);
     } finally {
       check();
     }
