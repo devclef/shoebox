@@ -130,6 +130,29 @@ export function carriedBoxes(clip: CarryClip, carry: BoxCarry): string[] {
   return out;
 }
 
+/**
+ * The boxes to show on a clip after landing: its saved boxes plus the
+ * carried ones picked at landing (`preselected`). The clip's reviewed_at is
+ * not read here, so Best (which the server marks reviewed), a Note or a box
+ * toggle keeps the carried boxes shown until Next saves them.
+ */
+export function withPreselected(
+  clip: Pick<Clip, 'boxes'>,
+  preselected: string[],
+): string[] {
+  const own = clip.boxes.map((b) => b.id);
+  return [...own, ...preselected.filter((id) => !own.includes(id))];
+}
+
+/** Carried boxes picked at landing that the clip has not saved yet. */
+export function unsavedPreselected(
+  clip: Pick<Clip, 'boxes'>,
+  preselected: string[],
+): string[] {
+  const own = clip.boxes.map((b) => b.id);
+  return preselected.filter((id) => !own.includes(id));
+}
+
 export type CarryEvent =
   | { type: 'next'; boxIds: string[] }
   | { type: 'throwOut' }
@@ -173,7 +196,8 @@ export interface NextSave {
 
 /**
  * The one request Next sends: the shown boxes, Best and Note, marked
- * reviewed now. `undo` holds the clip as saved, so one Undo restores it.
+ * reviewed now (or at its earlier review time, such as one set by Best).
+ * `undo` holds the clip as saved, so one Undo restores it.
  */
 export function nextSavePayload(
   clip: Clip,
@@ -189,7 +213,7 @@ export function nextSavePayload(
       is_best: clip.is_best,
       note: noteFor(clip, notes),
       discarded: false,
-      reviewed_at: now.toISOString(),
+      reviewed_at: clip.reviewed_at ?? now.toISOString(),
     },
     undo: { videoId: clip.id, index, state: snapshotOf(clip, notes) },
   };

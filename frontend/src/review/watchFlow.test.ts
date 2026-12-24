@@ -9,6 +9,8 @@ import {
   nextCarry,
   nextSavePayload,
   toggleSelected,
+  unsavedPreselected,
+  withPreselected,
   createSerialQueue,
   dayListParams,
   durationLabel,
@@ -244,12 +246,49 @@ describe('Box carry-over (#249)', () => {
   it('Best, Note and a box toggle keep the preselection', () => {
     const carry = [lake.id];
     const clip = fakeClip({ boxes: [home] });
-    const shown = carriedBoxes(clip, carry);
-    const bested = fakeClip({ boxes: [home], is_best: true, description: 'a note' });
-    expect(carriedBoxes(bested, carry)).toEqual(shown);
-    const toggled = toggleSelected(shown, dog.id);
-    expect(toggled).toEqual([home.id, lake.id, dog.id]);
+    // Picked once, on landing.
+    const pre = carriedBoxes(clip, carry).filter((id) => id !== home.id);
+    const shown = withPreselected(clip, pre);
+    expect(shown).toEqual([home.id, lake.id]);
+    // The clip as the server returns it after setBest: reviewed_at is filled in.
+    const bested = fakeClip({
+      boxes: [home],
+      is_best: true,
+      description: 'a note',
+      reviewed_at: '2026-06-01T10:00:00Z',
+    });
+    expect(withPreselected(bested, pre)).toEqual(shown);
+    expect(unsavedPreselected(bested, pre)).toEqual([lake.id]);
+    // A box toggle saves dog to the clip; lake is still shown, not saved.
+    const toggled = fakeClip({ ...bested, boxes: [home, dog] });
+    expect(withPreselected(toggled, pre)).toEqual([home.id, dog.id, lake.id]);
+    expect(unsavedPreselected(toggled, pre)).toEqual([lake.id]);
     expect(carry).toEqual([lake.id]);
+  });
+
+  it('a clip that Best marked reviewed still shows its carried boxes', () => {
+    const pre = [lake.id];
+    const reviewed = fakeClip({ boxes: [], is_best: true, reviewed_at: '2026-06-01T10:00:00Z' });
+    expect(withPreselected(reviewed, pre)).toEqual([lake.id]);
+    expect(unsavedPreselected(reviewed, pre)).toEqual([lake.id]);
+    // Turning the carried box off leaves nothing unsaved.
+    const off = toggleSelected(pre, lake.id);
+    expect(withPreselected(reviewed, off)).toEqual([]);
+    expect(unsavedPreselected(reviewed, off)).toEqual([]);
+    // Once saved, the box is the clip's own and nothing is left unsaved.
+    const saved = fakeClip({ ...reviewed, boxes: [lake] });
+    expect(withPreselected(saved, pre)).toEqual([lake.id]);
+    expect(unsavedPreselected(saved, pre)).toEqual([]);
+  });
+
+  it('Next keeps the review time Best already set', () => {
+    const clip = fakeClip({ boxes: [], is_best: true, reviewed_at: '2026-06-01T10:00:00Z' });
+    const save = nextSavePayload(clip, 0, [lake.id], {}, new Date('2026-06-01T12:00:00Z'));
+    expect(save.state).toMatchObject({
+      box_ids: [lake.id],
+      is_best: true,
+      reviewed_at: '2026-06-01T10:00:00Z',
+    });
   });
 
   it('Next after a kept clip carries its boxes; Throw out keeps the earlier carry', () => {

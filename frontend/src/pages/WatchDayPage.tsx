@@ -52,6 +52,8 @@ import {
   seedNotes,
   snapshotOf,
   toggleSelected,
+  unsavedPreselected,
+  withPreselected,
   type Announcement,
   type BoxCarry,
   runDecision,
@@ -284,11 +286,19 @@ function preselectFor(clip: Clip | undefined, carry: BoxCarry): Preselect {
   return { clipId: clip.id, ids: carriedBoxes(clip, carry).filter((id) => !own.includes(id)) };
 }
 
-/** Box ids shown as selected: the saved ones plus any unsaved carried ones. */
+/**
+ * Box ids shown as selected: the saved ones plus any unsaved carried ones.
+ * Whether a clip gets carried boxes is decided once, on landing (goTo ->
+ * preselectFor). reviewed_at is not checked here, because Best marks the
+ * clip reviewed on the server and must not drop the carried boxes.
+ */
 function shownBoxIds(clip: Clip, pre: Preselect): string[] {
-  const own = clip.boxes.map((b) => b.id);
-  if (clip.reviewed_at || pre.clipId !== clip.id) return own;
-  return [...own, ...pre.ids.filter((id) => !own.includes(id))];
+  return withPreselected(clip, pre.clipId === clip.id ? pre.ids : []);
+}
+
+/** Carried boxes still shown on `clip` but not saved to it. */
+function unsavedCarried(clip: Clip, pre: Preselect): string[] {
+  return unsavedPreselected(clip, pre.clipId === clip.id ? pre.ids : []);
 }
 
 const WatchDayPage: React.FC = () => {
@@ -496,11 +506,14 @@ const WatchDayPage: React.FC = () => {
 
   const toggleBoxById = (box: Shoebox) => {
     const pre = preselectRef.current;
-    if (clip && pre.clipId === clip.id && pre.ids.includes(box.id)) {
+    if (clip && unsavedCarried(clip, pre).includes(box.id)) {
       // A carried box is not saved yet, so turning it off sends nothing.
+      // Only a carried box the clip has not saved lands here, so the first
+      // press turns it off on screen at once.
       const next = { ...pre, ids: toggleSelected(pre.ids, box.id) };
       preselectRef.current = next;
       setPreselect(next);
+      say(`${box.name} off`);
       return Promise.resolve();
     }
     return decide('save the Box', 'Saved', async (c) => {
@@ -538,7 +551,9 @@ const WatchDayPage: React.FC = () => {
     if (!clip) return;
     const carryOn = (boxIds: string[]) =>
       goTo(index + 1, nextCarry(carryRef.current, { type: 'next', boxIds }));
-    if (clip.reviewed_at) {
+    // A reviewed clip (such as one Best just marked) still saves any carried
+    // boxes it shows; only a clip with nothing unsaved moves on without a request.
+    if (clip.reviewed_at && unsavedCarried(clip, preselectRef.current).length === 0) {
       carryOn(clip.boxes.map((b) => b.id));
       return;
     }
@@ -548,8 +563,12 @@ const WatchDayPage: React.FC = () => {
       'Saved',
       (c) => {
         saved = shownBoxIds(c, preselectRef.current);
-        const own = c.boxes.map((b) => b.id);
-        if (saved.length === own.length) return videoApi.markReviewed(c.id);
+        // No unsaved carried box: Best, Note and boxes are already saved by
+        // their own requests, so marking reviewed is all that is left.
+        // markReviewed keeps the server's values instead of resending them.
+        if (unsavedCarried(c, preselectRef.current).length === 0) {
+          return videoApi.markReviewed(c.id);
+        }
         // Carried boxes, Best, Note and reviewed go in one request.
         const { state } = nextSavePayload(c, index, saved, notesRef.current, new Date());
         return videoApi.setState(c.id, state);
