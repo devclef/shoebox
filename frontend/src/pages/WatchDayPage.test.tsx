@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChakraProvider } from '@chakra-ui/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Clip, DayDetail, Shoebox } from '../api/client';
@@ -984,5 +984,112 @@ describe('WatchDayPage Box carry-over', () => {
     expect(shoeboxApi.removeVideoFromShoebox).not.toHaveBeenCalled();
 
     await nextSavesBoxes(user, [BEACH.id], [BEACH.name]);
+  });
+
+  /** Put these clips on the fake server and serve them as the day. */
+  const serveDay = (clips: Clip[]) => {
+    server.clear();
+    clips.forEach(put);
+    vi.mocked(dayApi.get).mockResolvedValue(detail(clips, []));
+  };
+  const savedIn = (box: Shoebox) => [{ id: box.id, name: box.name }];
+  const reviewed = (id: string, boxes: Shoebox[]): Clip =>
+    ({
+      ...mk(id),
+      reviewed_at: '2026-01-02T09:00:00Z',
+      boxes: boxes.flatMap(savedIn),
+    }) as Clip;
+
+  it('gives a carried tenth Box a slot so it can be turned off', async () => {
+    const names = [
+      'Sample Lake Trip',
+      'Test Birthday',
+      'Fake Camp Week',
+      'Demo Picnic',
+      'Mock Garden Party',
+      'Dummy Ski Day',
+      'Placeholder Fair',
+      'Sample River Walk',
+      'Fake Zoo Visit',
+      'Test Wedding',
+    ].sort();
+    const boxes = names.map(
+      (name, i) =>
+        ({ id: `box-ten-${i + 1}`, name, clip_count: 0, best_count: 0 }) as unknown as Shoebox,
+    );
+    const tenth = boxes[9];
+    vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue(boxes);
+    serveDay([reviewed('CLIP_0001', [tenth]), mk('CLIP_0002'), mk('CLIP_0003')]);
+    const user = renderPage();
+    await onClip('CLIP_0001.mp4');
+
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await onClip('CLIP_0002.mp4');
+    await waitFor(() => expect(pressed(tenth.name)).toBe('true'));
+
+    await user.click(boxButton(tenth.name));
+    expect(pressed(tenth.name)).toBe('false');
+
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await onClip('CLIP_0003.mp4');
+    const sent = setStateCalls('CLIP_0002').flatMap(([, s]) => s.box_ids);
+    expect(sent).not.toContain(tenth.id);
+    expect(markReviewedFor('CLIP_0002')).toHaveLength(1);
+    expect(shoeboxApi.addVideoToShoebox).not.toHaveBeenCalledWith(tenth.id, 'CLIP_0002');
+    expect(get('CLIP_0002').boxes).toEqual([]);
+  });
+
+  it('shows only the saved Boxes after a jump to a reviewed clip', async () => {
+    serveDay([mk('CLIP_0001'), mk('CLIP_0002'), reviewed('CLIP_0003', [BEACH])]);
+    const user = renderPage();
+    await onClip('CLIP_0001.mp4');
+    await user.click(boxButton(LAKE.name));
+    await waitFor(() => expect(pressed(LAKE.name)).toBe('true'));
+    await idle();
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await onClip('CLIP_0002.mp4');
+    await idle();
+    expect(pressed(LAKE.name)).toBe('true');
+
+    await user.click(screen.getByRole('button', { name: /^CLIP_0003\.mp4, reviewed/ }));
+    await onClip('CLIP_0003.mp4');
+    expect(pressed(BEACH.name)).toBe('true');
+    expect(pressed(LAKE.name)).toBe('false');
+  });
+
+  it('shows only the saved Boxes after the route moves to another day', async () => {
+    const nextDay = [{ ...mk('CLIP_0101'), boxes: savedIn(BEACH) } as Clip, mk('CLIP_0102')];
+    nextDay.forEach(put);
+    vi.mocked(dayApi.get).mockImplementation(async (day: string) =>
+      day === '2026-01-03'
+        ? detail(nextDay, [])
+        : detail([get('CLIP_0001'), get('CLIP_0002'), get('CLIP_0003')], []),
+    );
+    render(
+      <ChakraProvider>
+        <MemoryRouter initialEntries={['/watch/2026-01-02']}>
+          <Link to="/watch/2026-01-03">Fake next day</Link>
+          <Routes>
+            <Route path="/watch/:day" element={<WatchDayPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ChakraProvider>,
+    );
+    const user = userEvent.setup();
+    await onClip('CLIP_0001.mp4');
+    await user.click(boxButton(LAKE.name));
+    await waitFor(() => expect(pressed(LAKE.name)).toBe('true'));
+    await idle();
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await onClip('CLIP_0002.mp4');
+    await idle();
+    expect(pressed(LAKE.name)).toBe('true');
+
+    await user.click(screen.getByRole('link', { name: 'Fake next day' }));
+    await onClip('CLIP_0101.mp4');
+    await idle();
+    expect(dayApi.get).toHaveBeenCalledWith('2026-01-03');
+    expect(pressed(BEACH.name)).toBe('true');
+    expect(pressed(LAKE.name)).toBe('false');
   });
 });
