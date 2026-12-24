@@ -75,7 +75,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ video }) => {
               left={0}
               right={0}
               p={2}
-              bg="linear-gradient(transparent, rgba(0,0,0,0.7))"
+              bg="bg.canvas"
               display="flex"
               alignItems="center"
               gap={1}
