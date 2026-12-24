@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   Box,
@@ -80,7 +80,8 @@ function load<T>(request: Promise<T>, onLoaded: (value: T) => void, onFailed?: (
 /** Long names wrap instead of running off a phone screen. */
 const wrapping = { h: 'auto', py: '8px', whiteSpace: 'normal' } as const;
 
-const quiet = {
+/** A low-key action, such as Undo. */
+export const quiet = {
   ...wrapping,
   variant: 'ghost',
   color: 'text.secondary',
@@ -88,6 +89,36 @@ const quiet = {
   _hover: { bg: 'bg.raised', color: 'text.primary' },
   _active: { bg: 'bg.raised' },
 } as const;
+
+/** A screen's main action. */
+export const big = { ...wrapping, minH: '56px', px: '24px', fontSize: '17px' } as const;
+
+/** The centred column of the short clips and end of day screens. */
+export function DayColumn({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Stack
+      as="section"
+      aria-label={label}
+      maxW="760px"
+      mx="auto"
+      px="20px"
+      pt="56px"
+      pb="56px"
+      spacing="36px"
+    >
+      {children}
+    </Stack>
+  );
+}
+
+/** The one `h1` of a DayColumn screen. */
+export function DayTitle({ children }: { children: ReactNode }) {
+  return (
+    <Heading as="h1" fontSize="44px" fontWeight={700} lineHeight="1.15" color="text.primary">
+      {children}
+    </Heading>
+  );
+}
 
 interface DayEventsProps extends Pick<EndOfDayProps, 'day' | 'events' | 'onEventsChange'> {
   /** The Event's clip count changes with this, so its size is read again. */
@@ -271,7 +302,7 @@ function WayOn({ day }: { day: string }) {
   useEffect(() => load(dayApi.list(localToday()), setDays, () => setFailed(true)), []);
 
   const next = days ? nextNewDay(days.new, day) : null;
-  const big = { ...wrapping, as: RouterLink, minH: '56px', px: '24px', fontSize: '17px' };
+  const bigLink = { ...big, as: RouterLink };
 
   return (
     <Flex as="nav" aria-label="Where to next" minH="56px" align="center" gap="14px" wrap="wrap">
@@ -279,23 +310,23 @@ function WayOn({ day }: { day: string }) {
       {failed && (
         <>
           <Text color="text.secondary">Could not look for the next day.</Text>
-          <Button {...big} to="/">
+          <Button {...bigLink} to="/">
             Go to Home
           </Button>
         </>
       )}
       {next && (
-        <Button {...big} variant="primary" to={`/watch/${next}`}>
+        <Button {...bigLink} variant="primary" to={`/watch/${next}`}>
           Next: {formatLongDay(next)}
         </Button>
       )}
       {days && !next && (
         <>
-          <Button {...big} variant="primary" to="/">
+          <Button {...bigLink} variant="primary" to="/">
             You&apos;re caught up. Done for today
           </Button>
           {days.older.day_count > 0 && (
-            <Button {...big} variant="outline" to="/">
+            <Button {...bigLink} variant="outline" to="/">
               A day from the older pile
             </Button>
           )}
@@ -424,16 +455,7 @@ function EndOfDayScreen({
   const biggestBox = detail && topBox(detail.summary.boxed);
 
   return (
-    <Stack
-      as="section"
-      aria-label="End of day"
-      maxW="760px"
-      mx="auto"
-      px="20px"
-      pt="56px"
-      pb="56px"
-      spacing="36px"
-    >
+    <DayColumn label="End of day">
       <Box>
         {detail && (
           <Flex align="center" gap="14px" wrap="wrap" mb="6px">
@@ -447,9 +469,7 @@ function EndOfDayScreen({
             )}
           </Flex>
         )}
-        <Heading as="h1" fontSize="44px" fontWeight={700} lineHeight="1.15" color="text.primary">
-          That&apos;s {formatLongDay(day)}
-        </Heading>
+        <DayTitle>That&apos;s {formatLongDay(day)}</DayTitle>
         {detail && (
           <Text mt="10px" fontSize="17px" color="text.secondary">
             {countsLine(detail.summary)}
@@ -590,7 +610,7 @@ function EndOfDayScreen({
           )}
         </Box>
       )}
-    </Stack>
+    </DayColumn>
   );
 }
 
