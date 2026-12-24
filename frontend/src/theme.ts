@@ -37,76 +37,9 @@ export const darkOnlyColorModeManager: StorageManager = {
 };
 
 /** Colour schemes that use the neutral outline instead of a coloured one. */
-const NEUTRAL_SCHEMES = new Set(['brand', 'gray']);
+const NEUTRAL_SCHEMES = new Set(['gray']);
 
 const theme = extendTheme({
-  colors: {
-    brand: {
-      50: '#e9f7f5',
-      100: '#cbede9',
-      200: '#a3ded8',
-      300: '#7fd0c7',
-      400: '#66c2b8',
-      500: '#4fb3a9',
-      600: '#40968d',
-      700: '#337a73',
-      800: '#275d58',
-      900: '#1c423e',
-      950: '#12302d',
-    },
-    accent: {
-      50: '#fdf4ff',
-      100: '#fae8ff',
-      200: '#f5d0fe',
-      300: '#f0abfc',
-      400: '#e879f9',
-      500: '#d946ef',
-      600: '#c026d3',
-      700: '#a21caf',
-      800: '#86198f',
-      900: '#701a75',
-      950: '#4a0b4f',
-    },
-    success: {
-      50: '#f0fdf4',
-      100: '#dcfce7',
-      200: '#bbf7d0',
-      300: '#86efac',
-      400: '#4ade80',
-      500: '#22c55e',
-      600: '#16a34a',
-      700: '#15803d',
-      800: '#166534',
-      900: '#14532d',
-      950: '#052e16',
-    },
-    warning: {
-      50: '#fffbeb',
-      100: '#fef3c7',
-      200: '#fde68a',
-      300: '#fcd34d',
-      400: '#fbbf24',
-      500: '#f59e0b',
-      600: '#d97706',
-      700: '#b45309',
-      800: '#92400e',
-      900: '#78350f',
-      950: '#451a03',
-    },
-    error: {
-      50: '#fef2f2',
-      100: '#fee2e2',
-      200: '#fecaca',
-      300: '#fca5a5',
-      400: '#f87171',
-      500: '#ef4444',
-      600: '#dc2626',
-      700: '#b91c1c',
-      800: '#991b1b',
-      900: '#7f1d1d',
-      950: '#450a0a',
-    },
-  },
   fonts: {
     heading: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif',
     body: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif',
@@ -187,11 +120,6 @@ const theme = extendTheme({
     },
   },
   sizes: {
-    'screen-sm': '640px',
-    'screen-md': '768px',
-    'screen-lg': '1024px',
-    'screen-xl': '1280px',
-    'screen-2xl': '1536px',
     '11': '2.75rem',
     '12': '3rem',
   },
@@ -213,7 +141,9 @@ const theme = extendTheme({
       'box.fg': palette['action.bg'],
       'best.fg': palette['action.bg'],
       'box.onSolid': palette['action.fg'],
-      'focus.ring': '#6fd0c5',
+      'focus.ring': palette['action.hover'],
+      /** Event brackets under Around this day (#248). */
+      'event.fg': '#d946ef',
       /** Around this day bars for days outside the current Event (#248). */
       'bar.other': '#6d7076',
       'discard.fg': {
@@ -246,8 +176,6 @@ const theme = extendTheme({
   shadows: {
     'card': '0 2px 8px rgba(0, 0, 0, 0.08)',
     'card-hover': '0 8px 24px rgba(0, 0, 0, 0.12)',
-    'glow': '0 0 20px var(--chakra-colors-focus-ring)',
-    'glow-dark': '0 0 24px var(--chakra-colors-action-bg)',
     'inner': 'inset 0 2px 4px 0 rgba(0, 0, 0, 0.06)',
     'outline': '0 0 0 3px var(--chakra-colors-focus-ring)',
     'sm': '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
@@ -258,18 +186,6 @@ const theme = extendTheme({
   components: {
     Button: {
       variants: {
-        gradient: {
-          bg: 'action.bg',
-          color: 'action.fg',
-          _hover: {
-            bg: 'action.hover',
-            transform: 'translateY(-1px)',
-            boxShadow: 'glow',
-          },
-          _active: {
-            transform: 'translateY(0)',
-          },
-        },
         primary: {
           bg: 'action.bg',
           color: 'action.fg',
@@ -309,7 +225,7 @@ const theme = extendTheme({
         },
       },
       defaultProps: {
-        colorScheme: 'brand',
+        colorScheme: 'gray',
         variant: 'outline',
       },
       baseStyle: {
@@ -347,124 +263,68 @@ const theme = extendTheme({
     },
     Checkbox: {
       defaultProps: {
-        colorScheme: 'brand',
+        colorScheme: 'gray',
+      },
+      baseStyle: {
+        control: {
+          borderColor: 'border.control',
+          _checked: {
+            bg: 'action.bg',
+            borderColor: 'action.bg',
+            color: 'action.fg',
+            _hover: { bg: 'action.hover', borderColor: 'action.hover' },
+          },
+          _indeterminate: {
+            bg: 'action.bg',
+            borderColor: 'action.bg',
+            color: 'action.fg',
+          },
+        },
       },
     },
     Input: {
       variants: {
-        outlined: {
-          field: {
-            borderRadius: 'xl',
-            transition: 'all 0.2s ease',
-            _focus: {
-              boxShadow: '0 0 0 2px var(--chakra-colors-brand-300)',
-              borderColor: 'brand.500',
-            },
-            _dark: {
-              _focus: {
-                boxShadow: '0 0 0 2px var(--chakra-colors-brand-700)',
-              },
-            },
-          },
+        outline: {
+          field: { bg: 'bg.surface', borderColor: 'border.control' },
         },
       },
       baseStyle: {
         field: {
           borderRadius: 'xl',
           transition: 'all 0.2s ease',
-          bg: 'white',
-          color: 'gray.900',
-          _dark: {
-            bg: 'gray.800',
-            color: 'gray.100',
-          },
+          color: 'text.primary',
         },
       },
     },
     Select: {
       variants: {
-        outlined: {
-          field: {
-            borderRadius: 'xl',
-            transition: 'all 0.2s ease',
-            bg: 'white',
-            color: 'gray.900',
-            _focus: {
-              boxShadow: '0 0 0 2px var(--chakra-colors-brand-300)',
-              borderColor: 'brand.500',
-            },
-            _dark: {
-              bg: 'gray.800',
-              color: 'gray.100',
-              _focus: {
-                boxShadow: '0 0 0 2px var(--chakra-colors-brand-700)',
-              },
-            },
-          },
+        outline: {
+          field: { bg: 'bg.surface', borderColor: 'border.control' },
         },
       },
       baseStyle: {
         field: {
           borderRadius: 'xl',
           transition: 'all 0.2s ease',
-          bg: 'white',
-          color: 'gray.900',
-          _dark: {
-            bg: 'gray.800',
-            color: 'gray.100',
-          },
+          color: 'text.primary',
         },
       },
     },
     Textarea: {
       variants: {
-        outlined: {
-            field: {
-              borderRadius: 'xl',
-              transition: 'all 0.2s ease',
-              bg: 'white',
-              color: 'gray.900',
-              _focus: {
-                boxShadow: '0 0 0 2px var(--chakra-colors-brand-300)',
-                borderColor: 'brand.500',
-              },
-              _dark: {
-                bg: 'gray.800',
-                color: 'gray.100',
-                _focus: {
-                  boxShadow: '0 0 0 2px var(--chakra-colors-brand-700)',
-                },
-              },
-            },
-          },
+        outline: { bg: 'bg.surface', borderColor: 'border.control' },
       },
       baseStyle: {
-        field: {
-          borderRadius: 'xl',
-          transition: 'all 0.2s ease',
-          bg: 'white',
-          color: 'gray.900',
-          _dark: {
-            bg: 'gray.800',
-            color: 'gray.100',
-          },
-        },
+        borderRadius: 'xl',
+        transition: 'all 0.2s ease',
+        color: 'text.primary',
       },
     },
     Badge: {
       variants: {
-        gradient: {
-          bg: 'action.bg',
-          color: 'action.fg',
-          fontWeight: '500',
-        },
         subtle: {
-          bg: 'brand.100',
-          color: 'brand.700',
-          _dark: {
-            bg: 'brand.900',
-            color: 'brand.300',
-          },
+          bg: 'best.bg',
+          color: 'action.hover',
         },
       },
       baseStyle: {
@@ -476,9 +336,9 @@ const theme = extendTheme({
       variants: {
         solid: {
           container: {
-            bg: 'brand.500',
-            color: 'white',
-            iconColor: 'white',
+            bg: 'action.bg',
+            color: 'action.fg',
+            iconColor: 'action.fg',
           },
         },
       },
@@ -504,35 +364,6 @@ const theme = extendTheme({
         },
       },
     },
-    Drawer: {
-      variants: {
-        modern: {
-          content: {
-            borderRadius: 'xl',
-            boxShadow: 'xl',
-          },
-        },
-      },
-    },
-    Modal: {
-      variants: {
-        modern: {
-          dialog: {
-            borderRadius: '2xl',
-            boxShadow: 'xl',
-          },
-        },
-      },
-      sizes: {
-        md: {
-          container: {
-            md: {
-              maxWidth: '48rem',
-            },
-          },
-        },
-      },
-    },
   },
   config: {
     initialColorMode: 'dark',
@@ -544,23 +375,6 @@ const theme = extendTheme({
     lg: '1024px',
     xl: '1280px',
     '2xl': '1536px',
-  },
-  opacity: {
-    0: '0',
-    5: '0.05',
-    10: '0.1',
-    20: '0.2',
-    25: '0.25',
-    30: '0.3',
-    40: '0.4',
-    50: '0.5',
-    60: '0.6',
-    70: '0.7',
-    75: '0.75',
-    80: '0.8',
-    90: '0.9',
-    95: '0.95',
-    100: '1',
   },
   zIndices: {
     hide: -1,

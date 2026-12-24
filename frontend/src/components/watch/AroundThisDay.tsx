@@ -376,12 +376,12 @@ export function AroundThisDay({ days, around, refreshKey }: AroundThisDayProps) 
                   aria-label={span.name}
                   title={span.name}
                 >
-                  <Box as="span" aria-hidden="true" display="block" h="2px" bg="accent.500" />
+                  <Box as="span" aria-hidden="true" display="block" h="2px" bg="event.fg" />
                   <Text
                     as="span"
                     display="block"
                     fontSize="12px"
-                    color="accent.500"
+                    color="event.fg"
                     textAlign="center"
                     noOfLines={1}
                   >

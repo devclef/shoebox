@@ -19,20 +19,18 @@ import ThrownOutPage from './pages/ThrownOutPage';
 import WatchDayPage from './pages/WatchDayPage';
 
 /*
- * Global CSS for native form controls (<select>, <option>, <datalist>) in dark mode.
- *
- * Browsers render these elements as OS-level controls that don't respect inherited
- * CSS or CSS-in-JS. We must use raw CSS attribute selectors targeting Chakra's
- * [data-theme="dark"] to force correct colors.
+ * Native <select> and <datalist> popups are drawn by the browser and do not
+ * inherit Chakra styles, so they get the theme tokens through CSS variables.
  */
 const globalStyles = css`
-  [data-theme='dark'] select,
-  [data-theme='dark'] select option,
-  [data-theme='dark'] select optgroup,
-  [data-theme='dark'] datalist,
-  [data-theme='dark'] datalist option {
-    background-color: #1f2937 !important;
-    color: #f3f4f6 !important;
+  select,
+  select option,
+  select optgroup,
+  datalist,
+  datalist option {
+    background-color: var(--chakra-colors-bg-surface) !important;
+    border-color: var(--chakra-colors-border-control);
+    color: var(--chakra-colors-text-primary) !important;
   }
 `;
 
