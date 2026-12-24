@@ -58,6 +58,7 @@ import {
   type WordmarkStyle,
 } from './fixtures';
 import { MAX_THUMBNAILS } from '../components/home/homeHelpers';
+import { formatLongDay } from '../review/format';
 
 // Loads the built app in a real browser and fails on any console error or
 // uncaught page error, such as React error #527 (issue #224).
@@ -862,4 +863,84 @@ test.describe('Best of year and the Send to Resolve panel', () => {
       check();
     }
   });
+});
+
+// ---- Loose clips, Hidden and Thrown out (issue #253) ---------------------
+
+const clipListPages = [
+  { path: '/loose', title: 'Loose clips', clip: clips.loose, action: 'Put in a box' },
+  { path: '/hidden', title: 'Hidden clips', clip: clips.short, action: 'Show as normal' },
+  { path: '/thrown-out', title: 'Thrown out', clip: clips.thrownOut, action: 'Restore' },
+];
+
+for (const { path: pagePath, title, clip, action } of clipListPages) {
+  for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
+    test(`${pagePath} shows Box page clip cards under a written-out day at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      const check = await watchErrors(page);
+      await page.setViewportSize(viewport);
+      await page.goto(pagePath);
+      try {
+        const main = page.locator('main');
+        const heading = main.getByRole('heading', { level: 1, name: title, exact: true });
+        await expect(heading).toBeVisible();
+        const titleStyle = await heading.evaluate((el) => ({
+          fontSize: getComputedStyle(el).fontSize,
+          fontWeight: getComputedStyle(el).fontWeight,
+          icons: el.parentElement?.querySelectorAll(':scope > svg').length ?? 0,
+        }));
+        expect(titleStyle).toEqual({ fontSize: '34px', fontWeight: '700', icons: 0 });
+
+        const day = main.getByRole('region', { name: formatLongDay(clip.local_date) });
+        await expect(day).toBeVisible();
+        const card = day.locator(`a[href="/videos/${clip.id}"]`);
+        await expect(card).toHaveCount(1);
+        const label = await card.getAttribute('aria-label');
+        expect(label?.startsWith(`${clip.file_name}, `), `clip card label ${label}`).toBe(true);
+        await expect(day.getByRole('button', { name: action })).toBeVisible();
+
+        const contentWidth = await heading.evaluate(
+          (el) => el.parentElement?.getBoundingClientRect().width ?? 0,
+        );
+        expect(contentWidth, 'content width').toBeLessThanOrEqual(1180);
+
+        await page.waitForLoadState('networkidle');
+        await page.screenshot({
+          path: screenshotFile(`${pagePath}-cards`, viewport.width),
+          fullPage: true,
+        });
+        expect(undersizedButtons(await measureButtons(page)), 'buttons under 44px').toEqual([]);
+        expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+        const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }));
+        expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
+      } finally {
+        check();
+      }
+    });
+  }
+}
+
+test('Loose clips puts a clip in a Box from the box picker', async ({ page }) => {
+  const check = await watchErrors(page);
+  await page.setViewportSize(VIEWPORTS.desktop);
+  await page.goto('/loose');
+  try {
+    const main = page.locator('main');
+    await main.getByRole('button', { name: 'Put in a box' }).click();
+    const dialog = page.getByRole('dialog', { name: `Put ${clips.loose.file_name} in a box` });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('combobox', { name: 'Search Boxes' }).fill(shoebox.name);
+    await dialog.getByRole('button', { name: shoebox.name, exact: true }).click();
+
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(main.locator(`a[href="/videos/${clips.loose.id}"]`)).toHaveCount(0);
+    await expect(main.getByText('Nothing loose. Every clip is in a Box.')).toBeVisible();
+    await page.screenshot({ path: screenshotFile('/loose-filed', 1440), fullPage: true });
+  } finally {
+    check();
+  }
 });

@@ -1,23 +1,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
-  AlertIcon,
-  Box,
   Button,
-  Flex,
-  Heading,
-  HStack,
-  Icon,
-  Select,
-  Spinner,
+  Modal,
+  ModalBody,
+  ModalCloseButton,
+  ModalContent,
+  ModalHeader,
+  ModalOverlay,
   Text,
   useToast,
 } from '@chakra-ui/react';
-import { FaBoxOpen } from 'react-icons/fa';
 import { Clip, Shoebox, shoeboxApi, videoApi } from '../api/client';
-import ClipList from '../components/ClipList';
+import ClipList, { ClipPageShell } from '../components/ClipList';
+import { BoxPicker } from '../components/watch/BoxPicker';
 
 export const LOOSE_QUERY = { box: 'none' } as const;
+
+export const LOOSE_EMPTY = 'Nothing loose. Every clip is in a Box.';
 
 export const loadLooseClips = (): Promise<Clip[]> => videoApi.list({ ...LOOSE_QUERY });
 
@@ -42,7 +41,7 @@ const LooseClipsPage: React.FC = () => {
   const [boxes, setBoxes] = useState<Shoebox[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [chosenBox, setChosenBox] = useState<Record<string, string>>({});
+  const [pickingFor, setPickingFor] = useState<Clip | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -63,29 +62,15 @@ const LooseClipsPage: React.FC = () => {
     void load();
   }, [load]);
 
-  const handlePutInBox = async (clip: Clip) => {
-    const boxId = chosenBox[clip.id] ?? '';
-    if (!boxId) {
-      toast({
-        title: 'Pick a Box first.',
-        status: 'warning',
-        duration: 3000,
-        isClosable: true,
-      });
-      return;
-    }
+  const putIn = async (clip: Clip, getBox: () => Promise<Shoebox>) => {
+    setPickingFor(null);
     setSavingId(clip.id);
     try {
-      await putClipInBox(boxId, clip.id);
-      const box = boxes.find((b) => b.id === boxId);
+      const box = await getBox();
+      await putClipInBox(box.id, clip.id);
       setClips((prev) => prev.filter((c) => c.id !== clip.id));
-      setChosenBox((prev) => {
-        const next = { ...prev };
-        delete next[clip.id];
-        return next;
-      });
       toast({
-        title: `Put in ${box?.name ?? 'Box'}`,
+        title: `Put in ${box.name}`,
         status: 'success',
         duration: 3000,
         isClosable: true,
@@ -102,74 +87,64 @@ const LooseClipsPage: React.FC = () => {
     }
   };
 
-  return (
-    <Box>
-      <Flex align="center" gap={3} mb={2}>
-        <Icon as={FaBoxOpen} boxSize={6} aria-hidden="true" />
-        <Heading size="lg">Loose clips</Heading>
-      </Flex>
-      <Text color="text.muted" mb={6}>
-        Clips in no Box. Put a clip in a Box to file it away.
-      </Text>
+  const handlePick = (box: Shoebox) => {
+    if (pickingFor) void putIn(pickingFor, async () => box);
+  };
 
-      {loading ? (
-        <Flex align="center" gap={3} py={12}>
-          <Spinner />
-          <Text>Loading Loose clips…</Text>
-        </Flex>
-      ) : loadError ? (
-        <Alert status="error" borderRadius="md" mb={6}>
-          <AlertIcon />
-          <Text flex="1">{loadError}</Text>
-          <Button size="sm" ml={4} onClick={load}>
-            Try again
+  const handleCreate = (name: string) => {
+    if (!pickingFor) return;
+    void putIn(pickingFor, async () => {
+      const created = await shoeboxApi.createShoebox(name);
+      setBoxes((prev) => [...prev, created]);
+      return created;
+    });
+  };
+
+  return (
+    <ClipPageShell
+      title="Loose clips"
+      intro="Clips in no Box. Put a clip in a Box to file it away."
+      loading={loading}
+      loadingText="Loading Loose clips…"
+      error={loadError}
+      onRetry={load}
+    >
+      <ClipList
+        clips={clips}
+        empty={<Text>{LOOSE_EMPTY}</Text>}
+        actions={(clip) => (
+          <Button
+            variant="outline"
+            minH="44px"
+            onClick={() => setPickingFor(clip)}
+            isLoading={savingId === clip.id}
+            isDisabled={savingId !== null}
+          >
+            Put in a box
           </Button>
-        </Alert>
-      ) : (
-        <ClipList
-          clips={clips}
-          empty={<Text>No Loose clips. Every clip is in a Box.</Text>}
-          actions={(clip) => (
-            <Flex gap={2} width="100%" align="center" flexWrap="wrap">
-              {boxes.length > 0 ? (
-                <Select
-                  size="sm"
-                  aria-label={`Pick a Box for ${clip.file_name}`}
-                  value={chosenBox[clip.id] ?? ''}
-                  onChange={(e) =>
-                    setChosenBox((prev) => ({ ...prev, [clip.id]: e.target.value }))
-                  }
-                  flex="1"
-                  minW="140px"
-                >
-                  <option value="">Pick a Box…</option>
-                  {boxes.map((box) => (
-                    <option key={box.id} value={box.id}>
-                      {boxChoiceLabel(box)}
-                    </option>
-                  ))}
-                </Select>
-              ) : (
-                <Text fontSize="xs" color="text.muted">
-                  No Boxes yet.
-                </Text>
-              )}
-              <HStack>
-                <Button
-                  size="xs"
-                  colorScheme="blue"
-                  onClick={() => handlePutInBox(clip)}
-                  isLoading={savingId === clip.id}
-                  isDisabled={!chosenBox[clip.id] || savingId === clip.id}
-                >
-                  Put in Box
-                </Button>
-              </HStack>
-            </Flex>
-          )}
-        />
-      )}
-    </Box>
+        )}
+      />
+
+      <Modal isOpen={pickingFor !== null} onClose={() => setPickingFor(null)} isCentered>
+        <ModalOverlay />
+        <ModalContent bg="bg.surface" borderColor="border.subtle" borderWidth="1px" borderRadius="12px">
+          <ModalHeader fontSize="20px" fontWeight={700} pr={14}>
+            Put {pickingFor?.file_name} in a box
+          </ModalHeader>
+          <ModalCloseButton minW="44px" minH="44px" />
+          <ModalBody pb={6}>
+            {pickingFor && (
+              <BoxPicker
+                boxes={boxes}
+                onPick={handlePick}
+                onCreate={handleCreate}
+                onClose={() => setPickingFor(null)}
+              />
+            )}
+          </ModalBody>
+        </ModalContent>
+      </Modal>
+    </ClipPageShell>
   );
 };
 

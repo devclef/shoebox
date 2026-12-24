@@ -529,6 +529,8 @@ const routes: Record<string, Handler> = {
   'GET /shoeboxes/usage': () => shoeboxUsage,
   [`GET /shoeboxes/${BOX_ID}`]: () => shoebox,
   [`GET /shoeboxes/${BOX_ID}/videos`]: () => [VIDEO_ID],
+  // Loose clips puts its one clip in the first Box (issue #253).
+  [`PUT /shoeboxes/${BOX_ID}/videos/${clips.loose.id}`]: () => ({}),
   'GET /videos': listClips,
   'POST /videos/search': () => searchResults,
   'GET /videos/best-years': () => bestYears,

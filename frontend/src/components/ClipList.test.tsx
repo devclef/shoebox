@@ -48,8 +48,11 @@ const render = (element: React.ReactElement) =>
     </ChakraProvider>
   );
 
-const sections = (clipsToRender: Clip[]) => {
-  const html = render(<ClipList clips={clipsToRender} />);
+// A fixed today, so the headings do not change when the year does.
+const NOW = new Date(2026, 11, 24);
+
+const sections = (clipsToRender: Clip[], now: Date = NOW) => {
+  const html = render(<ClipList clips={clipsToRender} now={now} />);
   return [...html.matchAll(/<section[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
 };
 
@@ -59,13 +62,30 @@ describe('ClipList', () => {
     expect(days.map((d) => d.date)).toEqual(['2026-07-04', '2026-07-01']);
     expect(days[0].clips.map((c) => c.id)).toEqual(['new-1', 'thrown-1']);
     expect(days[1].clips.map((c) => c.id)).toEqual(['old-1', 'old-2']);
-    expect(sections(clips)).toEqual(['Sat, Jul 4, 2026', 'Wed, Jul 1, 2026']);
+    expect(sections(clips)).toEqual(['Saturday 4 July', 'Wednesday 1 July']);
+  });
+
+  it('writes out the year for a day in another year, and never shows ISO dates', () => {
+    expect(sections(clips, new Date(2027, 0, 2))).toEqual([
+      'Saturday 4 July 2026',
+      'Wednesday 1 July 2026',
+    ]);
+    const html = render(<ClipList clips={clips} now={NOW} />);
+    expect(html).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
+  it('shows each day as a grid of Box page clip cards with the clip name', () => {
+    const html = render(<ClipList clips={clips} now={NOW} />);
+    expect(html).toContain('aria-label="CLIP_0002.MP4, 4 Jul');
+    expect(html.match(/data-clip-id=/g)).toHaveLength(4);
+    expect(html).toContain('2 clips');
+    expect(html).toContain('<h2');
   });
 
   it('keeps the clips of one day together under their day heading', () => {
-    const html = render(<ClipList clips={clips} />);
-    const day1 = html.indexOf('Sat, Jul 4, 2026');
-    const day2 = html.indexOf('Wed, Jul 1, 2026');
+    const html = render(<ClipList clips={clips} now={NOW} />);
+    const day1 = html.indexOf('Saturday 4 July');
+    const day2 = html.indexOf('Wednesday 1 July');
     expect(day1).toBeGreaterThanOrEqual(0);
     expect(day1).toBeLessThan(html.indexOf('CLIP_0002.MP4'));
     expect(html.indexOf('CLIP_0002.MP4')).toBeLessThan(day2);
@@ -91,9 +111,10 @@ describe('ClipList', () => {
     expect(html).toContain('Act on thrown-1');
   });
 
-  it('renders no action row when there is no actions slot', () => {
+  it('renders no action row and no card menu when there is no actions slot', () => {
     const html = render(<ClipList clips={[clips[0]]} />);
     expect(html).not.toContain('<button');
+    expect(html).not.toContain('More for');
   });
 
   it('shows the empty text when there are no clips', () => {
