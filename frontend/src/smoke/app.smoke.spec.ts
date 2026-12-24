@@ -402,8 +402,25 @@ test('boxes picked on one clip stay selected on the next clip', async ({ page })
       }),
     ).toBeVisible();
 
+    // Best marks the clip reviewed on the server; the carried boxes stay on.
+    // The Best button's label changes when pressed, so find it by place.
+    const best = page.getByRole('group', { name: 'Clip controls' }).getByRole('button').first();
+    await page.keyboard.press('f');
+    await expect(best).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForLoadState('networkidle');
+    for (const name of CARRY_BOX_NAMES) {
+      await expect(boxButton(name)).toHaveAttribute('aria-pressed', 'true');
+    }
+
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: screenshotFile('/watch-box-carry', viewport.width), fullPage: true });
+
+    // Next saves clip 2 with both carried boxes and Best.
+    await page.getByRole('button', { name: 'Next clip', exact: true }).click();
+    await expect
+      .poll(() => backend.clips()[1].boxes.map((b) => b.name).sort())
+      .toEqual([...CARRY_BOX_NAMES].sort());
+    expect(backend.clips()[1].is_best).toBe(true);
   } finally {
     check();
   }

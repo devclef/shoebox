@@ -171,6 +171,24 @@ describe('createCarryBackend', () => {
     expect(saved.reviewed_at).toBe('2026-12-21T12:00:00Z');
   });
 
+  it('marks Best like the server: reviewed too, and an earlier review time kept', () => {
+    const backend = createCarryBackend();
+    const best = backend.resolve('PUT', `/api/videos/${first.id}/best`) as Clip;
+    expect(best.is_best).toBe(true);
+    expect(best.reviewed_at).not.toBeNull();
+
+    backend.resolve('PUT', `/api/videos/${second.id}/state`, '', {
+      box_ids: [],
+      is_best: false,
+      note: null,
+      discarded: false,
+      reviewed_at: '2026-12-21T09:00:00Z',
+    } satisfies ClipState);
+    const unbest = backend.resolve('DELETE', `/api/videos/${second.id}/best`) as Clip;
+    expect(unbest.is_best).toBe(false);
+    expect(unbest.reviewed_at).toBe('2026-12-21T09:00:00Z');
+  });
+
   it('starts fresh per backend and falls back to the shared fixtures', () => {
     const one = createCarryBackend();
     one.resolve('PUT', `/api/shoeboxes/${BOX_ID}/videos/${first.id}`);

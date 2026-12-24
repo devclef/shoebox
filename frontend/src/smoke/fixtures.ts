@@ -645,6 +645,17 @@ export function createCarryBackend(): CarryBackend {
         if (changed) return changed;
       }
 
+      // Like SET_BEST_SQL: Best also marks the clip reviewed if it was not.
+      const best = /^\/videos\/([^/]+)\/best$/.exec(path);
+      if (best && (verb === 'PUT' || verb === 'DELETE')) {
+        const changed = update(best[1], (c) => ({
+          ...c,
+          is_best: verb === 'PUT',
+          reviewed_at: c.reviewed_at ?? STAMP,
+        }));
+        if (changed) return changed;
+      }
+
       const state = /^\/videos\/([^/]+)\/state$/.exec(path);
       if (state && verb === 'PUT') {
         const s = body as ClipState;
