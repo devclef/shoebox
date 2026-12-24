@@ -374,7 +374,8 @@ export const shoeboxUsage = shoeboxes.map((b) => ({
 export const video = {
   ...clips.boxed,
   tags: ['fake-tag'],
-  shoeboxes: [BOX_ID],
+  // GET /videos/{id} sends Box names, not ids.
+  shoeboxes: [boxRef.name],
 } satisfies VideoWithMetadata;
 
 export const searchResults = [
@@ -529,12 +530,16 @@ const routes: Record<string, Handler> = {
   'GET /shoeboxes/usage': () => shoeboxUsage,
   [`GET /shoeboxes/${BOX_ID}`]: () => shoebox,
   [`GET /shoeboxes/${BOX_ID}/videos`]: () => [VIDEO_ID],
+  // Loose clips puts its one clip in the first Box (issue #253).
+  [`PUT /shoeboxes/${BOX_ID}/videos/${clips.loose.id}`]: () => ({}),
   'GET /videos': listClips,
   'POST /videos/search': () => searchResults,
   'GET /videos/best-years': () => bestYears,
   'GET /videos/best-count': bestCount,
   'GET /videos/missing': () => missingVideos,
   [`GET /videos/${VIDEO_ID}`]: () => video,
+  // The clip page unmarks its Best clip (issue #253).
+  [`DELETE /videos/${VIDEO_ID}/best`]: () => ({ ...clips.boxed, is_best: false }),
   'GET /events': () => events,
   [`GET /events/${EVENT_ID}/summary`]: () => eventSummary,
   'GET /settings': () => settings,

@@ -1,24 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Alert,
-  AlertIcon,
-  Box,
-  Button,
-  Flex,
-  Heading,
-  Icon,
-  Spinner,
-  Text,
-  useToast,
-} from '@chakra-ui/react';
-import { FaBan } from 'react-icons/fa';
+import { Button, Text, useToast } from '@chakra-ui/react';
 import { Clip, videoApi } from '../api/client';
-import ClipList from '../components/ClipList';
+import ClipList, { ClipPageShell } from '../components/ClipList';
 
 export const THROWN_OUT_QUERY = { discarded: true } as const;
 
 export const THROWN_OUT_NOTE =
   'Files were never deleted. Restore a clip to bring it back into your Boxes.';
+
+export const THROWN_OUT_EMPTY = 'Nothing thrown out. Every clip is still in play.';
 
 export const loadThrownOutClips = (): Promise<Clip[]> =>
   videoApi.list({ ...THROWN_OUT_QUERY });
@@ -77,46 +67,30 @@ const ThrownOutPage: React.FC = () => {
   };
 
   return (
-    <Box>
-      <Flex align="center" gap={3} mb={2}>
-        <Icon as={FaBan} boxSize={6} aria-hidden="true" />
-        <Heading size="lg">Thrown out</Heading>
-      </Flex>
-      <Text color="text.muted" mb={6}>
-        {THROWN_OUT_NOTE}
-      </Text>
-
-      {loading ? (
-        <Flex align="center" gap={3} py={12}>
-          <Spinner />
-          <Text>Loading Thrown out clips…</Text>
-        </Flex>
-      ) : loadError ? (
-        <Alert status="error" borderRadius="md" mb={6}>
-          <AlertIcon />
-          <Text flex="1">{loadError}</Text>
-          <Button size="sm" ml={4} onClick={load}>
-            Try again
+    <ClipPageShell
+      title="Thrown out"
+      intro={THROWN_OUT_NOTE}
+      loading={loading}
+      loadingText="Loading Thrown out clips…"
+      error={loadError}
+      onRetry={load}
+    >
+      <ClipList
+        clips={clips}
+        empty={<Text>{THROWN_OUT_EMPTY}</Text>}
+        actions={(clip) => (
+          <Button
+            variant="outline"
+            minH="44px"
+            onClick={() => void handleRestore(clip)}
+            isLoading={restoringId === clip.id}
+            isDisabled={restoringId !== null}
+          >
+            Restore
           </Button>
-        </Alert>
-      ) : (
-        <ClipList
-          clips={clips}
-          empty={<Text>No Thrown out clips.</Text>}
-          actions={(clip) => (
-            <Button
-              size="xs"
-              colorScheme="blue"
-              onClick={() => void handleRestore(clip)}
-              isLoading={restoringId === clip.id}
-              isDisabled={restoringId !== null}
-            >
-              Restore
-            </Button>
-          )}
-        />
-      )}
-    </Box>
+        )}
+      />
+    </ClipPageShell>
   );
 };
 

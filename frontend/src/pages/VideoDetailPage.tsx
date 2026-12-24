@@ -8,11 +8,8 @@ import {
   Button,
   VStack,
   HStack,
-  FormControl,
-  FormLabel,
   useToast,
   Spinner,
-  Badge,
   useDisclosure,
   Modal,
   ModalOverlay,
@@ -22,11 +19,22 @@ import {
   ModalBody,
   ModalCloseButton,
   Code,
-  useColorModeValue
 } from '@chakra-ui/react';
-import { FaEdit, FaSave, FaTrash, FaArrowLeft, FaBug } from 'react-icons/fa';
+import { FaEdit, FaSave, FaTrash, FaArrowLeft, FaBug, FaStar, FaRegStar } from 'react-icons/fa';
 import { videoApi, VideoWithMetadata, UpdateVideoDto } from '../api/client';
 import VideoForm from '../components/VideoForm';
+import { BEST_LABEL, BEST_PRESSED_LABEL } from '../components/watch/ControlColumn';
+import { clipDayLabel } from '../review/format';
+
+/** Panels on the clip page: surface, subtle border, 12px corners. */
+const panel = { bg: 'bg.surface', borderWidth: '1px', borderColor: 'border.subtle', borderRadius: '12px' };
+
+/** A 20px section heading, as on the watch page's controls. */
+const SectionHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <Heading as="h2" fontSize="20px" fontWeight="700" mb={3}>
+    {children}
+  </Heading>
+);
 
 interface SelectOption {
   value: string;
@@ -44,6 +52,7 @@ const VideoDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [savingBest, setSavingBest] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [rawDatabaseValues, setRawDatabaseValues] = useState<string>('');
 
@@ -54,9 +63,6 @@ const VideoDetailPage: React.FC = () => {
   const [event, setEvent] = useState('');
   const [selectedTags, setSelectedTags] = useState<SelectOption[]>([]);
   const [selectedShoeboxes, setSelectedShoeboxes] = useState<SelectOption[]>([]);
-
-
-  const borderColor = useColorModeValue('gray.200', 'gray.700');
 
   // Load video data
   useEffect(() => {
@@ -160,6 +166,22 @@ const VideoDetailPage: React.FC = () => {
     }
   };
 
+  // Mark or unmark the clip as one of the best
+  const toggleBest = async () => {
+    if (!video) return;
+    const next = !video.is_best;
+    setSavingBest(true);
+    try {
+      await videoApi.setBest(video.id, next);
+      setVideo({ ...video, is_best: next });
+    } catch (error) {
+      console.error('Error saving Best:', error);
+      toast({ title: 'Error saving Best', status: 'error', duration: 3000, isClosable: true });
+    } finally {
+      setSavingBest(false);
+    }
+  };
+
   // Toggle edit mode
   const toggleEditMode = () => {
     if (isEditing) {
@@ -210,7 +232,7 @@ const VideoDetailPage: React.FC = () => {
     return (
       <Box textAlign="center" py={10}>
         <Heading>Video not found</Heading>
-        <Button mt={4} leftIcon={<FaArrowLeft />} onClick={() => navigate('/')}>
+        <Button mt={4} minH="44px" variant="outline" leftIcon={<FaArrowLeft />} onClick={() => navigate('/')}>
           Back to Videos
         </Button>
       </Box>
@@ -218,28 +240,31 @@ const VideoDetailPage: React.FC = () => {
   }
 
   return (
-    <Box>
-      <Flex mb={6} justify="space-between" align="center">
-        <Button leftIcon={<FaArrowLeft />} onClick={() => navigate('/')}>
+    <Box maxW="1180px" mx="auto" w="full">
+      <Flex mb={6} justify="space-between" align="center" wrap="wrap" gap={3}>
+        <Button minH="44px" variant="outline" leftIcon={<FaArrowLeft />} onClick={() => navigate('/')}>
           Back to Videos
         </Button>
         <HStack>
           <Button
             leftIcon={isEditing ? <FaSave /> : <FaEdit />}
-            colorScheme={isEditing ? 'green' : 'blue'}
+            variant="primary"
+            minH="44px"
             onClick={isEditing ? handleSave : toggleEditMode}
             isLoading={saving}
           >
             {isEditing ? 'Save' : 'Edit'}
           </Button>
           {isEditing && (
-            <Button variant="outline" onClick={toggleEditMode}>
+            <Button variant="outline" minH="44px" onClick={toggleEditMode}>
               Cancel
             </Button>
           )}
           <Button
             leftIcon={<FaTrash />}
+            variant="outline"
             colorScheme="red"
+            minH="44px"
             onClick={onOpen}
           >
             Delete
@@ -247,14 +272,13 @@ const VideoDetailPage: React.FC = () => {
         </HStack>
       </Flex>
 
-      <Flex direction={{ base: 'column', lg: 'row' }} gap={8}>
-        <Box flex="1" maxW={{ lg: '60%' }}>
-          <Box
-            borderRadius="md"
-            overflow="hidden"
-            borderWidth="1px"
-            borderColor={borderColor}
-          >
+      <Heading as="h1" fontSize="34px" fontWeight="700" mb={6} wordBreak="break-word">
+        {video.title || video.file_name}
+      </Heading>
+
+      <Flex direction={{ base: 'column', lg: 'row' }} gap={8} align={{ lg: 'flex-start' }}>
+        <Box flex="2" minW={0}>
+          <Box {...panel} overflow="hidden">
             <video
               src={`/api/videos/${video.id}/stream`}
               controls
@@ -263,23 +287,17 @@ const VideoDetailPage: React.FC = () => {
             />
           </Box>
 
-          <Box mt={4}>
-            <Text fontSize="sm" color="gray.500">
-              File: {video.file_path}
-            </Text>
-            <Text fontSize="sm" color="gray.500">
+          <Box mt={4} color="text.muted" fontSize="sm">
+            <Text wordBreak="break-all">File: {video.file_path}</Text>
+            <Text>
               Size: {video.file_size ? `${(video.file_size / (1024 * 1024)).toFixed(2)} MB` : 'Unknown'}
             </Text>
-            {video.created_date && (
-              <Text fontSize="sm" color="gray.500">
-                Created: {new Date(video.created_date).toLocaleDateString()}
-              </Text>
-            )}
+            <Text>Created: {clipDayLabel(video)}</Text>
             <Button
               leftIcon={<FaBug />}
               size="sm"
+              minH="44px"
               mt={2}
-              colorScheme="gray"
               variant="outline"
               onClick={handleShowDebug}
             >
@@ -288,7 +306,32 @@ const VideoDetailPage: React.FC = () => {
           </Box>
         </Box>
 
-        <VStack align="stretch" flex="1" spacing={4}>
+        <VStack align="stretch" flex="1" minW={{ lg: '320px' }} spacing="24px" p={5} {...panel}>
+          <Button
+            aria-pressed={!!video.is_best}
+            isDisabled={savingBest}
+            variant="unstyled"
+            display="flex"
+            alignItems="center"
+            w="full"
+            minH="56px"
+            h="auto"
+            px={4}
+            borderRadius="10px"
+            border="2px solid"
+            borderColor={video.is_best ? 'best.fg' : 'border.control'}
+            bg={video.is_best ? 'best.bg' : 'transparent'}
+            color="text.primary"
+            _hover={{ bg: video.is_best ? 'best.bg' : 'bg.raised' }}
+            onClick={toggleBest}
+          >
+            <Box as="span" color="best.fg" fontSize="20px" mr={3} display="inline-flex">
+              {video.is_best ? <FaStar aria-hidden /> : <FaRegStar aria-hidden />}
+            </Box>
+            <Text as="span" flex="1" textAlign="left" fontSize="17px" fontWeight="700">
+              {video.is_best ? BEST_PRESSED_LABEL : BEST_LABEL}
+            </Text>
+          </Button>
           {isEditing ? (
             <VideoForm
               video={video}
@@ -315,52 +358,77 @@ const VideoDetailPage: React.FC = () => {
             />
           ) : (
             <>
-              <Heading size="xl">{video.title || video.file_name}</Heading>
+              <Box as="section" aria-label="Boxes">
+                <SectionHeading>Boxes</SectionHeading>
+                <VStack align="stretch" spacing="8px">
+                  {video.shoeboxes.length > 0 ? (
+                    video.shoeboxes.map((shoebox) => (
+                      <Text
+                        key={shoebox}
+                        px={3}
+                        py={2}
+                        borderRadius="8px"
+                        border="2px solid"
+                        borderColor="action.bg"
+                        bg="action.bg"
+                        color="action.fg"
+                        fontFamily="note"
+                        fontSize="22px"
+                        fontWeight="600"
+                      >
+                        {shoebox}
+                      </Text>
+                    ))
+                  ) : (
+                    <Text color="text.muted">Not in a Box yet</Text>
+                  )}
+                </VStack>
+              </Box>
 
-              <FormControl>
-                <FormLabel>Description</FormLabel>
-                <Text>{video.description || 'No description'}</Text>
-              </FormControl>
+              <Box as="section" aria-label="Note">
+                <SectionHeading>Note</SectionHeading>
+                {video.description ? (
+                  <Text fontFamily="note" fontSize="22px" whiteSpace="pre-wrap">
+                    {video.description}
+                  </Text>
+                ) : (
+                  <Text color="text.muted">No note</Text>
+                )}
+              </Box>
 
-              <FormControl>
-                <FormLabel>Location</FormLabel>
-                <Text>{video.location || 'No location'}</Text>
-              </FormControl>
+              <Box>
+                <SectionHeading>Location</SectionHeading>
+                <Text color={video.location ? undefined : 'text.muted'}>{video.location || 'No location'}</Text>
+              </Box>
 
-              <FormControl>
-                <FormLabel>Event</FormLabel>
-                <Text>{video.event || 'No event'}</Text>
-              </FormControl>
+              <Box>
+                <SectionHeading>Event</SectionHeading>
+                <Text color={video.event ? undefined : 'text.muted'}>{video.event || 'No event'}</Text>
+              </Box>
 
-              <FormControl>
-                <FormLabel>Tags</FormLabel>
+              <Box>
+                <SectionHeading>Tags</SectionHeading>
                 <Flex wrap="wrap" gap={2}>
                   {video.tags.length > 0 ? (
                     video.tags.map((tag) => (
-                      <Badge key={tag} colorScheme="blue" color="white">
+                      <Text
+                        key={tag}
+                        as="span"
+                        px={3}
+                        py={1}
+                        fontSize="14px"
+                        borderRadius="full"
+                        border="1px solid"
+                        borderColor="border.control"
+                      >
                         {tag}
-                      </Badge>
+                      </Text>
                     ))
                   ) : (
-                    <Text color="gray.500">No tags</Text>
+                    <Text color="text.muted">No tags</Text>
                   )}
                 </Flex>
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>Shoeboxes</FormLabel>
-                <Flex wrap="wrap" gap={2}>
-                  {video.shoeboxes.length > 0 ? (
-                    video.shoeboxes.map((shoebox) => (
-                      <Badge key={shoebox} colorScheme="purple" color="white">
-                        {shoebox}
-                      </Badge>
-                    ))
-                  ) : (
-                    <Text color="gray.500">No shoeboxes</Text>
-                  )}
-                </Flex>
-              </FormControl>
+              </Box>
             </>
           )}
         </VStack>
@@ -369,18 +437,19 @@ const VideoDetailPage: React.FC = () => {
       {/* Delete confirmation modal */}
       <Modal isOpen={isOpen} onClose={onClose}>
         <ModalOverlay />
-        <ModalContent>
+        <ModalContent {...panel}>
           <ModalHeader>Delete Video</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
             Are you sure you want to delete this video? This action cannot be undone.
           </ModalBody>
           <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={onClose}>
+            <Button variant="outline" minH="44px" mr={3} onClick={onClose}>
               Cancel
             </Button>
             <Button
               colorScheme="red"
+              minH="44px"
               onClick={handleDelete}
               isLoading={deleting}
             >
@@ -396,18 +465,18 @@ const VideoDetailPage: React.FC = () => {
         onDebugClose();
       }} size="xl">
         <ModalOverlay />
-        <ModalContent>
+        <ModalContent {...panel}>
           <ModalHeader>Raw Database Values</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
             <Box overflowX="auto">
-              <Code display="block" whiteSpace="pre" p={4} borderRadius="md">
+              <Code display="block" whiteSpace="pre" p={4} borderRadius="8px" bg="bg.raised" color="text.primary">
                 {rawDatabaseValues}
               </Code>
             </Box>
           </ModalBody>
           <ModalFooter>
-            <Button colorScheme="blue" mr={3} onClick={() => {
+            <Button variant="outline" minH="44px" mr={3} onClick={() => {
               setRawDatabaseValues('');
               onDebugClose();
             }}>
