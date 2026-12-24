@@ -37,6 +37,20 @@ export function slotsOnClipChange(
   return fromIndex === toIndex ? previous : nextSlots(previous, used);
 }
 
+const VISIBLE_SLOTS = 9;
+
+/**
+ * Slot order for the clip just landed on. Every box the clip shows as
+ * selected (its own and the carried ones) must have a visible numbered
+ * slot. The order stays as it is when they all fit in the first nine;
+ * otherwise the shown boxes move to the front.
+ */
+export function slotsForLanding(currentOrder: string[], shownIds: string[]): string[] {
+  const visible = currentOrder.slice(0, VISIBLE_SLOTS);
+  if (shownIds.every((id) => visible.includes(id))) return currentOrder;
+  return nextSlots(currentOrder, shownIds);
+}
+
 export interface DecisionHooks<T> {
   onSuccess: (result: T, undo: UndoEntry) => void;
   onFailure: () => void;

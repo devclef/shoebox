@@ -20,6 +20,7 @@ import {
   seedNotes,
   snapshotOf,
   runDecision,
+  slotsForLanding,
   slotsOnClipChange,
   undoRequest,
   type UndoEntry,
@@ -336,5 +337,35 @@ describe('Box carry-over (#249)', () => {
       },
     });
     expect(undoRequest([save.undo])?.state.reviewed_at).toBeNull();
+  });
+});
+
+describe('slotsForLanding', () => {
+  const nine = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'];
+
+  it('keeps the order when every shown box is already in a slot', () => {
+    const order = [...nine];
+    const out = slotsForLanding(order, ['b7', 'b2']);
+    expect(out).toBe(order);
+    expect(out).toEqual(nine);
+  });
+
+  it('moves a carried 10th box into the slots and keeps the rest in order', () => {
+    const out = slotsForLanding([...nine], ['b10']);
+    expect(out).toEqual(['b10', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8']);
+    expect(out).toHaveLength(9);
+  });
+
+  it('brings in a default box that sits past the first nine', () => {
+    const order = [...nine, 'default'];
+    const out = slotsForLanding(order, ['b3', 'default']);
+    expect(out.slice(0, 2)).toEqual(['b3', 'default']);
+    expect(out).toHaveLength(9);
+    expect(out.slice(2)).toEqual(['b1', 'b2', 'b4', 'b5', 'b6', 'b7', 'b8']);
+  });
+
+  it('keeps the order when no box is shown', () => {
+    const order = [...nine];
+    expect(slotsForLanding(order, [])).toBe(order);
   });
 });

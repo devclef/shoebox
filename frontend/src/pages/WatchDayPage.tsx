@@ -57,6 +57,7 @@ import {
   type Announcement,
   type BoxCarry,
   runDecision,
+  slotsForLanding,
   slotsOnClipChange,
   type UndoEntry,
   type WatchPhase as Phase,
@@ -452,10 +453,17 @@ const WatchDayPage: React.FC = () => {
     const landing = moveTo(target, clips.length);
     // Read now: React may run the updater after the ref is cleared below.
     const used = usedBoxes.current;
-    setSlotIds((prev) => slotsOnClipChange(prev, used, index, landing.index));
-    if (landing.index !== index) usedBoxes.current = [];
+    const landingClip = clipsRef.current[landing.index];
+    const pre = preselectFor(landingClip, carry);
+    const changed = landing.index !== index;
+    // A carried box must keep a numbered slot, so it shows as selected.
+    const shown = changed && landingClip ? shownBoxIds(landingClip, pre) : [];
+    setSlotIds((prev) => {
+      const order = slotsOnClipChange(prev, used, index, landing.index);
+      return changed ? slotsForLanding(order, shown) : order;
+    });
+    if (changed) usedBoxes.current = [];
     carryRef.current = carry;
-    const pre = preselectFor(clipsRef.current[landing.index], carry);
     preselectRef.current = pre;
     setPreselect(pre);
     setPickerOpen(false);
