@@ -21,11 +21,30 @@ import { FaCheck, FaCopy, FaFileExport } from 'react-icons/fa';
 import { ExportFilter, ExportResponse, exportApi } from '../api/client';
 
 export interface SendToResolvePanelProps {
+  /** The filter sent with the request; it matches the clips the page shows. */
   filter: ExportFilter;
-  projectName: string;
-  showBestOnly: boolean;
-  defaultBestOnly?: boolean;
+  /** The Box name, or the page title such as 'Best of 2026'. */
+  boxName: string;
+  /** The filter label such as 'Fake Camp Week'; null when nothing is filtered. */
+  filterLabel?: string | null;
+  /** Clips that match the filter, ignoring Best only. */
+  clipCount: number;
+  /** Best clips that match the filter. */
+  bestClipCount: number;
+  /** The page's Best only state. The checkbox starts at it and follows it. */
+  bestOnly?: boolean;
+  /** Hide the Best only row, for a page that is always Best only. */
+  hideBestOnly?: boolean;
   hasOriginals: boolean;
+}
+
+/** 'Sample Lake Trip Fake Camp Week': the folder name before the user types. */
+export function defaultFolderName(boxName: string, filterLabel?: string | null): string {
+  return [boxName, filterLabel].filter((part) => part && part.trim()).join(' ');
+}
+
+function clipWord(count: number): string {
+  return count === 1 ? '1 clip' : `${count} clips`;
 }
 
 function serverErrorText(data: unknown): string | null {
@@ -59,17 +78,23 @@ function errorMessage(err: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
+const ROW_PROPS = { minH: '44px', w: 'full', fontSize: '15px' } as const;
+
 export default function SendToResolvePanel({
   filter,
-  projectName,
-  showBestOnly,
-  defaultBestOnly = false,
+  boxName,
+  filterLabel = null,
+  clipCount,
+  bestClipCount,
+  bestOnly: pageBestOnly = false,
+  hideBestOnly = false,
   hasOriginals,
 }: SendToResolvePanelProps) {
-  const [name, setName] = useState(projectName);
+  // null until the user types; then the typed value is kept across filters.
+  const [typedFolder, setTypedFolder] = useState<string | null>(null);
   const [numberByDate, setNumberByDate] = useState(true);
   const [notesFile, setNotesFile] = useState(true);
-  const [bestOnly, setBestOnly] = useState(defaultBestOnly);
+  const [bestOnly, setBestOnly] = useState(pageBestOnly);
   const [useOriginalFiles, setUseOriginalFiles] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [result, setResult] = useState<ExportResponse | null>(null);
@@ -77,12 +102,18 @@ export default function SendToResolvePanel({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    setName(projectName);
-  }, [projectName]);
+    setBestOnly(pageBestOnly);
+  }, [pageBestOnly]);
+
+  const folder = typedFolder ?? defaultFolderName(boxName, filterLabel);
+  const count = bestOnly ? bestClipCount : clipCount;
+  const summary = [boxName, filterLabel, clipWord(count)]
+    .filter((part) => part && part.trim())
+    .join(' · ');
 
   const handleExport = async () => {
-    const trimmedName = name.trim();
-    if (!trimmedName) return;
+    const trimmedName = folder.trim();
+    if (!trimmedName || count === 0) return;
 
     setExporting(true);
     setError(null);
@@ -95,7 +126,7 @@ export default function SendToResolvePanel({
         use_original_files: hasOriginals && useOriginalFiles,
         number_by_date: numberByDate,
         notes_file: notesFile,
-        best_only: showBestOnly && bestOnly,
+        best_only: bestOnly,
       });
       setResult(response);
     } catch (err) {
@@ -112,67 +143,92 @@ export default function SendToResolvePanel({
   };
 
   return (
-    <Box borderWidth="1px" borderRadius="md" p={4}>
-      <Heading size="md" mb={4}>
-        Send to Resolve
-      </Heading>
-      <VStack align="stretch" spacing={4}>
+    <Box
+      bg="bg.surface"
+      borderWidth="1px"
+      borderColor="border.subtle"
+      borderRadius="14px"
+      p="26px"
+    >
+      <VStack align="stretch" spacing="20px">
+        <Box>
+          <Heading as="h2" fontSize="22px" fontWeight="700">
+            Send to Resolve
+          </Heading>
+          <Text mt={2} fontSize="15px" color="text.secondary">
+            Copies the clips into a new folder for DaVinci Resolve. Nothing is
+            moved or deleted.
+          </Text>
+        </Box>
+
+        <Text fontSize="15px" fontWeight="700">
+          {summary}
+        </Text>
+
         <FormControl isRequired>
-          <FormLabel>Project name</FormLabel>
+          <FormLabel fontSize="15px">Folder</FormLabel>
           <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Enter project name"
+            value={folder}
+            onChange={(event) => setTypedFolder(event.target.value)}
+            placeholder="Folder name"
           />
-          <FormHelperText>This will be used to create the export folder.</FormHelperText>
+          <FormHelperText color="text.secondary">
+            The date and time are added in front.
+          </FormHelperText>
         </FormControl>
 
-        <VStack align="stretch" spacing={2}>
+        <VStack align="stretch" spacing={0}>
           <Checkbox
+            {...ROW_PROPS}
             isChecked={numberByDate}
             onChange={(event) => setNumberByDate(event.target.checked)}
           >
-            Number files by date
+            Number the files in date order
           </Checkbox>
           <Checkbox
+            {...ROW_PROPS}
             isChecked={notesFile}
             onChange={(event) => setNotesFile(event.target.checked)}
           >
-            Write notes.txt
+            Add the notes as a text file
           </Checkbox>
-          {showBestOnly && (
+          {!hideBestOnly && (
             <Checkbox
+              {...ROW_PROPS}
               isChecked={bestOnly}
               onChange={(event) => setBestOnly(event.target.checked)}
             >
-              Best clips only
+              Only the clips marked best
             </Checkbox>
           )}
           {hasOriginals && (
             <Checkbox
+              {...ROW_PROPS}
               isChecked={useOriginalFiles}
               onChange={(event) => setUseOriginalFiles(event.target.checked)}
             >
-              Use original files
+              Use the original files
             </Checkbox>
           )}
         </VStack>
 
-        <Box>
-          <Button
-            colorScheme="blue"
-            leftIcon={<FaFileExport />}
-            isLoading={exporting}
-            loadingText="Sending"
-            isDisabled={!name.trim() || exporting}
-            onClick={() => void handleExport()}
-          >
-            Send to Resolve
-          </Button>
-        </Box>
+        <Button
+          variant="primary"
+          w="full"
+          h="56px"
+          minH="56px"
+          fontSize="17px"
+          leftIcon={<FaFileExport />}
+          isLoading={exporting}
+          loadingText="Copying"
+          isDisabled={!folder.trim() || count === 0 || exporting}
+          onClick={() => void handleExport()}
+        >
+          Copy {clipWord(count)}
+        </Button>
 
         {error && (
-          <Alert status="error">
+          <Alert status="error" borderRadius="10px">
             <AlertIcon />
             <AlertDescription>{error}</AlertDescription>
           </Alert>
@@ -180,14 +236,16 @@ export default function SendToResolvePanel({
 
         {result && (
           <Box>
-            <Text>Copied {result.video_count} clips to</Text>
+            <Text fontSize="15px">Copied {clipWord(result.video_count)} to</Text>
             <HStack mt={2} align="stretch">
               <Box
                 as="code"
                 flex="1"
                 p={2}
+                bg="bg.canvas"
                 borderWidth="1px"
-                borderRadius="md"
+                borderColor="border.subtle"
+                borderRadius="10px"
                 fontFamily="mono"
                 overflowX="auto"
                 whiteSpace="nowrap"

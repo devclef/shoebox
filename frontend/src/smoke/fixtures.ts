@@ -4,6 +4,7 @@
 // All data is made up.
 
 import type {
+  BestCountResponse,
   Clip,
   ClipState,
   DayDetail,
@@ -104,10 +105,90 @@ const olderDay = {
   review_state: 'not_started',
 } satisfies DaySummary;
 
+// ---- Home's next day with hidden short clips (issue #274) ----------------
+// The oldest new day, so Home shows it on the large card. It has more
+// visible clips than thumbnails, and short clips the card must not count.
+
+export const HOME_DAY = '2026-12-12';
+export const HOME_DAY_VISIBLE_CLIPS = 9;
+export const HOME_DAY_SHORT_CLIPS = 2;
+
+/** Clip n of HOME_DAY, filmed one minute apart from 10:00. */
+function homeClip(n: number, overrides: Partial<Clip> = {}): Clip {
+  const time = `10:${String(n).padStart(2, '0')}`;
+  const fileName = `HOME_${String(n).padStart(4, '0')}.MP4`;
+  return {
+    ...clip(1),
+    id: `00000000-0000-4000-8000-0000000d${String(n).padStart(4, '0')}`,
+    file_path: `/media/fake/${fileName}`,
+    file_name: fileName,
+    title: `Fake home clip ${n}`,
+    created_date: `${HOME_DAY}T${time}:00Z`,
+    file_size: 3_000_000 + n,
+    local_date: HOME_DAY,
+    time_of_day: time,
+    is_best: false,
+    boxes: [],
+    events: [],
+    ...overrides,
+  };
+}
+
+const homeVisible: Clip[] = Array.from({ length: HOME_DAY_VISIBLE_CLIPS }, (_, i) =>
+  homeClip(i + 1),
+);
+const homeShort: Clip[] = Array.from({ length: HOME_DAY_SHORT_CLIPS }, (_, i) =>
+  homeClip(HOME_DAY_VISIBLE_CLIPS + i + 1, { duration: 2, is_short: true }),
+);
+// clip_count keeps the short clips, as the backend's DAY_AGGREGATES_SQL does.
+// Nothing is reviewed yet, so the subtitle has no "done" part.
+export const homeDaySummary = {
+  ...daySummary,
+  date: HOME_DAY,
+  clip_count: HOME_DAY_VISIBLE_CLIPS + HOME_DAY_SHORT_CLIPS,
+  unreviewed_count: HOME_DAY_VISIBLE_CLIPS + HOME_DAY_SHORT_CLIPS,
+  reviewed_count: 0,
+  best_count: 0,
+  short_count: HOME_DAY_SHORT_CLIPS,
+  thrown_out_count: 0,
+  total_duration_ms: (HOME_DAY_VISIBLE_CLIPS * 12 + HOME_DAY_SHORT_CLIPS * 2) * 1000,
+  events: [],
+  has_note: false,
+  review_state: 'not_started',
+} satisfies DaySummary;
+
+export const homeDayDetail = {
+  day: homeDaySummary,
+  note: null,
+  clips: homeVisible,
+  short_clips: homeShort,
+  thrown_out: [],
+  summary: {
+    reviewed: 0,
+    boxed: [],
+    best: 0,
+    with_note: 0,
+    thrown_out: 0,
+    still_unreviewed: HOME_DAY_VISIBLE_CLIPS + HOME_DAY_SHORT_CLIPS,
+  },
+  next_day: WATCH_DAY,
+  previous_day: null,
+} satisfies DayDetail;
+
+/** The large card's subtitle for HOME_DAY: visible clips, then the hidden short clips. */
+export const HOME_DAY_SUBTITLE =
+  '9 clips · 2 short clips hidden · the first of 2 new days, oldest first';
+
+/** "+N" on the sixth thumbnail at 1440px: 9 visible clips, 6 thumbnails. */
+export const HOME_DAY_MORE = '+3';
+
+/** "+N" on the third thumbnail below the lg breakpoint: 9 visible clips, 3 shown. */
+export const HOME_DAY_MORE_NARROW = '+6';
+
 export const days = {
   today: TODAY,
   window_days: 14,
-  new: [daySummary],
+  new: [homeDaySummary, daySummary],
   older: { day_count: 1, clip_count: 1, days: [olderDay] },
   boxes: [{ ...boxRef, clip_count: 1 }],
   best_years: [BEST_YEAR],
@@ -152,6 +233,108 @@ export const strip = {
     },
   ],
 } satisfies { around: string; days: StripDay[] };
+
+// ---- A full camp day for the watch day panel (issue #248) ----------------
+// 62 clips on the last day of 'Fake Camp Week': enough to wrap the This day
+// grid onto more than one row at 1440px and at 820px.
+
+export const CAMP_DAY = '2026-12-20';
+export const CAMP_DAY_CLIP_COUNT = 62;
+/** Clips the day response lists as thrown out before this visit. */
+export const CAMP_THROWN_OUT_BEFORE = 4;
+
+/** Clip n of the camp day, filmed one minute apart from 08:00. */
+function campClip(n: number, overrides: Partial<Clip> = {}): Clip {
+  const minutes = 8 * 60 + n;
+  const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  const fileName = `CAMP_${String(n).padStart(4, '0')}.MP4`;
+  return {
+    ...clip(1),
+    id: `00000000-0000-4000-8000-0000000c${String(n).padStart(4, '0')}`,
+    file_path: `/media/fake/${fileName}`,
+    file_name: fileName,
+    title: `Fake camp clip ${n}`,
+    created_date: `${CAMP_DAY}T${time}:00Z`,
+    file_size: 2_000_000 + n,
+    local_date: CAMP_DAY,
+    time_of_day: time,
+    ...overrides,
+  };
+}
+
+const campQueueCount = CAMP_DAY_CLIP_COUNT - CAMP_THROWN_OUT_BEFORE;
+
+/** The watch queue: the first clips are reviewed, some best, two thrown out this visit. */
+const campQueue: Clip[] = Array.from({ length: campQueueCount }, (_, i) => {
+  const n = i + 1;
+  if (n > 12) return campClip(n);
+  return campClip(n, {
+    reviewed_at: STAMP,
+    is_best: n % 3 === 0,
+    discarded_at: n === 5 || n === 10 ? STAMP : null,
+  });
+});
+
+const campThrownOut: Clip[] = Array.from({ length: CAMP_THROWN_OUT_BEFORE }, (_, i) =>
+  campClip(campQueueCount + i + 1, { reviewed_at: STAMP, discarded_at: STAMP }),
+);
+
+const campBest = campQueue.filter((c) => c.is_best).length;
+const campReviewed = campQueue.filter((c) => c.reviewed_at).length + CAMP_THROWN_OUT_BEFORE;
+
+export const campDaySummary = {
+  ...daySummary,
+  date: CAMP_DAY,
+  clip_count: CAMP_DAY_CLIP_COUNT,
+  unreviewed_count: CAMP_DAY_CLIP_COUNT - campReviewed,
+  reviewed_count: campReviewed,
+  best_count: campBest,
+  short_count: 0,
+  thrown_out_count: CAMP_THROWN_OUT_BEFORE + 2,
+  total_duration_ms: CAMP_DAY_CLIP_COUNT * 12_000,
+  has_note: false,
+} satisfies DaySummary;
+
+export const campDayDetail = {
+  day: campDaySummary,
+  note: null,
+  clips: campQueue,
+  short_clips: [],
+  thrown_out: campThrownOut,
+  summary: {
+    reviewed: campReviewed,
+    boxed: [],
+    best: campBest,
+    with_note: 0,
+    thrown_out: CAMP_THROWN_OUT_BEFORE + 2,
+    still_unreviewed: CAMP_DAY_CLIP_COUNT - campReviewed,
+  },
+  next_day: null,
+  previous_day: WATCH_DAY,
+} satisfies DayDetail;
+
+/** 14 strip days from 2026-12-14, with the camp week on the 18th to the 20th. */
+export function campStripDays(): StripDay[] {
+  return Array.from({ length: 14 }, (_, i) => {
+    const date = `2026-12-${String(14 + i).padStart(2, '0')}`;
+    const clipCount =
+      date === CAMP_DAY ? CAMP_DAY_CLIP_COUNT : date === WATCH_DAY ? daySummary.clip_count : 0;
+    const best = date === CAMP_DAY ? campBest : date === WATCH_DAY ? daySummary.best_count : 0;
+    return {
+      date,
+      clip_count: clipCount,
+      unreviewed_count: date === CAMP_DAY ? campDaySummary.unreviewed_count : 0,
+      best_count: best,
+      events: date >= '2026-12-18' && date <= CAMP_DAY ? [eventRef] : [],
+      is_around: date === CAMP_DAY,
+    };
+  });
+}
+
+export const campStrip = { around: CAMP_DAY, days: campStripDays() } satisfies {
+  around: string;
+  days: StripDay[];
+};
 
 export const shoebox = {
   ...boxRef,
@@ -216,24 +399,31 @@ export const missingVideos = [
 
 export const bestYears = [BEST_YEAR] satisfies number[];
 
+/** GET /videos/best-count: the one Best clip is in BEST_YEAR. */
+function bestCount(search: URLSearchParams): BestCountResponse {
+  const year = Number(search.get('year'));
+  return { year, count: year === BEST_YEAR ? 1 : 0 };
+}
+
 export const event = {
   ...eventRef,
   first_day: '2026-12-18',
-  last_day: '2026-12-20',
-  clip_count: 4,
+  last_day: CAMP_DAY,
+  clip_count: daySummary.clip_count + campDaySummary.clip_count,
 } satisfies EventSpan;
 
 export const events = [event] satisfies EventSpan[];
 
+// The camp week's totals: the watch day and the camp day.
 export const eventSummary = {
   event,
   day_count: 3,
-  days_with_clips: 1,
-  clip_count: 4,
-  unreviewed_count: 2,
-  best_count: 1,
-  thrown_out_count: 1,
-  total_duration_ms: 38_000,
+  days_with_clips: 2,
+  clip_count: daySummary.clip_count + campDaySummary.clip_count,
+  unreviewed_count: daySummary.unreviewed_count + campDaySummary.unreviewed_count,
+  best_count: daySummary.best_count + campDaySummary.best_count,
+  thrown_out_count: daySummary.thrown_out_count + campDaySummary.thrown_out_count,
+  total_duration_ms: daySummary.total_duration_ms + campDaySummary.total_duration_ms,
   boxes: [{ ...boxRef, count: 1 }],
 } satisfies EventSummary;
 
@@ -331,8 +521,10 @@ type Handler = (search: URLSearchParams) => unknown;
 // Keyed by "METHOD /path", with the path after /api.
 const routes: Record<string, Handler> = {
   'GET /days': () => days,
-  'GET /days/strip': () => strip,
+  'GET /days/strip': (search) => (search.get('around') === CAMP_DAY ? campStrip : strip),
   [`GET /days/${WATCH_DAY}`]: () => dayDetail,
+  [`GET /days/${CAMP_DAY}`]: () => campDayDetail,
+  [`GET /days/${HOME_DAY}`]: () => homeDayDetail,
   'GET /shoeboxes': () => shoeboxes,
   'GET /shoeboxes/usage': () => shoeboxUsage,
   [`GET /shoeboxes/${BOX_ID}`]: () => shoebox,
@@ -340,6 +532,7 @@ const routes: Record<string, Handler> = {
   'GET /videos': listClips,
   'POST /videos/search': () => searchResults,
   'GET /videos/best-years': () => bestYears,
+  'GET /videos/best-count': bestCount,
   'GET /videos/missing': () => missingVideos,
   [`GET /videos/${VIDEO_ID}`]: () => video,
   'GET /events': () => events,
@@ -484,6 +677,19 @@ export const MIN_MAIN_WIDTH_PX = 1200;
 export const VIEWPORTS = {
   desktop: { width: 1440, height: 900 },
   tablet: { width: 820, height: 1180 },
+  phone: { width: 390, height: 844 },
+} as const;
+
+/**
+ * Home's content Stack as the browser computes it (issue #275): 20px at the
+ * sides below the theme's lg breakpoint, 48px at lg and wider, with the same
+ * 40px top and 44px gap between sections at every width.
+ */
+export const HOME_LAYOUT_PX = {
+  sidePhone: '20px',
+  sideWide: '48px',
+  top: '40px',
+  sectionGap: 44,
 } as const;
 
 /** A visible button as the browser measured it. */
@@ -547,6 +753,41 @@ export function undersizedButtons(
     .filter((b) => b.height < minHeight && !isAllowedSmall(b, allowlist))
     .map((b) => `${b.role} "${b.name}" is ${b.height}px high`);
 }
+
+/** Buttons with no aria-label and no text, so a screen reader cannot name them. */
+export function unnamedButtons(buttons: readonly MeasuredButton[]): string[] {
+  return buttons
+    .filter((b) => b.name.trim() === '')
+    .map((b) => `${b.role} with no accessible name (${b.height}px high)`);
+}
+
+// ---- The Boxes and Box pages (issue #251) ---------------------------------
+
+/** The Box page opened on the fixture event with Best only on. */
+export const BOX_FILTER_PATH = `/boxes/${BOX_ID}?event=${EVENT_ID}&best=1`;
+
+/** The group heading the filtered Box page shows for the fixture clip. */
+export const BOX_GROUP_HEADING = `${eventRef.name} · 18 to 20 December · 1 clip`;
+
+/** The Send to Resolve summary line on BOX_FILTER_PATH. */
+export const BOX_RESOLVE_SUMMARY = `${boxRef.name} · ${eventRef.name} · 1 clip`;
+
+// ---- Best of year and Send to Resolve (issue #252) ------------------------
+
+/** The Best of year page for the one year that has Best clips. */
+export const BEST_PATH = `/best/${BEST_YEAR}`;
+
+/** The Send to Resolve summary line on BEST_PATH. */
+export const BEST_RESOLVE_SUMMARY = `Best of ${BEST_YEAR} · 1 clip`;
+
+/** The count line under the Best of year heading. */
+export const BEST_COUNT_TEXT = '1 clip, from every box';
+
+/** The month heading for the Best clip, dated WATCH_DAY, in an en-US browser. */
+export const BEST_MONTH_HEADING = 'December';
+
+/** The Copy button for one clip, on both pages. */
+export const COPY_ONE_CLIP = 'Copy 1 clip';
 
 /**
  * The alpha of a computed CSS colour: 0 for `transparent`, the `/ a` or
@@ -668,4 +909,14 @@ export function fitsInViewport(rect: Rect, viewport: { width: number; height: nu
     rect.x + rect.width <= viewport.width &&
     rect.y + rect.height <= viewport.height
   );
+}
+
+// ---- The watch day panel (issue #248) ------------------------------------
+
+/** The Around this day heading's Event summary for the camp week fixtures. */
+export const CAMP_EVENT_SUMMARY_TEXT = 'Fake Camp Week: 2 days · 66 clips · 5 best so far';
+
+/** How many grid rows the thumbnails fill, from each tile's top edge in px. */
+export function gridRowCount(tops: readonly number[]): number {
+  return new Set(tops.map((top) => Math.round(top))).size;
 }

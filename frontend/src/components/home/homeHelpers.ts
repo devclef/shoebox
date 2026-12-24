@@ -2,6 +2,9 @@ import type { Clip, DaySummary, DaysResponse } from '../../api/client';
 
 export const MAX_THUMBNAILS = 6;
 
+/** Home side padding: space token 5 (20px) below lg, 12 (48px) at lg and wider. */
+export const HOME_SIDE_PADDING = { base: 5, lg: 12 } as const;
+
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** New days, oldest first. Does not change the input. */
@@ -31,12 +34,18 @@ export function watchLabel(day: DaySummary): 'Start watching' | 'Keep watching' 
 
 /**
  * Subtitle of the large card, e.g.
- * "26 clips · Fake Camp Week · the first of 4 new days, oldest first · 3 of 26 done".
+ * "23 clips · 3 short clips hidden · Fake Camp Week · the first of 4 new days, oldest first · 3 of 26 done".
+ * The clip count is the visible clips only (clip_count minus short_count), the
+ * same count the card's "+N" uses, so hidden short clips are never counted as
+ * clips to see. The "short clips hidden" part is left out when there are none.
  * The "first of" part counts only the new days still to watch, and is left out
- * when the large card is the only one.
+ * when the large card is the only one. The "done" part keeps clip_count,
+ * because reviewed_count counts every clip of the day, short ones too.
  */
 export function nextDaySubtitle(day: DaySummary, newDays: DaySummary[]): string {
-  const parts = [plural(day.clip_count, 'clip')];
+  const visible = Math.max(0, day.clip_count - day.short_count);
+  const parts = [plural(visible, 'clip')];
+  if (day.short_count > 0) parts.push(`${plural(day.short_count, 'short clip')} hidden`);
   const events = day.events.map((e) => e.name).join(', ');
   if (events) parts.push(events);
   const remaining = daysToWatch(newDays).length;
@@ -65,6 +74,8 @@ export function pickThumbnails(clips: Clip[], max = MAX_THUMBNAILS): Thumb[] {
 /**
  * The "+N" for a narrow screen that shows only `shown` thumbnails, or
  * undefined when every clip has one: 26 clips and 3 shown give 23.
+ * `clipCount` is the visible clip count (the day's clips without its short
+ * clips), so hidden short clips are never in the "+N".
  */
 export function hiddenCount(clipCount: number, shown: number): number | undefined {
   return clipCount > shown ? clipCount - shown : undefined;

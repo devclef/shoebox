@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOX_ID,
+  CAMP_DAY,
+  CAMP_DAY_CLIP_COUNT,
+  CAMP_EVENT_SUMMARY_TEXT,
+  CAMP_THROWN_OUT_BEFORE,
   EVENT_ID,
   MIN_WATCH_PLAYER_WIDTH_PX,
   SMALL_CONTROL_ALLOWLIST,
@@ -12,12 +16,18 @@ import {
   CARRY_BOX_NAMES,
   CARRY_DAY,
   carryClips,
+  campDayDetail,
+  campDaySummary,
+  campStrip,
   clips,
   colorAlpha,
   createCarryBackend,
   dayDetail,
   days,
+  event,
+  eventSummary,
   fitsInViewport,
+  gridRowCount,
   hexToRgb,
   isOpaqueColor,
   resolveFixture,
@@ -25,14 +35,45 @@ import {
   shoebox,
   shoeboxes,
   showsAppHeader,
+  strip,
   system,
   undersizedButtons,
+  unnamedButtons,
   video,
   wordmarkProblem,
+  BOX_FILTER_PATH,
+  BOX_GROUP_HEADING,
+  BOX_RESOLVE_SUMMARY,
+  BEST_COUNT_TEXT,
+  BEST_MONTH_HEADING,
+  BEST_PATH,
+  BEST_RESOLVE_SUMMARY,
+  BEST_YEAR,
+  HOME_DAY,
+  HOME_DAY_MORE,
+  HOME_DAY_MORE_NARROW,
+  HOME_DAY_SHORT_CLIPS,
+  HOME_DAY_SUBTITLE,
+  HOME_DAY_VISIBLE_CLIPS,
+  HOME_LAYOUT_PX,
+  homeDayDetail,
+  homeDaySummary,
   type WordmarkStyle,
 } from './fixtures';
-import type { Clip, ClipState, DayDetail } from '../api/client';
-import { palette } from '../theme';
+import {
+  HOME_SIDE_PADDING,
+  MAX_THUMBNAILS,
+  hiddenCount,
+  nextDaySubtitle,
+  pickNextDay,
+  pickThumbnails,
+  sortOldestFirst,
+} from '../components/home/homeHelpers';
+import theme, { palette } from '../theme';
+import { summaryText } from '../components/watch/AroundThisDay';
+import { dayClips } from '../components/watch/ThisDay';
+import type { Clip, ClipState, DayDetail, EventSpan } from '../api/client';
+import { filterClips, formatGroupHeading, groupClips, parseBoxFilter } from '../pages/boxHelpers';
 
 describe('resolveFixture', () => {
   it('answers the routes the pages open, with or without the /api prefix', () => {
@@ -59,6 +100,17 @@ describe('resolveFixture', () => {
       clips.boxed,
     ]);
     expect(resolveFixture('GET', '/api/videos', 'best=true&year=2026')).toEqual([clips.boxed]);
+  });
+
+  it('counts Best clips per year for GET /videos/best-count', () => {
+    expect(resolveFixture('GET', '/api/videos/best-count', `year=${BEST_YEAR}`)).toEqual({
+      year: BEST_YEAR,
+      count: 1,
+    });
+    expect(resolveFixture('GET', '/api/videos/best-count', 'year=1999')).toEqual({
+      year: 1999,
+      count: 0,
+    });
   });
 
   it('ends paged loads with an empty second page', () => {
@@ -129,6 +181,36 @@ describe('createCarryBackend', () => {
   });
 });
 
+describe("Home's next day with hidden short clips", () => {
+  it('is the large card day and answers its day route', () => {
+    expect(pickNextDay(sortOldestFirst(days.new))).toBe(homeDaySummary);
+    expect(resolveFixture('GET', `/api/days/${HOME_DAY}`)).toBe(homeDayDetail);
+    expect(homeDayDetail.day).toBe(homeDaySummary);
+  });
+
+  it('keeps the summary counts in step with the clip lists', () => {
+    expect(homeDayDetail.clips).toHaveLength(HOME_DAY_VISIBLE_CLIPS);
+    expect(homeDayDetail.short_clips).toHaveLength(HOME_DAY_SHORT_CLIPS);
+    expect(homeDayDetail.short_clips.every((c) => c.is_short)).toBe(true);
+    expect(homeDaySummary.short_count).toBe(homeDayDetail.short_clips.length);
+    expect(homeDaySummary.clip_count).toBe(
+      homeDayDetail.clips.length + homeDayDetail.short_clips.length,
+    );
+    const all = [...homeDayDetail.clips, ...homeDayDetail.short_clips];
+    expect(new Set(all.map((c) => c.id)).size).toBe(all.length);
+    expect(all.every((c) => c.local_date === HOME_DAY)).toBe(true);
+    // More visible clips than thumbnails, so the card shows a "+N".
+    expect(HOME_DAY_VISIBLE_CLIPS).toBeGreaterThan(MAX_THUMBNAILS);
+  });
+
+  it('matches the subtitle and "+N" texts the smoke case expects', () => {
+    expect(nextDaySubtitle(homeDaySummary, days.new)).toBe(HOME_DAY_SUBTITLE);
+    const thumbs = pickThumbnails(homeDayDetail.clips);
+    expect(`+${thumbs[thumbs.length - 1].more}`).toBe(HOME_DAY_MORE);
+    expect(`+${hiddenCount(homeDayDetail.clips.length, 3)}`).toBe(HOME_DAY_MORE_NARROW);
+  });
+});
+
 describe('undersizedButtons', () => {
   it('passes buttons at or above 44px and reports shorter ones by name', () => {
     expect(
@@ -186,6 +268,38 @@ describe('undersizedButtons', () => {
       ]),
     ).toEqual([]);
     expect(undersizedButtons([{ name: '', role: 'button', height: 19 }])).toHaveLength(1);
+  });
+});
+
+describe('unnamedButtons', () => {
+  it('reports buttons with an empty or blank name and passes named ones', () => {
+    expect(
+      unnamedButtons([
+        { name: 'Play the box', role: 'button', height: 44 },
+        { name: '', role: 'button', height: 44 },
+        { name: '   ', role: 'tab', height: 40 },
+      ]),
+    ).toEqual([
+      'button with no accessible name (44px high)',
+      'tab with no accessible name (40px high)',
+    ]);
+  });
+});
+
+describe('the filtered Box page fixtures', () => {
+  it('opens the fixture event with Best only on', () => {
+    const url = new URL(BOX_FILTER_PATH, 'http://localhost');
+    expect(url.pathname).toBe(`/boxes/${BOX_ID}`);
+    expect(parseBoxFilter(url.searchParams)).toEqual({ event: EVENT_ID, year: null, best: true });
+  });
+
+  it('expects the group heading the page builds from the fixture replies', () => {
+    const boxClips = resolveFixture('GET', '/api/videos', `box=${BOX_ID}&order=oldest`) as Clip[];
+    const spans = resolveFixture('GET', '/api/events') as EventSpan[];
+    const filter = parseBoxFilter(new URL(BOX_FILTER_PATH, 'http://localhost').searchParams);
+    const groups = groupClips(filterClips(boxClips, filter), spans);
+    expect(groups.map(formatGroupHeading)).toEqual([BOX_GROUP_HEADING]);
+    expect(groups[0].clips).toEqual([clips.boxed]);
   });
 });
 
@@ -304,6 +418,58 @@ describe('watch page fixtures (issue #247)', () => {
   });
 });
 
+describe('camp day fixtures (issue #248)', () => {
+  const all = dayClips(campDayDetail.clips, campDayDetail.thrown_out);
+
+  it('serves a 62-clip day inside Fake Camp Week', () => {
+    expect(resolveFixture('GET', `/api/days/${CAMP_DAY}`)).toBe(campDayDetail);
+    expect(all).toHaveLength(CAMP_DAY_CLIP_COUNT);
+    expect(CAMP_DAY_CLIP_COUNT).toBe(62);
+    expect(campDayDetail.day.events[0].name).toBe('Fake Camp Week');
+    expect(CAMP_DAY >= event.first_day && CAMP_DAY <= event.last_day).toBe(true);
+    expect(all.every((c) => c.local_date === CAMP_DAY)).toBe(true);
+  });
+
+  it('gives every clip a unique id, file name and valid time', () => {
+    expect(new Set(all.map((c) => c.id)).size).toBe(all.length);
+    expect(new Set(all.map((c) => c.file_name)).size).toBe(all.length);
+    for (const c of all) expect(c.time_of_day).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+  });
+
+  it('has best, thrown-out and thrown-out-before-visit clips', () => {
+    expect(campDayDetail.clips.filter((c) => c.is_best).length).toBeGreaterThan(0);
+    expect(campDayDetail.clips.filter((c) => c.discarded_at).length).toBeGreaterThan(0);
+    expect(campDayDetail.thrown_out).toHaveLength(CAMP_THROWN_OUT_BEFORE);
+    expect(campDayDetail.thrown_out.every((c) => c.discarded_at !== null)).toBe(true);
+    expect(campDaySummary.best_count).toBe(4);
+  });
+
+  it('answers the strip around the camp day with 14 days', () => {
+    expect(resolveFixture('GET', '/api/days/strip', `around=${CAMP_DAY}&days=14`)).toBe(campStrip);
+    expect(resolveFixture('GET', '/api/days/strip', `around=${WATCH_DAY}`)).toBe(strip);
+    expect(campStrip.days).toHaveLength(14);
+    expect(campStrip.days.filter((d) => d.is_around).map((d) => d.date)).toEqual([CAMP_DAY]);
+    const camp = campStrip.days.find((d) => d.date === CAMP_DAY);
+    expect(camp?.clip_count).toBe(CAMP_DAY_CLIP_COUNT);
+  });
+
+  it('sums the event summary over both days', () => {
+    expect(resolveFixture('GET', `/api/events/${EVENT_ID}/summary`)).toBe(eventSummary);
+    expect(eventSummary.days_with_clips).toBe(2);
+    expect(eventSummary.clip_count).toBe(66);
+    expect(eventSummary.best_count).toBe(5);
+    expect(summaryText(eventSummary)).toBe(CAMP_EVENT_SUMMARY_TEXT);
+  });
+});
+
+describe('gridRowCount', () => {
+  it('counts distinct rounded top edges', () => {
+    expect(gridRowCount([])).toBe(0);
+    expect(gridRowCount([10, 10.2, 9.8])).toBe(1);
+    expect(gridRowCount([10, 10, 60, 60, 110])).toBe(3);
+  });
+});
+
 describe('showsAppHeader', () => {
   it('hides the app header on /watch and /watch/*', () => {
     expect(showsAppHeader('/watch')).toBe(false);
@@ -335,5 +501,46 @@ describe('fitsInViewport', () => {
 
   it('uses an 850px player floor', () => {
     expect(MIN_WATCH_PLAYER_WIDTH_PX).toBe(850);
+  });
+});
+
+describe('Best of year and Send to Resolve fixtures (issue #252)', () => {
+  it('answers the Best of year list with the one Best clip, in December', () => {
+    const list = resolveFixture(
+      'GET',
+      '/api/videos',
+      `best=true&year=${BEST_YEAR}&limit=100&offset=0`,
+    ) as Clip[];
+    expect(list.map((c) => c.id)).toEqual([clips.boxed.id]);
+    expect(list[0].local_date.slice(0, 7)).toBe(`${BEST_YEAR}-12`);
+    expect(BEST_MONTH_HEADING).toBe('December');
+    expect(BEST_PATH).toBe(`/best/${BEST_YEAR}`);
+  });
+
+  it('builds the summary lines from the box, event and clip count', () => {
+    expect(BEST_RESOLVE_SUMMARY).toBe(`Best of ${BEST_YEAR} · 1 clip`);
+    expect(BEST_COUNT_TEXT).toBe('1 clip, from every box');
+    expect(BOX_RESOLVE_SUMMARY).toBe(`${shoebox.name} · ${event.name} · 1 clip`);
+  });
+});
+
+describe('Home layout constants (issue #275)', () => {
+  const px = (rem: string) => `${parseFloat(rem) * 16}px`;
+  const lg = parseFloat(theme.breakpoints.lg);
+
+  it('uses a phone viewport below lg and a desktop viewport at lg or wider', () => {
+    expect(VIEWPORTS.phone.width).toBe(390);
+    expect(VIEWPORTS.phone.width).toBeLessThan(lg);
+    expect(VIEWPORTS.desktop.width).toBeGreaterThanOrEqual(lg);
+  });
+
+  it('matches the side padding tokens Home uses', () => {
+    expect(px(theme.space[HOME_SIDE_PADDING.base])).toBe(HOME_LAYOUT_PX.sidePhone);
+    expect(px(theme.space[HOME_SIDE_PADDING.lg])).toBe(HOME_LAYOUT_PX.sideWide);
+  });
+
+  it('keeps the 40px top and the 44px gap between sections', () => {
+    expect(HOME_LAYOUT_PX.top).toBe('40px');
+    expect(HOME_LAYOUT_PX.sectionGap).toBe(44);
   });
 });

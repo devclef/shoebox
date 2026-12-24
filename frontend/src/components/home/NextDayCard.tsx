@@ -32,6 +32,8 @@ export default function NextDayCard({ day, newDays }: NextDayCardProps) {
       .then((detail) => {
         if (cancelled) return;
         setThumbs(pickThumbnails(detail.clips));
+        // Visible clips only: detail.short_clips is left out. The subtitle
+        // uses the same visible count, so the two numbers agree.
         setClipCount(detail.clips.length);
       })
       .catch(() => {

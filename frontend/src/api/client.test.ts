@@ -15,7 +15,7 @@ vi.mock('axios', () => ({
 }));
 
 import * as client from './client';
-import { eventSpanApi } from './client';
+import { eventSpanApi, videoApi } from './client';
 
 const input: EventInput = {
   name: 'Fake Camp Week',
@@ -62,6 +62,44 @@ describe('eventSpanApi', () => {
 
     await eventSpanApi.delete('event/1');
     expect(del).toHaveBeenCalledWith('/events/event%2F1');
+  });
+});
+
+describe('videoApi.bestCount', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('requests GET /videos/best-count with the year query parameter', async () => {
+    get.mockResolvedValue({ data: { year: 2024, count: 7 } });
+
+    await videoApi.bestCount(2024);
+
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith('/videos/best-count', { params: { year: 2024 } });
+  });
+
+  it('requests /videos/best-count?year=2026 and returns { year, count }', async () => {
+    get.mockResolvedValue({ data: { year: 2026, count: 1500 } });
+
+    await expect(videoApi.bestCount(2026)).resolves.toEqual({ year: 2026, count: 1500 });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith('/videos/best-count', { params: { year: 2026 } });
+  });
+
+  it('does not call the clip list endpoint', async () => {
+    get.mockResolvedValue({ data: { year: 2023, count: 0 } });
+
+    await videoApi.bestCount(2023);
+
+    const paths = get.mock.calls.map((call) => call[0]);
+    expect(paths).not.toContain('/videos');
+  });
+
+  it('returns the parsed { year, count } body, including counts above 1000', async () => {
+    get.mockResolvedValue({ data: { year: 2022, count: 1234 } });
+
+    await expect(videoApi.bestCount(2022)).resolves.toEqual({ year: 2022, count: 1234 });
   });
 });
 

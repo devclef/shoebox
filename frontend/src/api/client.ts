@@ -278,6 +278,11 @@ export interface ClipListParams {
   offset?: number;
 }
 
+export interface BestCountResponse {
+  year: number;
+  count: number;
+}
+
 export interface ClipState {
   box_ids: string[];
   is_best: boolean;
@@ -331,6 +336,12 @@ export const videoApi = {
   // GET /videos/best-years
   bestYears: async (): Promise<number[]> => {
     const response = await apiClient.get('/videos/best-years');
+    return response.data;
+  },
+
+  // GET /videos/best-count?year=<year>: Best clip count without listing clips
+  bestCount: async (year: number): Promise<BestCountResponse> => {
+    const response = await apiClient.get('/videos/best-count', { params: { year } });
     return response.data;
   },
 

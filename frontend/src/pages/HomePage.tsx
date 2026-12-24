@@ -8,7 +8,7 @@ import NewDayGrid from '../components/home/NewDayGrid';
 import NextDayCard from '../components/home/NextDayCard';
 import OlderPile from '../components/home/OlderPile';
 import ShortClipLine from '../components/home/ShortClipLine';
-import { pickNextDay, sortOldestFirst } from '../components/home/homeHelpers';
+import { HOME_SIDE_PADDING, pickNextDay, sortOldestFirst } from '../components/home/homeHelpers';
 import { localToday } from '../review/format';
 
 /** Runs `load` once; the value stays null while loading and after a failure. */
@@ -39,9 +39,7 @@ export default function HomePage() {
   const year = new Date().getFullYear();
 
   const [boxes, setBoxes] = useOptional<Shoebox[]>(() => shoeboxApi.getShoeboxes());
-  const [bestCount] = useOptional<number>(() =>
-    videoApi.list({ best: true, year, limit: 1000 }).then((clips) => clips.length),
-  );
+  const [bestCount] = useOptional<number>(() => videoApi.bestCount(year).then((r) => r.count));
   const [shortSeconds] = useOptional<number>(() =>
     settingsApi.get().then((s) => s.short_clip_seconds),
   );
@@ -86,10 +84,19 @@ export default function HomePage() {
   const nextDay = pickNextDay(newDays);
   const otherDays = newDays.filter((d) => d.date !== nextDay?.date);
 
-  // m={-4} cancels Layout's <main> p={4}, so the page has 40px on top and 48px at the sides.
+  // m={-4} cancels Layout's <main> p={4}, so the page has 40px on top
+  // and 20px at the sides below lg, 48px at lg and wider.
   return (
     <Box m={-4}>
-      <Stack w="100%" maxW="1100px" mx="auto" pt="40px" px="48px" spacing="44px">
+      <Stack
+        data-part="home-page"
+        w="100%"
+        maxW="1100px"
+        mx="auto"
+        pt="40px"
+        px={HOME_SIDE_PADDING}
+        spacing="44px"
+      >
         <Box as="section" aria-labelledby="home-title">
           <Heading id="home-title" as="h1" fontSize="34px" fontWeight={700} color="text.primary">
             {newDays.length > 0 ? 'New since last time' : "You're caught up."}

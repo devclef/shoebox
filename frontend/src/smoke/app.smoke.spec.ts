@@ -4,11 +4,27 @@ import path from 'node:path';
 
 import type { Clip } from '../api/client';
 import {
+  BEST_COUNT_TEXT,
+  BEST_MONTH_HEADING,
+  BEST_PATH,
+  BEST_RESOLVE_SUMMARY,
   BEST_YEAR,
+  BOX_FILTER_PATH,
+  BOX_GROUP_HEADING,
+  BOX_RESOLVE_SUMMARY,
+  COPY_ONE_CLIP,
   BOX_ID,
   CARRY_BOX_NAMES,
   CARRY_DAY,
+  CAMP_DAY,
+  CAMP_DAY_CLIP_COUNT,
+  CAMP_EVENT_SUMMARY_TEXT,
   HEADER_NAV,
+  HOME_DAY,
+  HOME_DAY_MORE,
+  HOME_DAY_MORE_NARROW,
+  HOME_DAY_SUBTITLE,
+  HOME_LAYOUT_PX,
   MIN_MAIN_WIDTH_PX,
   MIN_WATCH_PLAYER_WIDTH_PX,
   PALETTE_RGB,
@@ -20,23 +36,28 @@ import {
   clips,
   createCarryBackend,
   dayDetail,
+  event,
   fitsInViewport,
+  gridRowCount,
   isOpaqueColor,
   missingVideos,
   resolveFixture,
   screenshotName,
   settings,
   shoebox,
+  shoeboxes,
   showsAppHeader,
   system,
   tags,
   undersizedButtons,
+  unnamedButtons,
   video,
   wordmarkProblem,
   type CarryBackend,
   type MeasuredButton,
   type WordmarkStyle,
 } from './fixtures';
+import { MAX_THUMBNAILS } from '../components/home/homeHelpers';
 
 // Loads the built app in a real browser and fails on any console error or
 // uncaught page error, such as React error #527 (issue #224).
@@ -174,7 +195,8 @@ const pages: { path: string; text: string }[] = [
   { path: `/watch/${WATCH_DAY}`, text: dayDetail.clips[0].file_name },
   { path: '/boxes', text: shoebox.name },
   { path: `/boxes/${BOX_ID}`, text: shoebox.name },
-  { path: `/best/${BEST_YEAR}`, text: shown(clips.boxed) },
+  // The shared clip card shows no title, only the clip's box names below it.
+  { path: BEST_PATH, text: shoebox.name },
   { path: '/loose', text: shown(clips.loose) },
   { path: '/hidden', text: shown(clips.short) },
   { path: '/thrown-out', text: shown(clips.thrownOut) },
@@ -366,10 +388,10 @@ test('boxes picked on one clip stay selected on the next clip', async ({ page })
 
     // The This day strip marks the clip on screen with aria-current.
     const current = page.locator('button[aria-current="true"]');
-    await expect(current).toHaveAttribute('aria-label', first.file_name);
+    await expect(current).toHaveAttribute('aria-label', `${first.file_name}, still to watch`);
 
     await page.getByRole('button', { name: 'Next clip', exact: true }).click();
-    await expect(current).toHaveAttribute('aria-label', second.file_name);
+    await expect(current).toHaveAttribute('aria-label', `${second.file_name}, still to watch`);
 
     for (const name of CARRY_BOX_NAMES) {
       await expect(boxButton(name)).toHaveAttribute('aria-pressed', 'true');
@@ -386,6 +408,49 @@ test('boxes picked on one clip stay selected on the next clip', async ({ page })
     check();
   }
 });
+
+// ---- The watch day panel (issue #248) ------------------------------------
+// The Around this day strip and the This day grid for a 62-clip camp day.
+
+for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.tablet]) {
+  test(`the watch day panel fits and wraps at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    const check = await watchErrors(page);
+    await page.setViewportSize(viewport);
+
+    await page.goto(`/watch/${CAMP_DAY}`);
+    try {
+      const panel = page.locator('section[aria-label="This day"]');
+      await expect(panel.getByRole('heading', { name: 'Around this day' })).toBeVisible();
+      await expect(panel.getByText(CAMP_EVENT_SUMMARY_TEXT, { exact: true })).toBeVisible();
+      await expect(
+        panel.getByRole('heading', { name: `This day: ${CAMP_DAY_CLIP_COUNT} clips` }),
+      ).toBeVisible();
+      await page.waitForLoadState('networkidle');
+
+      await page.screenshot({
+        path: screenshotFile('/watch-day-panel', viewport.width),
+        fullPage: true,
+      });
+
+      const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(scrollWidth, 'page scroll width').toBeLessThanOrEqual(innerWidth);
+
+      const tiles = panel.locator('ul[aria-label="Clips this day"] > li');
+      await expect(tiles).toHaveCount(CAMP_DAY_CLIP_COUNT);
+      const tops = await tiles.evaluateAll((items) =>
+        items.map((item) => item.getBoundingClientRect().top),
+      );
+      expect(gridRowCount(tops), 'thumbnail grid rows').toBeGreaterThan(1);
+    } finally {
+      check();
+    }
+  });
+}
 
 // ---- The owner's palette (issue #245) ------------------------------------
 // The app is dark only, so an old saved 'light' colour mode must not change
@@ -410,9 +475,9 @@ async function expectOwnerPalette(page: Page, shotName: string) {
 
   await page.goto('/');
   try {
-    // Home's day row shows the fixture's event name once the data loaded.
+    // Home's large card shows the next day's subtitle once the data loaded.
     await expect(page.getByText('New since last time', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText(dayDetail.day.events[0].name).first()).toBeVisible();
+    await expect(page.getByText(HOME_DAY_SUBTITLE, { exact: true })).toBeVisible();
     await page.waitForLoadState('networkidle');
 
     // The header: Home, Boxes and Loose clips, then the gear menu.
@@ -452,8 +517,11 @@ async function expectOwnerPalette(page: Page, shotName: string) {
       'wordmark colour (action.bg)',
     ).toBe(PALETTE_RGB.actionBg);
 
-    // Home's primary action is the "Start watching" or "Keep watching" link on the large day card.
-    const primary = await colorsOf(page, `main a[href="/watch/${WATCH_DAY}"]`);
+    // Home's primary action is the solid watch link on the large next-day card.
+    const primary = await colorsOf(
+      page,
+      `main [data-part="next-day"] a[href="/watch/${HOME_DAY}"]`,
+    );
     expect(primary.background, 'primary button background (action.bg)').toBe(PALETTE_RGB.actionBg);
     expect(primary.color, 'primary button text (action.fg)').toBe(PALETTE_RGB.actionFg);
 
@@ -482,7 +550,135 @@ test('Home stays dark when local storage holds a saved light colour mode', async
   expect(saved, 'saved colour mode after load').toBe('dark');
 });
 
+// ---- The Boxes and Box pages (issue #251) ---------------------------------
+
+test('the Boxes page shows a card for every box at 1440x900', async ({ page }) => {
+  const check = await watchErrors(page);
+  const { width, height } = VIEWPORTS.desktop;
+  await page.setViewportSize({ width, height });
+
+  await page.goto('/boxes');
+  try {
+    const main = page.locator('main');
+    await expect(main.getByRole('heading', { level: 1, name: 'Boxes', exact: true })).toBeVisible();
+
+    const grid = main.locator('[data-part="boxes"]');
+    for (const box of shoeboxes) {
+      const card = grid.locator(`a[href="/boxes/${box.id}"]`);
+      await expect(card).toBeVisible();
+      await expect(card.locator('[data-part="name"]')).toHaveText(box.name);
+      await expect(grid.getByRole('button', { name: `More for ${box.name}` })).toBeVisible();
+    }
+    await expect(grid.getByRole('button', { name: '+ New box' })).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/boxes-cards', width), fullPage: true });
+    expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+  } finally {
+    check();
+  }
+});
+
+test('a filtered Box page shows its chip, group and clips, and plays the box', async ({
+  page,
+}) => {
+  const check = await watchErrors(page);
+  const { width, height } = VIEWPORTS.desktop;
+  await page.setViewportSize({ width, height });
+
+  await page.goto(BOX_FILTER_PATH);
+  try {
+    const main = page.locator('main');
+    await expect(main.getByRole('heading', { level: 1, name: shoebox.name })).toBeVisible();
+
+    const chips = main.getByRole('navigation', { name: 'Show' });
+    await expect(chips.getByRole('button', { name: event.name })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(chips.getByRole('button', { name: 'Everything' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await expect(main.getByRole('checkbox', { name: 'Best only' })).toBeChecked();
+
+    await expect(main.getByRole('heading', { level: 2, name: BOX_GROUP_HEADING })).toBeVisible();
+    const card = main.locator(`a[href="/videos/${clips.boxed.id}"]`);
+    await expect(card).toHaveCount(1);
+    const label = await card.getAttribute('aria-label');
+    expect(label?.startsWith(`${clips.boxed.file_name}, `), `clip card label ${label}`).toBe(true);
+    await expect(card.locator('[data-part="best-star"]')).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/box-filtered', width), fullPage: true });
+    expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+
+    await main.getByRole('button', { name: 'Play the box' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(shoebox.name, { exact: true })).toBeVisible();
+    await expect(dialog.getByText('1 of 1', { exact: true })).toBeVisible();
+    await expect(dialog.locator('video')).toHaveCount(1);
+    expect(unnamedButtons(await measureButtons(page)), 'dialog buttons with no name').toEqual([]);
+
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  } finally {
+    check();
+  }
+});
+
 // ---- Home sections (issue #246) -------------------------------------------
+
+/**
+ * Read Home's content Stack, the parent of the title section (issue #275):
+ * its computed padding, its CSS gap, and the measured space between the
+ * title section and the next one.
+ */
+async function homeLayout(page: Page) {
+  const title = page.locator('main section[aria-labelledby="home-title"]');
+  await expect(title).toBeVisible();
+  return title.evaluate((section) => {
+    const stack = section.parentElement as HTMLElement;
+    const style = getComputedStyle(stack);
+    const next = section.nextElementSibling as HTMLElement;
+    return {
+      paddingLeft: style.paddingLeft,
+      paddingRight: style.paddingRight,
+      paddingTop: style.paddingTop,
+      rowGap: style.rowGap,
+      sectionGap: Math.round(
+        next.getBoundingClientRect().top - section.getBoundingClientRect().bottom,
+      ),
+    };
+  });
+}
+
+function expectHomeLayout(layout: Awaited<ReturnType<typeof homeLayout>>, side: string) {
+  expect(layout.paddingLeft, 'Home padding-left').toBe(side);
+  expect(layout.paddingRight, 'Home padding-right').toBe(side);
+  expect(layout.paddingTop, 'Home padding-top').toBe(HOME_LAYOUT_PX.top);
+  expect(layout.rowGap, 'Home gap between sections').toBe(`${HOME_LAYOUT_PX.sectionGap}px`);
+  expect(layout.sectionGap, 'Home space below the title section').toBe(HOME_LAYOUT_PX.sectionGap);
+}
+
+test('home has 20px side padding at 390px wide', async ({ page }) => {
+  const check = await watchErrors(page);
+  const { width, height } = VIEWPORTS.phone;
+  await page.setViewportSize({ width, height });
+
+  await page.goto('/');
+  try {
+    await expect(page.locator('main [data-part="next-day"]')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your boxes' })).toBeVisible();
+    expectHomeLayout(await homeLayout(page), HOME_LAYOUT_PX.sidePhone);
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/home-sections', width), fullPage: true });
+  } finally {
+    check();
+  }
+});
 
 test('home shows its five sections at 1440x900', async ({ page }) => {
   const check = await watchErrors(page);
@@ -511,9 +707,142 @@ test('home shows its five sections at 1440x900', async ({ page }) => {
       }),
     ).toBeVisible();
 
+    // 1440px is above the theme's lg breakpoint, so the sides are 48px.
+    expectHomeLayout(await homeLayout(page), HOME_LAYOUT_PX.sideWide);
+
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: screenshotFile('/home-sections', width), fullPage: true });
   } finally {
     check();
   }
+});
+
+// ---- Home's next day with hidden short clips (issue #274) -----------------
+// The subtitle and the "+N" count only the visible clips, never the short ones.
+
+test('home counts only visible clips on the next-day card at 1440x900', async ({ page }) => {
+  const check = await watchErrors(page);
+  await page.setViewportSize(VIEWPORTS.desktop);
+
+  await page.goto('/');
+  try {
+    const card = page.locator('main [data-part="next-day"]');
+    await expect(card.getByText(HOME_DAY_SUBTITLE, { exact: true })).toBeVisible();
+    await expect(card.getByRole('link', { name: 'Start watching' })).toHaveAttribute(
+      'href',
+      `/watch/${HOME_DAY}`,
+    );
+
+    const thumbs = card.locator('[data-part="thumbnail"]');
+    await expect(thumbs).toHaveCount(MAX_THUMBNAILS);
+    await expect(thumbs.last().locator('[data-part="more"]')).toHaveText(HOME_DAY_MORE);
+    await expect(card.locator('[data-part="more"]')).toHaveCount(1);
+    await expect(card.locator('[data-part="more-narrow"]')).toBeHidden();
+
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: screenshotFile('/home-hidden-short', 1440), fullPage: true });
+  } finally {
+    check();
+  }
+});
+
+test('home counts only visible clips in the narrow "+N" at 820x1180', async ({ page }) => {
+  const check = await watchErrors(page);
+  await page.setViewportSize(VIEWPORTS.tablet);
+
+  await page.goto('/');
+  try {
+    const card = page.locator('main [data-part="next-day"]');
+    await expect(card.getByText(HOME_DAY_SUBTITLE, { exact: true })).toBeVisible();
+
+    const shownThumbs = card.locator('[data-part="thumbnail"]:visible');
+    await expect(shownThumbs).toHaveCount(3);
+    await expect(shownThumbs.last().locator('[data-part="more-narrow"]')).toHaveText(
+      HOME_DAY_MORE_NARROW,
+    );
+    await expect(card.locator('[data-part="more-narrow"]')).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
+  } finally {
+    check();
+  }
+});
+
+// ---- Best of year and Send to Resolve (issue #252) ------------------------
+
+test.describe('Best of year and the Send to Resolve panel', () => {
+  // The month headings come from Intl, so pin the browser's language.
+  test.use({ locale: 'en-US' });
+
+  test('Best of year groups its clips by month and sends them to Resolve', async ({ page }) => {
+    const check = await watchErrors(page);
+    const { width, height } = VIEWPORTS.desktop;
+    await page.setViewportSize({ width, height });
+
+    await page.goto(BEST_PATH);
+    try {
+      const main = page.locator('main');
+      await expect(main.getByText('Best of', { exact: true })).toBeVisible();
+      await expect(
+        main.getByRole('heading', { level: 1, name: String(BEST_YEAR), exact: true }),
+      ).toBeVisible();
+      await expect(main.getByText(BEST_COUNT_TEXT, { exact: true })).toBeVisible();
+      await expect(main.getByRole('button', { name: 'Play them all' })).toBeEnabled();
+
+      await expect(
+        main.getByRole('heading', { level: 2, name: BEST_MONTH_HEADING, exact: true }),
+      ).toBeVisible();
+      const card = main.locator(`a[href="/videos/${clips.boxed.id}"]`);
+      await expect(card).toHaveCount(1);
+      await expect(card.locator('[data-part="best-star"]')).toBeVisible();
+      await expect(main.getByText(shoebox.name, { exact: true })).toBeVisible();
+
+      const panel = main.locator('aside');
+      await expect(panel.getByRole('heading', { name: 'Send to Resolve' })).toBeVisible();
+      await expect(panel.getByText(BEST_RESOLVE_SUMMARY, { exact: true })).toBeVisible();
+      await expect(panel.getByRole('button', { name: COPY_ONE_CLIP, exact: true })).toBeEnabled();
+      await expect(panel.getByText('Only the clips marked best')).toHaveCount(0);
+
+      await expect(main.getByText('Events:')).toHaveCount(0);
+
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: screenshotFile('/best-of-year', width), fullPage: true });
+      expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+      expect(undersizedButtons(await measureButtons(page)), 'buttons under 44px').toEqual([]);
+    } finally {
+      check();
+    }
+  });
+
+  test('the Box page shows the restyled Send to Resolve panel', async ({ page }) => {
+    const check = await watchErrors(page);
+    const { width, height } = VIEWPORTS.desktop;
+    await page.setViewportSize({ width, height });
+
+    await page.goto(BOX_FILTER_PATH);
+    try {
+      const main = page.locator('main');
+      await expect(main.getByRole('heading', { level: 2, name: BOX_GROUP_HEADING })).toBeVisible();
+
+      const panel = main.locator('aside');
+      await expect(panel.getByRole('heading', { name: 'Send to Resolve' })).toBeVisible();
+      await expect(panel.getByText(BOX_RESOLVE_SUMMARY, { exact: true })).toBeVisible();
+      await expect(panel.getByRole('textbox')).toHaveValue(`${shoebox.name} ${event.name}`);
+      await expect(panel.getByText('The date and time are added in front.')).toBeVisible();
+      await expect(
+        panel.getByRole('checkbox', { name: 'Number the files in date order' }),
+      ).toBeChecked();
+      await expect(panel.getByRole('checkbox', { name: 'Add the notes as a text file' })).toBeChecked();
+      await expect(panel.getByRole('checkbox', { name: 'Only the clips marked best' })).toBeChecked();
+      await expect(panel.getByRole('button', { name: COPY_ONE_CLIP, exact: true })).toBeEnabled();
+
+      await expect(main.getByText('Events:')).toHaveCount(0);
+
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: screenshotFile('/box-resolve-panel', width), fullPage: true });
+      expect(unnamedButtons(await measureButtons(page)), 'buttons with no name').toEqual([]);
+    } finally {
+      check();
+    }
+  });
 });

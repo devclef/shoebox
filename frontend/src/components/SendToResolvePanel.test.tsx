@@ -10,6 +10,7 @@ vi.mock('../api/client', () => ({
 
 import { exportApi } from '../api/client';
 import SendToResolvePanel, {
+  defaultFolderName,
   type SendToResolvePanelProps,
 } from './SendToResolvePanel';
 
@@ -17,21 +18,33 @@ const mockedExportVideos = vi.mocked(exportApi.exportVideos);
 
 const defaultProps: SendToResolvePanelProps = {
   filter: { box: 'box-123' },
-  projectName: 'Sample Lake Trip',
-  showBestOnly: false,
+  boxName: 'Sample Lake Trip',
+  filterLabel: null,
+  clipCount: 11,
+  bestClipCount: 3,
+  bestOnly: false,
   hasOriginals: false,
 };
+
+function panel(props: SendToResolvePanelProps) {
+  return (
+    <ChakraProvider>
+      <SendToResolvePanel {...props} />
+    </ChakraProvider>
+  );
+}
 
 function renderPanel(overrides: Partial<SendToResolvePanelProps> = {}) {
   const user = userEvent.setup();
   const props = { ...defaultProps, ...overrides };
-  const view = render(
-    <ChakraProvider>
-      <SendToResolvePanel {...props} />
-    </ChakraProvider>,
-  );
+  const view = render(panel(props));
   return { user, ...view };
 }
+
+const folderInput = () =>
+  screen.getByRole('textbox', { name: /^Folder/ }) as HTMLInputElement;
+const copyButton = () =>
+  screen.getByRole('button', { name: /^Copy \d+ clips?$/ }) as HTMLButtonElement;
 
 const clipboardDescriptor = Object.getOwnPropertyDescriptor(
   window.navigator,
@@ -51,81 +64,171 @@ afterEach(() => {
   }
 });
 
+describe('defaultFolderName', () => {
+  it('joins the box name and the filter label', () => {
+    expect(defaultFolderName('Sample Lake Trip', 'Fake Camp Week')).toBe(
+      'Sample Lake Trip Fake Camp Week',
+    );
+    expect(defaultFolderName('Sample Lake Trip', null)).toBe('Sample Lake Trip');
+  });
+});
+
 describe('SendToResolvePanel', () => {
+  it('shows the heading, description and folder help text', () => {
+    renderPanel();
+
+    expect(screen.getByRole('heading', { name: 'Send to Resolve' })).toBeTruthy();
+    expect(screen.getByText(/Nothing is moved or deleted/)).toBeTruthy();
+    expect(screen.getByText('The date and time are added in front.')).toBeTruthy();
+  });
+
   it('shows the default controls and only the conditional checkboxes enabled by props', () => {
     const { rerender } = renderPanel();
 
-    const project = screen.getByRole('textbox', { name: /Project name/ });
-    expect(project).toHaveProperty('value', 'Sample Lake Trip');
+    expect(folderInput().value).toBe('Sample Lake Trip');
 
     const numberByDate = screen.getByRole('checkbox', {
-      name: 'Number files by date',
+      name: 'Number the files in date order',
     }) as HTMLInputElement;
     const notesFile = screen.getByRole('checkbox', {
-      name: 'Write notes.txt',
+      name: 'Add the notes as a text file',
+    }) as HTMLInputElement;
+    const bestOnly = screen.getByRole('checkbox', {
+      name: 'Only the clips marked best',
     }) as HTMLInputElement;
     expect(numberByDate.checked).toBe(true);
     expect(notesFile.checked).toBe(true);
-    expect(screen.queryByRole('checkbox', { name: 'Best clips only' })).toBeNull();
-    expect(screen.queryByRole('checkbox', { name: 'Use original files' })).toBeNull();
-
-    rerender(
-      <ChakraProvider>
-        <SendToResolvePanel {...defaultProps} showBestOnly hasOriginals />
-      </ChakraProvider>,
-    );
-
-    const bestOnly = screen.getByRole('checkbox', {
-      name: 'Best clips only',
-    }) as HTMLInputElement;
-    const useOriginals = screen.getByRole('checkbox', {
-      name: 'Use original files',
-    }) as HTMLInputElement;
     expect(bestOnly.checked).toBe(false);
+    expect(
+      screen.queryByRole('checkbox', { name: 'Use the original files' }),
+    ).toBeNull();
+
+    rerender(panel({ ...defaultProps, hideBestOnly: true, hasOriginals: true }));
+
+    expect(
+      screen.queryByRole('checkbox', { name: 'Only the clips marked best' }),
+    ).toBeNull();
+    const useOriginals = screen.getByRole('checkbox', {
+      name: 'Use the original files',
+    }) as HTMLInputElement;
     expect(useOriginals.checked).toBe(false);
   });
 
-  it('starts Best clips only checked when defaultBestOnly is true', () => {
-    renderPanel({ showBestOnly: true, defaultBestOnly: true });
+  it('builds the summary line and button count for each filter', () => {
+    const { rerender } = renderPanel();
+    expect(screen.getByText('Sample Lake Trip · 11 clips')).toBeTruthy();
+    expect(copyButton().textContent).toBe('Copy 11 clips');
 
-    const bestOnly = screen.getByRole('checkbox', {
-      name: 'Best clips only',
-    }) as HTMLInputElement;
-    expect(bestOnly.checked).toBe(true);
+    rerender(
+      panel({
+        ...defaultProps,
+        filter: { box: 'box-123', event: 'event-1' },
+        filterLabel: 'Fake Camp Week',
+        clipCount: 5,
+        bestClipCount: 2,
+      }),
+    );
+    expect(screen.getByText('Sample Lake Trip · Fake Camp Week · 5 clips')).toBeTruthy();
+    expect(copyButton().textContent).toBe('Copy 5 clips');
+    expect(folderInput().value).toBe('Sample Lake Trip Fake Camp Week');
+
+    rerender(
+      panel({
+        ...defaultProps,
+        filter: { box: 'box-123', year: 2026 },
+        filterLabel: 'All of 2026',
+        clipCount: 1,
+        bestClipCount: 1,
+      }),
+    );
+    expect(screen.getByText('Sample Lake Trip · All of 2026 · 1 clip')).toBeTruthy();
+    expect(copyButton().textContent).toBe('Copy 1 clip');
   });
 
-  it('edits the project name and disables export when it is blank', async () => {
+  it('follows the page Best only prop and counts only best clips', async () => {
+    const { rerender, user } = renderPanel({ filterLabel: 'Fake Camp Week' });
+    const bestOnly = () =>
+      screen.getByRole('checkbox', {
+        name: 'Only the clips marked best',
+      }) as HTMLInputElement;
+
+    rerender(panel({ ...defaultProps, filterLabel: 'Fake Camp Week', bestOnly: true }));
+    expect(bestOnly().checked).toBe(true);
+    expect(screen.getByText('Sample Lake Trip · Fake Camp Week · 3 clips')).toBeTruthy();
+    expect(copyButton().textContent).toBe('Copy 3 clips');
+
+    await user.click(bestOnly());
+    expect(bestOnly().checked).toBe(false);
+    expect(copyButton().textContent).toBe('Copy 11 clips');
+
+    rerender(panel({ ...defaultProps, filterLabel: 'Fake Camp Week', bestOnly: false }));
+    rerender(panel({ ...defaultProps, filterLabel: 'Fake Camp Week', bestOnly: true }));
+    expect(bestOnly().checked).toBe(true);
+  });
+
+  it('keeps a typed folder name when the filter changes', async () => {
+    const { rerender, user } = renderPanel();
+
+    await user.clear(folderInput());
+    await user.type(folderInput(), 'Test Birthday');
+    expect(folderInput().value).toBe('Test Birthday');
+
+    rerender(
+      panel({
+        ...defaultProps,
+        filter: { box: 'box-123', event: 'event-1' },
+        filterLabel: 'Fake Camp Week',
+      }),
+    );
+    expect(folderInput().value).toBe('Test Birthday');
+  });
+
+  it('disables the button when the folder name is blank', async () => {
     const { user } = renderPanel();
-    const project = screen.getByRole('textbox', { name: /Project name/ });
-    const send = screen.getByRole('button', { name: 'Send to Resolve' });
 
-    await user.clear(project);
-    await user.type(project, 'Test Birthday');
-    expect(project).toHaveProperty('value', 'Test Birthday');
-    expect(send).toHaveProperty('disabled', false);
+    await user.clear(folderInput());
+    await user.type(folderInput(), 'Test Birthday');
+    expect(copyButton().disabled).toBe(false);
 
-    await user.clear(project);
-    await user.type(project, '   ');
-    expect(send).toHaveProperty('disabled', true);
+    await user.clear(folderInput());
+    expect(copyButton().disabled).toBe(true);
+    await user.type(folderInput(), '   ');
+    expect(copyButton().disabled).toBe(true);
     expect(mockedExportVideos).not.toHaveBeenCalled();
   });
 
-  it('posts the exact filter and selected options with a trimmed project name', async () => {
+  it('disables the button at 0 clips', async () => {
+    const { user } = renderPanel({ clipCount: 0, bestClipCount: 0 });
+
+    expect(copyButton().textContent).toBe('Copy 0 clips');
+    expect(copyButton().disabled).toBe(true);
+    await user.click(copyButton());
+    expect(mockedExportVideos).not.toHaveBeenCalled();
+  });
+
+  it('disables the button when Best only leaves 0 clips', () => {
+    renderPanel({ bestOnly: true, bestClipCount: 0 });
+
+    expect(copyButton().disabled).toBe(true);
+  });
+
+  it('posts the exact filter and selected options with a trimmed folder name', async () => {
     mockedExportVideos.mockResolvedValueOnce({
       export_path: '/exports/Test Birthday',
       video_count: 4,
     });
-    const { user } = renderPanel({ showBestOnly: true, hasOriginals: true });
+    const { user } = renderPanel({ hasOriginals: true });
 
-    const project = screen.getByRole('textbox', { name: /Project name/ });
-    await user.clear(project);
-    await user.type(project, '  Test Birthday  ');
+    await user.clear(folderInput());
+    await user.type(folderInput(), '  Test Birthday  ');
     await user.click(
-      screen.getByRole('checkbox', { name: 'Number files by date' }),
+      screen.getByRole('checkbox', { name: 'Number the files in date order' }),
     );
-    await user.click(screen.getByRole('checkbox', { name: 'Best clips only' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Use original files' }));
-    await user.click(screen.getByRole('button', { name: 'Send to Resolve' }));
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Only the clips marked best' }),
+    );
+    await user.click(screen.getByRole('checkbox', { name: 'Use the original files' }));
+    await user.click(copyButton());
 
     await waitFor(() => expect(mockedExportVideos).toHaveBeenCalledTimes(1));
     expect(mockedExportVideos).toHaveBeenCalledWith({
@@ -138,14 +241,39 @@ describe('SendToResolvePanel', () => {
     });
   });
 
-  it('shows the exported clip count and folder path', async () => {
+  it('sends best_only and the filter the page shows', async () => {
+    mockedExportVideos.mockResolvedValueOnce({
+      export_path: '/exports/Sample Lake Trip Fake Camp Week',
+      video_count: 3,
+    });
+    const { user } = renderPanel({
+      filter: { box: 'box-123', event: 'event-1' },
+      filterLabel: 'Fake Camp Week',
+      bestOnly: true,
+      hideBestOnly: true,
+    });
+
+    await user.click(copyButton());
+
+    await waitFor(() => expect(mockedExportVideos).toHaveBeenCalledTimes(1));
+    expect(mockedExportVideos).toHaveBeenCalledWith({
+      filter: { box: 'box-123', event: 'event-1' },
+      project_name: 'Sample Lake Trip Fake Camp Week',
+      use_original_files: false,
+      number_by_date: true,
+      notes_file: true,
+      best_only: true,
+    });
+  });
+
+  it('shows the copied clip count and folder path', async () => {
     mockedExportVideos.mockResolvedValueOnce({
       export_path: '/exports/Sample Lake Trip',
       video_count: 9,
     });
     const { user } = renderPanel();
 
-    await user.click(screen.getByRole('button', { name: 'Send to Resolve' }));
+    await user.click(copyButton());
 
     expect(await screen.findByText('Copied 9 clips to')).toBeTruthy();
     expect(screen.getByText('/exports/Sample Lake Trip')).toBeTruthy();
@@ -156,7 +284,7 @@ describe('SendToResolvePanel', () => {
 
   it('copies the export path to the clipboard', async () => {
     mockedExportVideos.mockResolvedValueOnce({
-      export_path: '/exports/Clipboard Box',
+      export_path: '/exports/CLIP_0001.MP4 Box',
       video_count: 2,
     });
     const { user } = renderPanel();
@@ -166,37 +294,36 @@ describe('SendToResolvePanel', () => {
       value: { writeText },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Send to Resolve' }));
-    await screen.findByText('/exports/Clipboard Box');
+    await user.click(copyButton());
+    await screen.findByText('/exports/CLIP_0001.MP4 Box');
     await user.click(screen.getByRole('button', { name: 'Copy export path' }));
 
     await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith('/exports/Clipboard Box'),
+      expect(writeText).toHaveBeenCalledWith('/exports/CLIP_0001.MP4 Box'),
     );
   });
 
   it('toggles checkboxes and starts the export from the keyboard', async () => {
     mockedExportVideos.mockResolvedValueOnce({
-      export_path: '/exports/Keyboard Box',
+      export_path: '/exports/Test Birthday',
       video_count: 1,
     });
-    const { user } = renderPanel({ projectName: 'Keyboard Box' });
+    const { user } = renderPanel({ boxName: 'Test Birthday' });
 
     const numberByDate = screen.getByRole('checkbox', {
-      name: 'Number files by date',
+      name: 'Number the files in date order',
     }) as HTMLInputElement;
     numberByDate.focus();
     await user.keyboard('[Space]');
     expect(numberByDate.checked).toBe(false);
 
-    const send = screen.getByRole('button', { name: 'Send to Resolve' });
-    send.focus();
+    copyButton().focus();
     await user.keyboard('{Enter}');
 
     await waitFor(() => expect(mockedExportVideos).toHaveBeenCalledTimes(1));
     expect(mockedExportVideos).toHaveBeenCalledWith({
       filter: { box: 'box-123' },
-      project_name: 'Keyboard Box',
+      project_name: 'Test Birthday',
       use_original_files: false,
       number_by_date: false,
       notes_file: true,
@@ -210,7 +337,7 @@ describe('SendToResolvePanel', () => {
     });
     const { user } = renderPanel();
 
-    await user.click(screen.getByRole('button', { name: 'Send to Resolve' }));
+    await user.click(copyButton());
 
     expect(
       await screen.findByText('Export folder is not writable'),
