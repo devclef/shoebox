@@ -22,8 +22,14 @@ import {
   clips,
   colorAlpha,
   createCarryBackend,
+  createEndOfDayBackend,
   dayDetail,
   days,
+  END_COUNTS_TEXT,
+  END_DAY,
+  END_EVENT_SIZE,
+  END_NEXT_DAY,
+  endClips,
   event,
   eventSummary,
   fitsInViewport,
@@ -72,7 +78,16 @@ import {
 import theme, { palette } from '../theme';
 import { summaryText } from '../components/watch/AroundThisDay';
 import { dayClips } from '../components/watch/ThisDay';
-import type { Clip, ClipState, DayDetail, EventSpan } from '../api/client';
+import type {
+  Clip,
+  ClipState,
+  DayDetail,
+  DaysResponse,
+  EventSpan,
+  EventSummary,
+  StripDay,
+} from '../api/client';
+import { countsLine, nextNewDay, stillEvents, topBox } from '../review/endOfDay';
 import { filterClips, formatGroupHeading, groupClips, parseBoxFilter } from '../pages/boxHelpers';
 
 describe('resolveFixture', () => {
@@ -196,6 +211,92 @@ describe('createCarryBackend', () => {
     expect(carryClips[0].boxes).toEqual([]);
     expect(one.resolve('GET', '/api/shoeboxes')).toBe(shoeboxes);
     expect(one.resolve('PUT', `/api/shoeboxes/${BOX_ID}/videos/not-a-clip`)).toBeUndefined();
+  });
+});
+
+describe('createEndOfDayBackend (issue #250)', () => {
+  const detailOf = (backend: ReturnType<typeof createEndOfDayBackend>) =>
+    backend.resolve('GET', `/api/days/${END_DAY}`) as DayDetail;
+  const stripOf = (backend: ReturnType<typeof createEndOfDayBackend>) =>
+    (backend.resolve('GET', '/api/days/strip', `around=${END_DAY}&days=60`) as { days: StripDay[] })
+      .days;
+  const setEvents = (backend: ReturnType<typeof createEndOfDayBackend>, ids: string[]) =>
+    backend.resolve('PUT', `/api/days/${END_DAY}/events`, '', { event_ids: ids }) as EventSpan[];
+
+  it('serves a day in no Event with one clip still to watch', () => {
+    const detail = detailOf(createEndOfDayBackend());
+    expect(detail.day.date).toBe(END_DAY);
+    expect(detail.day.events).toEqual([]);
+    expect(detail.clips).toHaveLength(3);
+    expect(detail.short_clips).toEqual([]);
+    expect(detail.thrown_out).toHaveLength(1);
+    expect(detail.summary.still_unreviewed).toBe(1);
+  });
+
+  it('keeps its counts in step with the clips after the last one is saved', () => {
+    const backend = createEndOfDayBackend();
+    backend.resolve('PUT', `/api/videos/${endClips[2].id}/state`, '', {
+      box_ids: [BOX_ID],
+      is_best: false,
+      note: null,
+      discarded: false,
+      reviewed_at: '2026-12-22T12:00:00Z',
+    } satisfies ClipState);
+
+    const { day, summary, clips: kept, thrown_out } = detailOf(backend);
+    expect(countsLine(summary)).toBe(END_COUNTS_TEXT);
+    expect(summary.still_unreviewed).toBe(0);
+    expect(summary.reviewed).toBe(kept.length);
+    expect(summary.thrown_out).toBe(thrown_out.length);
+    expect(summary.boxed.map((b) => b.count)).toEqual([3, 1]);
+    expect(topBox(summary.boxed)?.id).toBe(BOX_ID);
+    expect(day.clip_count).toBe(kept.length);
+    expect(day.best_count).toBe(kept.filter((c) => c.is_best).length);
+    expect(day.review_state).toBe('done');
+  });
+
+  it('offers the next new day without changing the shared days', () => {
+    const backend = createEndOfDayBackend();
+    const list = backend.resolve('GET', '/api/days', `today=${END_NEXT_DAY}`) as DaysResponse;
+    expect(nextNewDay(list.new, END_DAY)).toBe(END_NEXT_DAY);
+    expect(days.new.map((d) => d.date)).toEqual([HOME_DAY, WATCH_DAY]);
+  });
+
+  it('adds the day to the earlier Event, and takes it off again', () => {
+    const backend = createEndOfDayBackend();
+    const summaryOf = () =>
+      backend.resolve('GET', `/api/events/${EVENT_ID}/summary`) as EventSummary;
+    expect(stillEvents(stripOf(backend), END_DAY, [])).toEqual({
+      date: CAMP_DAY,
+      events: [{ id: EVENT_ID, name: 'Fake Camp Week' }],
+    });
+    expect(summaryOf()).toBe(eventSummary);
+
+    const saved = setEvents(backend, [EVENT_ID]);
+    expect(saved).toEqual([
+      { id: EVENT_ID, name: event.name, first_day: event.first_day, last_day: END_DAY },
+    ]);
+    const { day, clips: kept } = detailOf(backend);
+    expect(day.events.map((e) => e.id)).toEqual([EVENT_ID]);
+    expect(kept.every((c) => c.events[0].id === EVENT_ID)).toBe(true);
+    expect(stripOf(backend).find((d) => d.is_around)?.events).toEqual(day.events);
+    const span = Date.parse(END_DAY) - Date.parse(event.first_day);
+    expect(END_EVENT_SIZE.days).toBe(span / 86_400_000 + 1);
+    expect(summaryOf().day_count).toBe(END_EVENT_SIZE.days);
+    expect(summaryOf().clip_count).toBe(END_EVENT_SIZE.clips);
+
+    expect(setEvents(backend, [])).toEqual([]);
+    expect(detailOf(backend).day.events).toEqual([]);
+  });
+
+  it('starts fresh per backend and falls back to the shared fixtures', () => {
+    const one = createEndOfDayBackend();
+    setEvents(one, [EVENT_ID]);
+    one.resolve('POST', `/api/videos/${endClips[2].id}/reviewed`);
+    expect(detailOf(createEndOfDayBackend()).day.events).toEqual([]);
+    expect(endClips[2].reviewed_at).toBeNull();
+    expect(one.resolve('GET', '/api/shoeboxes')).toBe(shoeboxes);
+    expect(one.resolve('GET', '/api/nope')).toBeUndefined();
   });
 });
 
