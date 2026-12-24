@@ -37,6 +37,20 @@ export function slotsOnClipChange(
   return fromIndex === toIndex ? previous : nextSlots(previous, used);
 }
 
+const VISIBLE_SLOTS = 9;
+
+/**
+ * Slot order for the clip just landed on. Every box the clip shows as
+ * selected (its own and the carried ones) must have a visible numbered
+ * slot. The order stays as it is when they all fit in the first nine;
+ * otherwise the shown boxes move to the front.
+ */
+export function slotsForLanding(currentOrder: string[], shownIds: string[]): string[] {
+  const visible = currentOrder.slice(0, VISIBLE_SLOTS);
+  if (shownIds.every((id) => visible.includes(id))) return currentOrder;
+  return nextSlots(currentOrder, shownIds);
+}
+
 export interface DecisionHooks<T> {
   onSuccess: (result: T, undo: UndoEntry) => void;
   onFailure: () => void;
@@ -107,6 +121,115 @@ export function snapshotOf(
     note: noteFor(clip, notes),
     discarded: clip.discarded_at !== null,
     reviewed_at: clip.reviewed_at,
+  };
+}
+
+/** Box ids carried from the last kept clip to the next clip. */
+export type BoxCarry = string[];
+
+export const NO_CARRY: BoxCarry = [];
+
+type CarryClip = Pick<Clip, 'boxes' | 'reviewed_at'>;
+
+/**
+ * The boxes to show as selected on `clip`. A clip not yet reviewed gets its
+ * own boxes (such as the source's default box) plus the carried ones; a
+ * reviewed clip shows only its saved boxes. Carrying never removes a box.
+ */
+export function carriedBoxes(clip: CarryClip, carry: BoxCarry): string[] {
+  const own = clip.boxes.map((b) => b.id);
+  if (clip.reviewed_at) return own;
+  const out = [...own];
+  for (const id of carry) if (!out.includes(id)) out.push(id);
+  return out;
+}
+
+/**
+ * The boxes to show on a clip after landing: its saved boxes plus the
+ * carried ones picked at landing (`preselected`). The clip's reviewed_at is
+ * not read here, so Best (which the server marks reviewed), a Note or a box
+ * toggle keeps the carried boxes shown until Next saves them.
+ */
+export function withPreselected(
+  clip: Pick<Clip, 'boxes'>,
+  preselected: string[],
+): string[] {
+  const own = clip.boxes.map((b) => b.id);
+  return [...own, ...preselected.filter((id) => !own.includes(id))];
+}
+
+/** Carried boxes picked at landing that the clip has not saved yet. */
+export function unsavedPreselected(
+  clip: Pick<Clip, 'boxes'>,
+  preselected: string[],
+): string[] {
+  const own = clip.boxes.map((b) => b.id);
+  return preselected.filter((id) => !own.includes(id));
+}
+
+export type CarryEvent =
+  | { type: 'next'; boxIds: string[] }
+  | { type: 'throwOut' }
+  | { type: 'back' }
+  | { type: 'jump' }
+  | { type: 'newDay' };
+
+/**
+ * What to carry after a move. Next after a kept clip carries its selected
+ * boxes; Throw out keeps the earlier carry; back, jump and a new day clear it.
+ */
+export function nextCarry(prev: BoxCarry, event: CarryEvent): BoxCarry {
+  switch (event.type) {
+    case 'next':
+      return [...event.boxIds];
+    case 'throwOut':
+      return prev;
+    case 'back':
+    case 'jump':
+    case 'newDay':
+      return NO_CARRY;
+    default: {
+      const never: never = event;
+      return never;
+    }
+  }
+}
+
+/** Turn one box on or off in the shown selection. */
+export function toggleSelected(selected: string[], boxId: string): string[] {
+  return selected.includes(boxId)
+    ? selected.filter((id) => id !== boxId)
+    : [...selected, boxId];
+}
+
+export interface NextSave {
+  videoId: string;
+  state: ClipState;
+  undo: UndoEntry;
+}
+
+/**
+ * The one request Next sends: the shown boxes, Best and Note, marked
+ * reviewed now (or at its earlier review time, such as one set by Best).
+ * `undo` holds the clip as saved, so one Undo restores it.
+ */
+export function nextSavePayload(
+  clip: Clip,
+  index: number,
+  boxIds: string[],
+  notes: Record<string, string>,
+  now: Date,
+): NextSave {
+  return {
+    videoId: clip.id,
+    state: {
+      box_ids: [...boxIds],
+      is_best: clip.is_best,
+      note: noteFor(clip, notes),
+      discarded: false,
+      reviewed_at: clip.reviewed_at ?? now.toISOString(),
+    },
+    undo: { videoId: clip.id, index, state: snapshotOf(clip, notes) },
   };
 }
 

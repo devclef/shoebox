@@ -3,7 +3,14 @@ import type { Clip, ClipState } from '../api/client';
 import { keyToAction } from './keymap';
 import {
   canRun,
+  carriedBoxes,
   clipLabel,
+  NO_CARRY,
+  nextCarry,
+  nextSavePayload,
+  toggleSelected,
+  unsavedPreselected,
+  withPreselected,
   createSerialQueue,
   dayListParams,
   durationLabel,
@@ -13,6 +20,7 @@ import {
   seedNotes,
   snapshotOf,
   runDecision,
+  slotsForLanding,
   slotsOnClipChange,
   undoRequest,
   type UndoEntry,
@@ -191,5 +199,173 @@ describe('QA blocker regressions', () => {
     expect(notes[c.id]).toBe('server note');
     expect(puts).toHaveLength(2);
     expect(puts[1].state.note).toBe('server note');
+  });
+});
+
+describe('Box carry-over (#249)', () => {
+  const lake = { id: 'box-lake', name: 'Sample Lake Trip' };
+  const home = { id: 'box-home', name: 'Sample Home Clips' };
+  const dog = { id: 'box-dog', name: 'Sample Dog' };
+  const fakeClip = (over: Partial<Clip> = {}): Clip =>
+    ({
+      id: 'clip-0001',
+      filename: 'CLIP_0001.MP4',
+      description: '',
+      boxes: [],
+      is_best: false,
+      discarded_at: null,
+      reviewed_at: null,
+      ...over,
+    }) as Clip;
+
+  it('a not reviewed clip gets its default box plus the carried boxes', () => {
+    const clip = fakeClip({ boxes: [home] });
+    expect(carriedBoxes(clip, [lake.id])).toEqual([home.id, lake.id]);
+    expect(carriedBoxes(clip, [home.id, lake.id])).toEqual([home.id, lake.id]);
+  });
+
+  it('carrying never removes a box the clip already has', () => {
+    const clip = fakeClip({ boxes: [home, dog] });
+    expect(carriedBoxes(clip, NO_CARRY)).toEqual([home.id, dog.id]);
+    expect(carriedBoxes(clip, [lake.id])).toEqual([home.id, dog.id, lake.id]);
+  });
+
+  it('a reviewed clip shows only its saved boxes', () => {
+    const clip = fakeClip({ boxes: [dog], reviewed_at: '2026-06-01T10:00:00Z' });
+    expect(carriedBoxes(clip, [lake.id])).toEqual([dog.id]);
+  });
+
+  it('a preselected box can be toggled off, and the next clip does not get it', () => {
+    const clip = fakeClip();
+    const shown = carriedBoxes(clip, [lake.id, dog.id]);
+    const after = toggleSelected(shown, lake.id);
+    expect(after).toEqual([dog.id]);
+    expect(toggleSelected(after, lake.id)).toEqual([dog.id, lake.id]);
+    expect(nextCarry([lake.id, dog.id], { type: 'next', boxIds: after })).toEqual([dog.id]);
+  });
+
+  it('Best, Note and a box toggle keep the preselection', () => {
+    const carry = [lake.id];
+    const clip = fakeClip({ boxes: [home] });
+    // Picked once, on landing.
+    const pre = carriedBoxes(clip, carry).filter((id) => id !== home.id);
+    const shown = withPreselected(clip, pre);
+    expect(shown).toEqual([home.id, lake.id]);
+    // The clip as the server returns it after setBest: reviewed_at is filled in.
+    const bested = fakeClip({
+      boxes: [home],
+      is_best: true,
+      description: 'a note',
+      reviewed_at: '2026-06-01T10:00:00Z',
+    });
+    expect(withPreselected(bested, pre)).toEqual(shown);
+    expect(unsavedPreselected(bested, pre)).toEqual([lake.id]);
+    // A box toggle saves dog to the clip; lake is still shown, not saved.
+    const toggled = fakeClip({ ...bested, boxes: [home, dog] });
+    expect(withPreselected(toggled, pre)).toEqual([home.id, dog.id, lake.id]);
+    expect(unsavedPreselected(toggled, pre)).toEqual([lake.id]);
+    expect(carry).toEqual([lake.id]);
+  });
+
+  it('a clip that Best marked reviewed still shows its carried boxes', () => {
+    const pre = [lake.id];
+    const reviewed = fakeClip({ boxes: [], is_best: true, reviewed_at: '2026-06-01T10:00:00Z' });
+    expect(withPreselected(reviewed, pre)).toEqual([lake.id]);
+    expect(unsavedPreselected(reviewed, pre)).toEqual([lake.id]);
+    // Turning the carried box off leaves nothing unsaved.
+    const off = toggleSelected(pre, lake.id);
+    expect(withPreselected(reviewed, off)).toEqual([]);
+    expect(unsavedPreselected(reviewed, off)).toEqual([]);
+    // Once saved, the box is the clip's own and nothing is left unsaved.
+    const saved = fakeClip({ ...reviewed, boxes: [lake] });
+    expect(withPreselected(saved, pre)).toEqual([lake.id]);
+    expect(unsavedPreselected(saved, pre)).toEqual([]);
+  });
+
+  it('Next keeps the review time Best already set', () => {
+    const clip = fakeClip({ boxes: [], is_best: true, reviewed_at: '2026-06-01T10:00:00Z' });
+    const save = nextSavePayload(clip, 0, [lake.id], {}, new Date('2026-06-01T12:00:00Z'));
+    expect(save.state).toMatchObject({
+      box_ids: [lake.id],
+      is_best: true,
+      reviewed_at: '2026-06-01T10:00:00Z',
+    });
+  });
+
+  it('Next after a kept clip carries its boxes; Throw out keeps the earlier carry', () => {
+    const kept = nextCarry(NO_CARRY, { type: 'next', boxIds: [lake.id] });
+    expect(kept).toEqual([lake.id]);
+    const afterThrow = nextCarry(kept, { type: 'throwOut' });
+    expect(afterThrow).toEqual([lake.id]);
+    expect(carriedBoxes(fakeClip({ id: 'clip-0003' }), afterThrow)).toEqual([lake.id]);
+  });
+
+  it('going back, jumping or opening another day carries nothing', () => {
+    const carry = [lake.id, dog.id];
+    for (const type of ['back', 'jump', 'newDay'] as const) {
+      const out = nextCarry(carry, { type });
+      expect(out).toEqual([]);
+      expect(carriedBoxes(fakeClip({ boxes: [home] }), out)).toEqual([home.id]);
+    }
+    expect(carry).toEqual([lake.id, dog.id]);
+  });
+
+  it('Next saves one state request and an undo snapshot of the clip as it was', () => {
+    const clip = fakeClip({ boxes: [home], is_best: true, description: 'old note' });
+    const shown = carriedBoxes(clip, [lake.id]);
+    const now = new Date('2026-06-01T12:00:00Z');
+    const save = nextSavePayload(clip, 2, shown, { [clip.id]: 'new note' }, now);
+    expect(save).toEqual({
+      videoId: 'clip-0001',
+      state: {
+        box_ids: [home.id, lake.id],
+        is_best: true,
+        note: 'new note',
+        discarded: false,
+        reviewed_at: '2026-06-01T12:00:00.000Z',
+      },
+      undo: {
+        videoId: 'clip-0001',
+        index: 2,
+        state: {
+          box_ids: [home.id],
+          is_best: true,
+          note: 'new note',
+          discarded: false,
+          reviewed_at: null,
+        },
+      },
+    });
+    expect(undoRequest([save.undo])?.state.reviewed_at).toBeNull();
+  });
+});
+
+describe('slotsForLanding', () => {
+  const nine = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'];
+
+  it('keeps the order when every shown box is already in a slot', () => {
+    const order = [...nine];
+    const out = slotsForLanding(order, ['b7', 'b2']);
+    expect(out).toBe(order);
+    expect(out).toEqual(nine);
+  });
+
+  it('moves a carried 10th box into the slots and keeps the rest in order', () => {
+    const out = slotsForLanding([...nine], ['b10']);
+    expect(out).toEqual(['b10', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8']);
+    expect(out).toHaveLength(9);
+  });
+
+  it('brings in a default box that sits past the first nine', () => {
+    const order = [...nine, 'default'];
+    const out = slotsForLanding(order, ['b3', 'default']);
+    expect(out.slice(0, 2)).toEqual(['b3', 'default']);
+    expect(out).toHaveLength(9);
+    expect(out.slice(2)).toEqual(['b1', 'b2', 'b4', 'b5', 'b6', 'b7', 'b8']);
+  });
+
+  it('keeps the order when no box is shown', () => {
+    const order = [...nine];
+    expect(slotsForLanding(order, [])).toBe(order);
   });
 });

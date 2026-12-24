@@ -73,6 +73,8 @@ export const SHORTCUTS: ReadonlyArray<[string, string]> = [
 export const BEST_LABEL = 'One of the best';
 export const BEST_PRESSED_LABEL = 'Marked as one of the best';
 export const NOTE_ID = 'watch-note';
+export const BOX_CARRY_HINT =
+  'A clip can go in several boxes. Boxes stay selected from the last clip.';
 
 /** A small key cap; decorative, so screen readers skip it. */
 function KeyCap({ children, fontSize = '13px' }: { children: ReactNode; fontSize?: string }) {
@@ -201,6 +203,9 @@ export const ControlColumn = forwardRef<HTMLTextAreaElement, ControlColumnProps>
               );
             })}
           </Stack>
+          <Text mt="8px" fontSize="13px" color="text.muted">
+            {BOX_CARRY_HINT}
+          </Text>
           <Button
             mt="8px"
             w="full"
