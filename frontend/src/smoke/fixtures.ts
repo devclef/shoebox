@@ -585,16 +585,20 @@ export const carryClips = [
 /** The Box names the carry-over smoke case selects on clip 1. */
 export const CARRY_BOX_NAMES = shoeboxes.map((b) => b.name);
 
-/** Answers API calls like resolveFixture, and remembers the carry day's saves. */
+/** Answers API calls like resolveFixture, and remembers one day's saves. */
 export interface CarryBackend {
   resolve(method: string, pathname: string, search?: string, body?: unknown): unknown;
-  /** The carry day's clips as saved so far. */
+  /** The day's clips as saved so far. */
   clips(): Clip[];
 }
 
-/** A fresh backend per test, so no test sees another test's saves. */
-export function createCarryBackend(): CarryBackend {
-  let saved: Clip[] = carryClips.map((c) => ({ ...c, boxes: [...c.boxes] }));
+/** A backend that remembers the clip saves of `day`, which starts with the clips `start`. */
+function createDayBackend(
+  day: string,
+  start: readonly Clip[],
+  detail: (saved: Clip[]) => DayDetail,
+): CarryBackend {
+  let saved: Clip[] = start.map((c) => ({ ...c, boxes: [...c.boxes] }));
 
   const refOf = (boxId: string) => {
     const box = shoeboxes.find((b) => b.id === boxId);
@@ -607,19 +611,6 @@ export function createCarryBackend(): CarryBackend {
     saved = saved.map((c) => (c.id === id ? next : c));
     return next;
   };
-  const detail = (): DayDetail => ({
-    ...dayDetail,
-    day: {
-      ...daySummary,
-      date: CARRY_DAY,
-      clip_count: saved.length,
-      short_count: 0,
-      thrown_out_count: 0,
-    },
-    clips: saved,
-    short_clips: [],
-    thrown_out: [],
-  });
 
   return {
     clips: () => saved,
@@ -628,8 +619,8 @@ export function createCarryBackend(): CarryBackend {
       const verb = method.toUpperCase();
       const query = new URLSearchParams(search);
 
-      if (verb === 'GET' && path === `/days/${CARRY_DAY}`) return detail();
-      if (verb === 'GET' && path === '/videos' && query.get('day') === CARRY_DAY) {
+      if (verb === 'GET' && path === `/days/${day}`) return detail(saved);
+      if (verb === 'GET' && path === '/videos' && query.get('day') === day) {
         return Number(query.get('offset') ?? '0') > 0 ? [] : saved;
       }
 
@@ -676,6 +667,158 @@ export function createCarryBackend(): CarryBackend {
       }
 
       return resolveFixture(method, pathname, search);
+    },
+  };
+}
+
+/** A fresh backend per test, so no test sees another test's saves. */
+export function createCarryBackend(): CarryBackend {
+  return createDayBackend(CARRY_DAY, carryClips, (saved) => ({
+    ...dayDetail,
+    day: {
+      ...daySummary,
+      date: CARRY_DAY,
+      clip_count: saved.length,
+      short_count: 0,
+      thrown_out_count: 0,
+    },
+    clips: saved,
+    short_clips: [],
+    thrown_out: [],
+  }));
+}
+
+// ---- The end of day screen (issue #250) ----------------------------------
+// A day in no Event, two days after the camp week. Two clips are reviewed, one
+// is still to watch and one was thrown out before. Every count is worked out
+// from the saved clips; like the server's, counts leave thrown-out clips out.
+
+export const END_DAY = '2026-12-22';
+/** The new day after END_DAY, which the screen's main link opens. */
+export const END_NEXT_DAY = '2026-12-23';
+
+const endClip = (n: number, overrides: Partial<Clip>): Clip =>
+  clip(n, {
+    id: `00000000-0000-4000-8000-0000000e${String(n).padStart(4, '0')}`,
+    created_date: `${END_DAY}T11:${String(n).padStart(2, '0')}:00Z`,
+    local_date: END_DAY,
+    time_of_day: `11:${String(n).padStart(2, '0')}`,
+    events: [],
+    ...overrides,
+  });
+
+const otherBoxRef = { id: OTHER_BOX_ID, name: 'Test Birthday' };
+
+export const endClips = [
+  endClip(1, { reviewed_at: STAMP, is_best: true, boxes: [boxRef, otherBoxRef] }),
+  endClip(2, { reviewed_at: STAMP, boxes: [boxRef] }),
+  endClip(3, {}),
+  endClip(4, { reviewed_at: STAMP, discarded_at: STAMP }),
+] satisfies Clip[];
+
+/** The counts line once clip 3 is kept too. */
+export const END_COUNTS_TEXT = '4 clips watched · 3 kept, 1 of them marked best · 1 thrown out';
+
+/** The camp week's size with END_DAY in it: 18 to 22 December, 66 clips and 3 more. */
+export const END_EVENT_SIZE = { days: 5, clips: 69 } as const;
+
+function endDayDetail(saved: Clip[], dayEvents: EventSpan[]): DayDetail {
+  const refs = dayEvents.map(({ id, name }) => ({ id, name }));
+  const all = saved.map((c) => ({ ...c, events: refs }));
+  const kept = all.filter((c) => !c.discarded_at);
+  const thrownOut = all.filter((c) => c.discarded_at);
+  const reviewed = kept.filter((c) => c.reviewed_at).length;
+  const best = kept.filter((c) => c.is_best).length;
+  return {
+    day: {
+      date: END_DAY,
+      clip_count: kept.length,
+      unreviewed_count: kept.length - reviewed,
+      reviewed_count: reviewed,
+      best_count: best,
+      short_count: 0,
+      thrown_out_count: thrownOut.length,
+      total_duration_ms: kept.length * 12_000,
+      events: refs,
+      has_note: false,
+      review_state: reviewed === kept.length ? 'done' : 'in_progress',
+    },
+    note: null,
+    clips: kept,
+    short_clips: [],
+    thrown_out: thrownOut,
+    summary: {
+      reviewed,
+      boxed: [boxRef, otherBoxRef]
+        .map((b) => ({ ...b, count: kept.filter((c) => c.boxes.some((x) => x.id === b.id)).length }))
+        .filter((b) => b.count > 0),
+      best,
+      with_note: kept.filter((c) => c.description).length,
+      thrown_out: thrownOut.length,
+      still_unreviewed: kept.length - reviewed,
+    },
+    next_day: END_NEXT_DAY,
+    previous_day: WATCH_DAY,
+  };
+}
+
+/** A fresh backend for END_DAY that also remembers the Events the day is in. */
+export function createEndOfDayBackend(): CarryBackend {
+  let dayEvents: EventSpan[] = [];
+  const base = createDayBackend(END_DAY, endClips, (saved) => endDayDetail(saved, dayEvents));
+  const today = () => endDayDetail(base.clips(), dayEvents).day;
+
+  const summary = (): EventSummary => {
+    const day = today();
+    // The day stretches the Event to END_DAY, so its size grows with it.
+    const [span] = dayEvents;
+    if (!span) return eventSummary;
+    return {
+      ...eventSummary,
+      event: span,
+      day_count: END_EVENT_SIZE.days,
+      days_with_clips: eventSummary.days_with_clips + 1,
+      clip_count: eventSummary.clip_count + day.clip_count,
+      unreviewed_count: eventSummary.unreviewed_count + day.unreviewed_count,
+      best_count: eventSummary.best_count + day.best_count,
+      thrown_out_count: eventSummary.thrown_out_count + day.thrown_out_count,
+      total_duration_ms: eventSummary.total_duration_ms + day.total_duration_ms,
+    };
+  };
+
+  const stripAroundEnd = (): { around: string; days: StripDay[] } => ({
+    around: END_DAY,
+    days: campStripDays().map((d) => {
+      if (d.date !== END_DAY) return { ...d, is_around: false };
+      const { clip_count, unreviewed_count, best_count, events: refs } = today();
+      return { ...d, clip_count, unreviewed_count, best_count, events: refs, is_around: true };
+    }),
+  });
+
+  return {
+    clips: base.clips,
+    resolve(method, pathname, search = '', body) {
+      const path = pathname.replace(/^\/api(?=\/|$)/, '').replace(/\/+$/, '');
+      switch (`${method.toUpperCase()} ${path}`) {
+        case 'GET /days':
+          return {
+            ...days,
+            new: [...days.new, today(), { ...homeDaySummary, date: END_NEXT_DAY }],
+          } satisfies DaysResponse;
+        case 'GET /days/strip':
+          return stripAroundEnd();
+        case `GET /events/${EVENT_ID}/summary`:
+          return summary();
+        case `PUT /days/${END_DAY}/events`: {
+          const ids = (body as { event_ids: string[] }).event_ids;
+          dayEvents = events
+            .filter((e) => ids.includes(e.id))
+            .map(({ id, name, first_day }) => ({ id, name, first_day, last_day: END_DAY }));
+          return dayEvents;
+        }
+        default:
+          return base.resolve(method, pathname, search, body);
+      }
     },
   };
 }

@@ -28,11 +28,12 @@ import {
   type Shoebox,
   type StripDay,
 } from '../api/client';
+import { keepers } from '../review/endOfDay';
 import { formatLongDay } from '../review/format';
 import { serverErrorText } from '../review/serverError';
 import { AroundThisDay } from '../components/watch/AroundThisDay';
 import { ControlColumn } from '../components/watch/ControlColumn';
-import { EndOfDay } from '../components/watch/EndOfDay';
+import { EndOfDay, quiet } from '../components/watch/EndOfDay';
 import { ShortClipsTray } from '../components/watch/ShortClipsTray';
 import { ThisDay } from '../components/watch/ThisDay';
 import { VideoPlayer, type VideoPlayerHandle } from '../components/watch/VideoPlayer';
@@ -89,6 +90,8 @@ interface WatchHeaderProps {
   events: NamedRef[];
   /** `Clip N of M · filmed HH:MM`, only while a clip is playing. */
   clipLine?: string;
+  /** Show the day as plain text, for a screen that has its own `h1`. */
+  dayAsText?: boolean;
   onEventsChange: (events: NamedRef[]) => void;
 }
 
@@ -97,6 +100,7 @@ export const WatchHeader: React.FC<WatchHeaderProps> = ({
   day,
   events,
   clipLine,
+  dayAsText = false,
   onEventsChange,
 }) => {
   const [allEvents, setAllEvents] = useState<EventSpan[] | null>(null);
@@ -128,6 +132,11 @@ export const WatchHeader: React.FC<WatchHeaderProps> = ({
   };
 
   const chosen = new Set(events.map((e) => e.id));
+  // An Event made on the end of day screen may be newer than the loaded list.
+  const options: NamedRef[] | null = allEvents && [
+    ...allEvents,
+    ...events.filter((e) => !allEvents.some((known) => known.id === e.id)),
+  ];
   const pills: { key: string; label: string; ariaLabel?: string }[] =
     events.length > 0
       ? events.map((e) => ({ key: e.id, label: e.name }))
@@ -152,7 +161,7 @@ export const WatchHeader: React.FC<WatchHeaderProps> = ({
         >
           <FaTimes aria-hidden="true" />
         </Link>
-        <Heading as="h1" fontSize="16px" fontWeight="700" color="text.primary">
+        <Heading as={dayAsText ? 'p' : 'h1'} fontSize="16px" fontWeight="700" color="text.primary">
           {formatLongDay(day)}
         </Heading>
         {pills.map((pill) => (
@@ -185,16 +194,16 @@ export const WatchHeader: React.FC<WatchHeaderProps> = ({
               </Box>
             </MenuButton>
             <MenuList bg="bg.surface" borderColor="border.subtle" minW="200px">
-              {allEvents === null ? (
+              {options === null ? (
                 <MenuItem isDisabled minH="44px">
                   Loading Events…
                 </MenuItem>
-              ) : allEvents.length === 0 ? (
+              ) : options.length === 0 ? (
                 <MenuItem isDisabled minH="44px">
                   No Events yet
                 </MenuItem>
               ) : (
-                allEvents.map((ev) => (
+                options.map((ev) => (
                   <MenuItemOption
                     key={ev.id}
                     type="checkbox"
@@ -291,6 +300,8 @@ function unsavedCarried(clip: Clip, pre: Preselect): string[] {
 const WatchDayPage: React.FC = () => {
   const { day = '' } = useParams<{ day: string }>();
   const toast = useToast();
+  const dayRef = useRef(day);
+  dayRef.current = day;
 
   const [phase, setPhase] = useState<Phase>('loading');
   const [clips, setClips] = useState<Clip[]>([]);
@@ -404,15 +415,10 @@ const WatchDayPage: React.FC = () => {
 
   const clip: Clip | undefined = clips[index];
 
-  /**
-   * "Watch them" from the end-of-day summary: restart the queue with the
-   * clips that are still unreviewed. Long clips play first; the short clips
-   * tray follows when there are any.
-   */
-  const watchUnreviewed = (detail: DayDetail) => {
-    const list = detail.clips.filter((c) => c.reviewed_at === null);
-    const shorts = detail.short_clips.filter((c) => c.reviewed_at === null);
-    setDayEvents(detail.day.events ?? []);
+  /** Start the queue again from the end of day screen, with nothing carried over. */
+  const restart = (detail: DayDetail, long: Clip[], shorts: Clip[]) => {
+    // The page's Events are newer than the ones `detail` was loaded with.
+    const list = long.map((c) => ({ ...c, events: dayEvents }));
     setClips(list);
     setShortClips(shorts);
     setThrownOutBefore(detail.thrown_out ?? []);
@@ -424,6 +430,18 @@ const WatchDayPage: React.FC = () => {
     setSlotIds(nextSlots(allBoxes.map((b) => b.id), []));
     setPhase(list.length > 0 ? 'watching' : 'short');
   };
+
+  /**
+   * "Watch them": only the clips that are still unreviewed. Long clips play
+   * first; the short clips tray follows when there are any.
+   */
+  const watchUnreviewed = (detail: DayDetail) => {
+    const unreviewed = (c: Clip) => c.reviewed_at === null;
+    restart(detail, detail.clips.filter(unreviewed), detail.short_clips.filter(unreviewed));
+  };
+
+  /** "Play the day's keepers again": long and short keepers in one queue, no tray. */
+  const playKeepers = (detail: DayDetail) => restart(detail, keepers(detail), []);
 
   const fail = useCallback(
     (what: string) => {
@@ -702,6 +720,14 @@ const WatchDayPage: React.FC = () => {
 
   const strip = <AroundThisDay days={stripDays} around={stripAround ?? day} refreshKey={stripRefresh} />;
 
+  const changeEvents = (saved: NamedRef[]) => {
+    // A reply for a day the page has already left.
+    if (dayRef.current !== day) return;
+    setDayEvents(saved);
+    // A day's Events apply to every clip filmed that day.
+    setClips((prev) => prev.map((c) => ({ ...c, events: saved })));
+  };
+
   const header = (
     <WatchHeader
       day={day}
@@ -711,11 +737,8 @@ const WatchDayPage: React.FC = () => {
           ? `Clip ${index + 1} of ${clips.length} · filmed ${clip.time_of_day.slice(0, 5)}`
           : undefined
       }
-      onEventsChange={(saved) => {
-        setDayEvents(saved);
-        // A day's Events apply to every clip filmed that day.
-        setClips((prev) => prev.map((c) => ({ ...c, events: saved })));
-      }}
+      dayAsText={phase === 'end' || phase === 'short'}
+      onEventsChange={changeEvents}
     />
   );
 
@@ -747,27 +770,27 @@ const WatchDayPage: React.FC = () => {
     return (
       <>
         {header}
-        <Box p={6}>
-          {status}
-          {strip}
-          <ShortClipsTray
-            clips={shortClips}
-            onKept={(kept) => setShortClips((prev) => prev.filter((c) => c.id !== kept.id))}
-            onDiscarded={(gone) => {
-              const ids = new Set(gone.map((c) => c.id));
-              setShortClips((prev) => prev.filter((c) => !ids.has(c.id)));
-            }}
-            onDone={() => setPhase('end')}
-          />
-          <Button
-            mt={3}
-            onClick={undo}
-            isDisabled={undoStack.length === 0 || saving}
-            aria-keyshortcuts="U"
-          >
-            Undo
-          </Button>
-        </Box>
+        {status}
+        <ShortClipsTray
+          clips={shortClips}
+          onKept={(kept) => setShortClips((prev) => prev.filter((c) => c.id !== kept.id))}
+          onDiscarded={(gone) => {
+            const ids = new Set(gone.map((c) => c.id));
+            setShortClips((prev) => prev.filter((c) => !ids.has(c.id)));
+          }}
+          onDone={() => setPhase('end')}
+        >
+          <Box>
+            <Button
+              {...quiet}
+              onClick={undo}
+              isDisabled={undoStack.length === 0 || saving}
+              aria-keyshortcuts="U"
+            >
+              Undo
+            </Button>
+          </Box>
+        </ShortClipsTray>
       </>
     );
   }
@@ -775,19 +798,17 @@ const WatchDayPage: React.FC = () => {
     return (
       <>
         {header}
-        <Box p={6}>
-          {status}
-          {strip}
-          <EndOfDay day={day} onWatchThem={watchUnreviewed} />
-          <Button
-            mt={3}
-            onClick={undo}
-            isDisabled={undoStack.length === 0 || saving}
-            aria-keyshortcuts="U"
-          >
-            Undo
-          </Button>
-        </Box>
+        {status}
+        <EndOfDay
+          day={day}
+          events={dayEvents}
+          onEventsChange={changeEvents}
+          onWatchThem={watchUnreviewed}
+          onPlayKeepers={playKeepers}
+          canUndo={undoStack.length > 0}
+          saving={saving}
+          onUndo={undo}
+        />
       </>
     );
   }

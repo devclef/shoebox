@@ -4,7 +4,7 @@ import { ChakraProvider } from '@chakra-ui/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Clip, DayDetail, Shoebox } from '../api/client';
+import type { Clip, DayDetail, DaysResponse, EventSummary, Shoebox } from '../api/client';
 import type { ControlColumnProps } from '../components/watch/ControlColumn';
 
 vi.mock('../api/client', () => ({
@@ -17,8 +17,8 @@ vi.mock('../api/client', () => ({
     setState: vi.fn(),
     restore: vi.fn(),
   },
-  dayApi: { get: vi.fn(), strip: vi.fn(), setNote: vi.fn(), setEvents: vi.fn() },
-  eventSpanApi: { list: vi.fn() },
+  dayApi: { get: vi.fn(), list: vi.fn(), strip: vi.fn(), setNote: vi.fn(), setEvents: vi.fn() },
+  eventSpanApi: { list: vi.fn(), create: vi.fn(), summary: vi.fn() },
   shoeboxApi: {
     getShoeboxes: vi.fn(),
     addVideoToShoebox: vi.fn(),
@@ -102,6 +102,19 @@ const detail = (clips: Clip[], short_clips: Clip[]): DayDetail => ({
   previous_day: null,
 });
 
+/** The end of day screen's own heading. */
+const END_HEADING = { level: 1, name: `That's ${formatLongDay('2026-01-02')}` };
+
+/** The requests the end of day screen makes; call after vi.resetAllMocks(). */
+const mockEndOfDay = () => {
+  vi.mocked(dayApi.list).mockResolvedValue({
+    new: [],
+    older: { day_count: 0, clip_count: 0, days: [] },
+  } as unknown as DaysResponse);
+  const size = { day_count: 3, clip_count: 9 } as EventSummary;
+  vi.mocked(eventSpanApi.summary).mockResolvedValue(size);
+};
+
 const renderPage = () => {
   render(
     <ChakraProvider>
@@ -118,6 +131,7 @@ const renderPage = () => {
 describe('WatchDayPage short clips phase', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mockEndOfDay();
     vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
     vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
     vi.mocked(videoApi.markReviewed).mockImplementation(async (id: string) => ({
@@ -132,7 +146,7 @@ describe('WatchDayPage short clips phase', () => {
     const user = renderPage();
     await screen.findByText('only.mp4');
     await user.click(screen.getByRole('button', { name: 'Next clip' }));
-    expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
+    expect(await screen.findByRole('heading', END_HEADING)).toBeTruthy();
     expect(screen.queryByText('Short clips')).toBeNull();
   });
 
@@ -143,7 +157,7 @@ describe('WatchDayPage short clips phase', () => {
     expect(screen.queryByText('Short clips')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Next clip' }));
     expect(await screen.findByRole('heading', { name: 'Short clips' })).toBeTruthy();
-    expect(screen.queryByText(/^End of/)).toBeNull();
+    expect(screen.queryByRole('heading', END_HEADING)).toBeNull();
   });
 
   it('never queues a short clip one by one; it appears only in the tray', async () => {
@@ -175,7 +189,7 @@ describe('WatchDayPage short clips phase', () => {
     await screen.findByText('only.mp4');
     await user.click(screen.getByRole('button', { name: 'Next clip' }));
 
-    expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
+    expect(await screen.findByRole('heading', END_HEADING)).toBeTruthy();
     expect(dayApi.get).toHaveBeenCalledWith('2026-01-02', localToday());
   });
 
@@ -188,8 +202,25 @@ describe('WatchDayPage short clips phase', () => {
     expect(await screen.findByRole('heading', { name: 'Short clips' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Keep' }));
 
-    expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
+    // The tray is empty, so the page moves on to the end screen.
+    expect(await screen.findByRole('heading', END_HEADING)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Short clips' })).toBeNull();
     expect(dayApi.get).toHaveBeenCalledWith('2026-01-02', localToday());
+  });
+
+  it('U in the short clips phase undoes the last clip', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('long1')], [mk('tiny1', true)]));
+    vi.mocked(videoApi.setState).mockResolvedValue(mk('long1'));
+    const user = renderPage();
+
+    await screen.findByText('long1.mp4');
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expect(undo.getAttribute('aria-keyshortcuts')).toBe('U');
+    await user.keyboard('u');
+
+    await waitFor(() => expect(screen.getByTestId('player').textContent).toBe('long1.mp4'));
+    expect(videoApi.setState).toHaveBeenCalledTimes(1);
   });
 
   it('Watch them restarts the flow with only unreviewed clips', async () => {
@@ -243,6 +274,7 @@ const pageHeader = () => document.querySelector('header') as HTMLElement;
 describe('WatchDayPage header', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mockEndOfDay();
     vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
     vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
     vi.mocked(eventSpanApi.list).mockResolvedValue([span(CAMP), span(BIRTHDAY)]);
@@ -298,14 +330,122 @@ describe('WatchDayPage header', () => {
     expect(screen.getByRole('link', { name: 'Stop watching' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Fake Camp Week' })).toBeTruthy();
     expect(screen.queryByText(/^Clip \d+ of \d+ · filmed/)).toBeNull();
+    // As at the end of the day: the day is text, with one h1 and no strip.
+    expect(within(pageHeader()).getByText(formatLongDay('2026-01-02'))).toBeTruthy();
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Short clips']);
+    expect(screen.queryByTestId('around-this-day')).toBeNull();
   });
 
   it('shows the header at the end of the day', async () => {
     vi.mocked(dayApi.get).mockResolvedValue(detail([], []));
     renderPage();
-    expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
+    expect(await screen.findByRole('heading', END_HEADING)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Stop watching' })).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1, name: formatLongDay('2026-01-02') })).toBeTruthy();
+    // The header keeps the day as text, so the page has one h1 and no strip.
+    expect(within(pageHeader()).getByText(formatLongDay('2026-01-02'))).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.queryByTestId('around-this-day')).toBeNull();
+  });
+});
+
+describe('WatchDayPage end of day', () => {
+  const originalScrollTo = Element.prototype.scrollTo;
+  beforeEach(() => {
+    // jsdom has no Element.scrollTo, which Chakra's menu calls when it opens.
+    Element.prototype.scrollTo = () => undefined;
+    vi.resetAllMocks();
+    mockEndOfDay();
+    vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
+    vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
+    vi.mocked(eventSpanApi.list).mockResolvedValue([span(CAMP)]);
+  });
+  afterEach(() => {
+    Element.prototype.scrollTo = originalScrollTo;
+    cleanup();
+  });
+
+  it('keeps the header pills and the chips in step both ways', async () => {
+    vi.mocked(dayApi.get).mockResolvedValue(withEvents(detail([], []), [CAMP]));
+    vi.mocked(eventSpanApi.create).mockResolvedValue(span(BIRTHDAY));
+    const user = renderPage();
+    const chips = within(
+      (await screen.findByRole('heading', { name: 'What was this day?' }))
+        .parentElement as HTMLElement,
+    );
+    const pills = within(pageHeader());
+    expect(chips.getByRole('button', { name: CAMP.name })).toBeTruthy();
+
+    // A new Event from the chips shows in the header.
+    await user.click(chips.getByRole('button', { name: 'A new event' }));
+    await user.type(chips.getByLabelText('Name of the event'), `${BIRTHDAY.name}{Enter}`);
+    const pill = await pills.findByRole('button', { name: BIRTHDAY.name });
+    expect(chips.getByRole('button', { name: BIRTHDAY.name })).toBeTruthy();
+
+    // Taking it off in the header takes the chip away.
+    vi.mocked(dayApi.setEvents).mockResolvedValue([span(CAMP)]);
+    await user.click(pill);
+    await user.click(
+      (await screen.findAllByRole('menuitemcheckbox', { name: BIRTHDAY.name }))[0],
+    );
+    expect(dayApi.setEvents).toHaveBeenCalledWith('2026-01-02', [CAMP.id]);
+    await waitFor(() =>
+      expect(chips.queryByRole('button', { name: BIRTHDAY.name, hidden: true })).toBeNull(),
+    );
+    expect(pills.queryByRole('button', { name: BIRTHDAY.name, hidden: true })).toBeNull();
+  });
+
+  it('plays the keepers again, without thrown-out or unreviewed clips or a tray', async () => {
+    const at = (id: string, created_date: string, over: Partial<Clip> = {}): Clip => ({
+      ...mk(id),
+      created_date,
+      created_at: created_date,
+      reviewed_at: '2026-01-02T20:00:00Z',
+      ...over,
+    });
+    const end = detail(
+      [
+        at('KEEP_LATE', '2026-01-02T12:00:00Z'),
+        at('LEFT', '2026-01-02T08:00:00Z', { reviewed_at: null }),
+      ],
+      [at('KEEP_SHORT', '2026-01-02T09:00:00Z', { is_short: true })],
+    );
+    end.thrown_out = [at('GONE', '2026-01-02T07:00:00Z', { discarded_at: '2026-01-02T20:00:00Z' })];
+    vi.mocked(dayApi.get).mockResolvedValueOnce(detail([], [])).mockResolvedValue(end);
+    const user = renderPage();
+
+    await user.click(await screen.findByRole('button', { name: "Play the day's keepers again" }));
+
+    await waitFor(() => expect(screen.getByTestId('player').textContent).toBe('KEEP_SHORT.mp4'));
+    expect(screen.getByText('Clip 1 of 2')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    await waitFor(() => expect(screen.getByTestId('player').textContent).toBe('KEEP_LATE.mp4'));
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+    // Straight back to the end: no short clips tray, and nothing was saved.
+    expect(await screen.findByRole('heading', END_HEADING)).toBeTruthy();
+    expect(videoApi.markReviewed).not.toHaveBeenCalled();
+  });
+
+  it.each(['key', 'button'])('undoes the last clip with the U %s', async (how) => {
+    vi.mocked(dayApi.get).mockResolvedValue(detail([mk('only')], []));
+    vi.mocked(videoApi.markReviewed).mockResolvedValue({
+      ...mk('only'),
+      reviewed_at: '2026-01-02T10:00:00Z',
+    });
+    vi.mocked(videoApi.setState).mockResolvedValue(mk('only'));
+    const user = renderPage();
+    await screen.findByText('only.mp4');
+    await user.click(screen.getByRole('button', { name: 'Next clip' }));
+
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    await waitFor(() => expect(undo).toHaveProperty('disabled', false));
+    if (how === 'key') await user.keyboard('u');
+    else await user.click(undo);
+
+    await waitFor(() => expect(screen.getByTestId('player').textContent).toBe('only.mp4'));
+    expect(videoApi.setState).toHaveBeenCalledWith(
+      'only',
+      expect.objectContaining({ reviewed_at: null }),
+    );
   });
 });
 
@@ -321,6 +461,7 @@ describe('WatchDayPage Event menu', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    mockEndOfDay();
     vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
     vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
     vi.mocked(eventSpanApi.list).mockResolvedValue([span(CAMP), span(BIRTHDAY)]);
@@ -404,6 +545,7 @@ const onClip = (fileName: string) =>
 describe('WatchDayPage main area', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mockEndOfDay();
     controls.real = false;
     vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([]);
     vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
@@ -515,6 +657,7 @@ describe('WatchDayPage sticky bar below lg', () => {
   const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
   beforeEach(() => {
     vi.resetAllMocks();
+    mockEndOfDay();
     controls.real = false;
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
@@ -570,6 +713,7 @@ describe('WatchDayPage sticky bar below lg', () => {
 describe('WatchDayPage keyboard-only review', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mockEndOfDay();
     controls.real = true;
     vi.mocked(shoeboxApi.getShoeboxes).mockResolvedValue([LAKE]);
     vi.mocked(dayApi.strip).mockResolvedValue({ around: '2026-01-02', days: [] });
@@ -647,7 +791,7 @@ describe('WatchDayPage keyboard-only review', () => {
     // The last key ends the day. Clip 3 carries clip 1's Box (Throw out keeps
     // the carry), so it is saved with that Box and reviewed in one request.
     await user.keyboard('{ArrowRight}');
-    expect(await screen.findByText('End of 2026-01-02')).toBeTruthy();
+    expect(await screen.findByRole('heading', END_HEADING)).toBeTruthy();
     expect(videoApi.setState).toHaveBeenCalledWith(
       'CLIP_0003',
       expect.objectContaining({ box_ids: [LAKE.id], reviewed_at: expect.any(String) }),
@@ -762,6 +906,7 @@ describe('WatchDayPage Box carry-over', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    mockEndOfDay();
     controls.real = true;
     server = new Map();
     const clips = [mk('CLIP_0001'), mk('CLIP_0002'), mk('CLIP_0003')];
